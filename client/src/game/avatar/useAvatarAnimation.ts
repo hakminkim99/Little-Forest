@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { MOVE_SPEED, type Emote } from '@little-forest/shared';
+import { MOVE_SPEED, jumpProgress, type Emote } from '@little-forest/shared';
 import type { AnimalKind, AvatarMotionRef } from './types';
 
 /** 애니메이션으로 움직일 몸의 부분들 (모델이 ref 로 채워 준다) */
@@ -50,6 +50,8 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     /** 몸이 바라보는 방향(월드)과 회전 속도 — 돌 때 몸을 살짝 기울인다 */
     lastYaw: null as number | null,
     turnRate: 0,
+    /** 점프 자세 섞임 정도 (0..1) */
+    jump: 0,
   });
 
   useFrame(({ clock }, rawDt) => {
@@ -142,6 +144,11 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     }
     applyPoses(rig, s.pose, t, s.poseTime);
     applyActionPoses(rig, s.pose, t, s.actionTime, action === 'fishBite');
+    // 점프 자세: 공중에 있는 동안만 기본 동작·감정 동작 위에 가볍게 섞는다 (몸 높이 자체는 Avatar 가 따로 올린다)
+    const jumpT = jumpProgress(motionRef.current.jumpElapsed ?? Infinity);
+    const jumpOn = jumpT >= 0 ? 1 : 0;
+    s.jump += (jumpOn - s.jump) * (1 - Math.exp(-(jumpOn ? 20 : 12) * dt));
+    if (s.jump > 0.001) applyJumpPose(rig, s.jump, jumpT < 0 ? 1 : jumpT);
     // 도구는 그 활동을 할 때만 손에 든다
     if (rig.rod) rig.rod.visible = s.pose.fish > 0.3;
     if (rig.can) rig.can.visible = s.pose.water > 0.3;
@@ -167,6 +174,27 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
       }
     }
   });
+}
+
+/**
+ * 점프 자세: 다리를 살짝 접고 팔을 옆으로 벌린다. 올라갈 때는 고개를 살짝 들고, 내려올 때는 숙인다.
+ * 공중에서는 걷기의 통통 튀는 몸짓을 줄인다.
+ */
+function applyJumpPose(rig: AvatarRig, j: number, t: number) {
+  const { root, head, armL, armR, legL, legR } = rig;
+  const rising = t < 0.5;
+  if (root) root.position.y *= 1 - j;
+  if (legL) legL.rotation.x = mix(legL.rotation.x, -0.55, j);
+  if (legR) legR.rotation.x = mix(legR.rotation.x, 0.3, j);
+  if (armL) {
+    armL.rotation.z = mix(armL.rotation.z, -0.95, j);
+    armL.rotation.x = mix(armL.rotation.x, -0.25, j);
+  }
+  if (armR) {
+    armR.rotation.z = mix(armR.rotation.z, 0.95, j);
+    armR.rotation.x = mix(armR.rotation.x, -0.25, j);
+  }
+  if (head) head.rotation.x = mix(head.rotation.x, rising ? -0.1 : 0.08, j);
 }
 
 type BodyEmote = 'wave' | 'laugh' | 'dance' | 'sit';

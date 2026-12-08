@@ -2038,3 +2038,145 @@ button {
   text-align: center;
   color: var(--brown-soft);
 }
+
+/* ───────── 업데이트 4단계: 모바일 조작 (가상 조이스틱 · 점프 버튼) ─────────
+   터치가 주된 입력인 기기에서만 그려진다 (VirtualJoystick.tsx 의 (pointer: coarse) 판단).
+   캔버스 밖 HTML 층이라 여기를 누른 손가락은 카메라를 돌리지 않는다. */
+.hud.touch {
+  --joy-size: 124px;
+  --jump-size: 76px;
+  --controls-gap: 14px;
+  --controls-left: max(16px, calc(env(safe-area-inset-left) + 10px));
+  --controls-right: max(16px, calc(env(safe-area-inset-right) + 10px));
+  --controls-bottom: max(16px, calc(env(safe-area-inset-bottom) + 10px));
+}
+
+/* 아래쪽 HUD(채팅·캐릭터 카드·감정·상호작용)는 조작 버튼 위로 비켜 선다 (세로 화면) */
+.hud.touch .hud-bottom {
+  padding-bottom: calc(var(--joy-size) + var(--controls-gap));
+}
+/* 키보드 단축키 안내는 터치 기기에서는 쓸모가 없어 숨긴다 (휴대폰에서는 원래도 숨김) */
+.hud.touch .hud-help {
+  display: none;
+}
+
+.mobile-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.joystick,
+.jump-button {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none; /* 스크롤·확대·두 번 탭 확대 막기 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.joystick {
+  left: var(--controls-left);
+  bottom: var(--controls-bottom);
+  width: var(--joy-size);
+  height: var(--joy-size);
+  border-radius: 50%;
+}
+
+.joystick-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 240, 0.18) 0 38%, rgba(255, 250, 240, 0.42) 39% 100%);
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--shadow), inset 0 0 0 7px rgba(143, 214, 189, 0.22);
+  backdrop-filter: blur(4px);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.joystick-ring::after {
+  /* 안쪽 점선 원: 손잡이가 돌아오는 자리 */
+  content: '';
+  position: absolute;
+  inset: 26%;
+  border-radius: 50%;
+  border: 2px dashed rgba(154, 122, 96, 0.35);
+}
+
+.joystick.active .joystick-ring {
+  background: radial-gradient(circle, rgba(255, 250, 240, 0.28) 0 38%, rgba(255, 250, 240, 0.55) 39% 100%);
+  box-shadow: var(--shadow), inset 0 0 0 7px rgba(143, 214, 189, 0.45);
+}
+
+.joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 20%, #fff3e2 55%, #ffe2c4 100%);
+  border: 3px solid #fff;
+  box-shadow: 0 4px 10px rgba(120, 90, 60, 0.28);
+  font-size: 1.35rem;
+  transform: translate(-50%, -50%);
+  /* 손을 떼면 통 하고 가운데로 돌아온다 */
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.joystick.active .joystick-knob {
+  transition: none; /* 잡고 있는 동안은 손가락을 바로 따라감 */
+  box-shadow: 0 6px 14px rgba(120, 90, 60, 0.32);
+}
+
+.jump-button {
+  right: var(--controls-right);
+  bottom: calc(var(--controls-bottom) + (var(--joy-size) - var(--jump-size)) / 2);
+  width: var(--jump-size);
+  height: var(--jump-size);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0 18%, rgba(255, 214, 190, 0.78) 60%, rgba(255, 179, 154, 0.8) 100%);
+  box-shadow: var(--shadow), inset 0 -4px 0 rgba(214, 130, 100, 0.25);
+  color: var(--brown);
+  cursor: pointer;
+  transition: transform 0.08s ease-out, box-shadow 0.08s, opacity 0.2s;
+}
+
+.jump-button svg {
+  width: 56%;
+  height: 56%;
+}
+
+.jump-button.pressed {
+  transform: translateY(3px) scale(0.92);
+  box-shadow: 0 2px 8px rgba(120, 90, 60, 0.2), inset 0 -1px 0 rgba(214, 130, 100, 0.25);
+}
+
+.jump-button.disabled {
+  opacity: 0.45;
+  filter: saturate(0.4);
+}
+
+/* 가로로 눕힌 휴대폰: 세로 공간이 적으므로 채팅·상호작용을 조작 버튼 "옆"으로 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud.touch {
+    --joy-size: 112px;
+    --jump-size: 68px;
+  }
+  .hud.touch .hud-bottom {
+    padding-bottom: 0;
+    padding-left: calc(var(--joy-size) + var(--controls-gap));
+    padding-right: calc(var(--jump-size) + var(--controls-gap));
+  }
+  .hud.touch .chat-list {
+    max-height: 72px;
+  }
+}

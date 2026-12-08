@@ -49,18 +49,22 @@ export function CameraRig() {
   // 마우스·터치 조작
   useEffect(() => {
     const el = gl.domElement;
-    let dragging = false;
+    // 카메라를 돌리는 손가락(또는 마우스) 하나만 따라간다 (업데이트 4단계).
+    // 다른 손가락이 화면을 더 눌러도 무시하고, 그 손가락이 떨어져도 지금 돌리는 손가락은 계속 돌린다.
+    // 조이스틱·점프 버튼은 캔버스 밖 HTML 이라 그 손가락은 여기로 오지 않는다.
+    let dragging: number | null = null;
     let lastX = 0;
     let lastY = 0;
 
     const down = (e: PointerEvent) => {
-      dragging = true;
+      if (dragging !== null) return;
+      dragging = e.pointerId;
       lastX = e.clientX;
       lastY = e.clientY;
       el.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
-      if (!dragging) return;
+      if (e.pointerId !== dragging) return;
       const v = view.current;
       v.goalYaw -= (e.clientX - lastX) * ROTATE_SPEED;
       v.goalPitch = THREE.MathUtils.clamp(v.goalPitch + (e.clientY - lastY) * ROTATE_SPEED * 0.7, PITCH_MIN, PITCH_MAX);
@@ -68,7 +72,8 @@ export function CameraRig() {
       lastY = e.clientY;
     };
     const up = (e: PointerEvent) => {
-      dragging = false;
+      if (e.pointerId !== dragging) return;
+      dragging = null;
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     };
     const wheel = (e: WheelEvent) => {
@@ -83,6 +88,7 @@ export function CameraRig() {
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
     el.addEventListener('wheel', wheel, { passive: false });
     el.addEventListener('contextmenu', noMenu);
     return () => {
@@ -90,6 +96,7 @@ export function CameraRig() {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
+      el.removeEventListener('lostpointercapture', up);
       el.removeEventListener('wheel', wheel);
       el.removeEventListener('contextmenu', noMenu);
     };

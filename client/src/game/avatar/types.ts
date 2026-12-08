@@ -30,6 +30,13 @@ export interface AvatarMotion {
    * - 주민: 'hop' | 'stretch' | 'spin' | 'wave' | 'happy' | 'sniff' | 'nap'
    */
   action?: string;
+  /**
+   * 점프로 더해지는 높이 (업데이트 3단계). 지면 높이와 따로, 아바타 안쪽 묶음만 들어 올린다.
+   * 0 또는 없음 = 땅 위.
+   */
+  jumpY?: number;
+  /** 점프를 시작한 뒤 흐른 시간 (ms). 점프한 적 없으면 Infinity/없음 — 점프 자세·착지 눌림에 쓴다 */
+  jumpElapsed?: number;
 }
 
 export type AvatarMotionRef = MutableRefObject<AvatarMotion>;

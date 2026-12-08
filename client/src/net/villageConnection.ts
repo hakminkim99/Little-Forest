@@ -38,6 +38,7 @@ import { useSocialStore } from '../social/socialStore';
 import { GAME_SERVER_URL } from './config';
 import { getAccessToken } from '../auth/supabaseClient';
 import { useNetworkStore, type NetPlayer } from './networkStore';
+import { localJump } from '../game/player/localJump';
 import { useActivityStore, villagerTargets, type VillagerView } from '../activity/activityStore';
 
 /** 서버의 PlayerState 를 클라에서 읽는 모양 */
@@ -54,6 +55,8 @@ interface PlayerView {
   action?: string;
   lastInputSeq: number;
   connected: boolean;
+  /** 서버가 승인한 점프 횟수 (바뀌면 새 점프) */
+  jumpSeq?: number;
 }
 interface VillagerStateView {
   id: string;
@@ -109,6 +112,10 @@ export class VillageConnection {
   private villagersKey = '';
   private gardenKey = '';
   readonly buffers = new Map<string, SnapshotBuffer>();
+  /** 플레이어별로 마지막으로 본 jumpSeq (처음 본 값은 기록만 하고 점프로 치지 않는다) */
+  private seenJumpSeq = new Map<string, number>();
+  /** 다른 플레이어의 가장 최근 점프가 도착한 시각 (performance.now, 위치 스냅샷과 같은 시계) */
+  private remoteJumpAt = new Map<string, number>();
   /** 상태 도착 간격의 흔들림 → 다른 플레이어를 얼마나 과거로 그릴지 (네트워크가 들쭉날쭉하면 늘어남) */
   readonly jitter = new JitterTracker(PATCH_INTERVAL_MS);
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -150,6 +157,26 @@ export class VillageConnection {
   sendInput(input: InputMessage): void {
     const status = useNetworkStore.getState().status;
     if (this.room && (status === 'connected' || status === 'reconnecting')) this.room.send(MESSAGE.INPUT, input);
+  }
+
+  /**
+   * 점프 요청 (내용 없음). 서버가 쿨다운·연결·활동을 확인하고 승인하면 jumpSeq 를 올린다.
+   * 거절되면 REJECTED(action 'jump') 가 와서 내 화면의 점프를 거둔다. 연결이 없으면 false.
+   */
+  sendJump(): boolean {
+    if (!this.room || !this.isConnected) return false;
+    this.room.send(MESSAGE.JUMP, {});
+    return true;
+  }
+
+  /** 다른 플레이어의 가장 최근 점프가 도착한 시각 (없으면 undefined) */
+  remoteJumpStart(sessionId: string): number | undefined {
+    return this.remoteJumpAt.get(sessionId);
+  }
+
+  private clearJumps(): void {
+    this.seenJumpSeq.clear();
+    this.remoteJumpAt.clear();
   }
 
   sendEmote(emote: Emote): void {
@@ -243,6 +270,7 @@ export class VillageConnection {
       void room.leave(true).catch(() => undefined);
     }
     this.buffers.clear();
+    this.clearJumps();
     this.stopPing();
     useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, pingMs: null });
     useSocialStore.getState().clear();
@@ -292,6 +320,7 @@ export class VillageConnection {
     this.villagersKey = '';
     this.gardenKey = '';
     this.buffers.clear();
+    this.clearJumps();
     useActivityStore.getState().setFishing('idle');
     // 서버의 재접속 대기(20초) 안에서 SDK 가 알아서 다시 붙는다
     room.reconnection.maxRetries = 12;
@@ -309,6 +338,11 @@ export class VillageConnection {
       useSocialStore.getState().receive(event, room.sessionId);
     });
     room.onMessage(EVENT.REJECTED, (event: RejectedEvent) => {
+      // 점프 거절은 알림 없이 내 화면의 점프만 거둔다 (서버 기준과 어긋난 점프가 남지 않도록)
+      if (event.action === 'jump') {
+        localJump.cancel(performance.now());
+        return;
+      }
       useSocialStore.getState().toast(event.reason, 'warn');
     });
     // 저장 데이터: 서버(DB)가 기준. 입장·재접속·변경 때마다 최신 값이 온다
@@ -347,6 +381,7 @@ export class VillageConnection {
       this.room = null;
       this.stopPing();
       this.buffers.clear();
+    this.clearJumps();
       useNetworkStore.setState({ players: [], selfSessionId: null, pingMs: null });
       if (this.disposed) return;
       if (code === CLOSE_CODES.ACCESS_REVOKED) {
@@ -441,6 +476,18 @@ export class VillageConnection {
 
     state.players.forEach((p, sessionId) => {
       const isSelf = sessionId === room.sessionId;
+      // 점프: jumpSeq 가 바뀌었을 때만 새 점프. 처음 보는 값(입장·재입장 직후)은 기록만 해서 지난 점프를 다시 그리지 않는다.
+      // 내 점프는 누르는 즉시 화면에 그리므로(예측) 여기서는 기록만 한다.
+      const jumpSeq = p.jumpSeq ?? 0;
+      const seen = this.seenJumpSeq.get(sessionId);
+      this.seenJumpSeq.set(sessionId, jumpSeq);
+      if (!isSelf && seen !== undefined && seen !== jumpSeq) this.remoteJumpAt.set(sessionId, now);
+      if (import.meta.env.DEV && seen !== jumpSeq) {
+        // 브라우저 테스트용: 점프 번호가 바뀌는 것을 프레임과 상관없이 기록 (처음 본 값은 replay=false 로 표시)
+        const w = window as unknown as { __lfJumps?: object[] };
+        (w.__lfJumps ??= []).push({ name: p.name, isSelf, jumpSeq, t: Math.round(now), played: !isSelf && seen !== undefined });
+        if (w.__lfJumps.length > 200) w.__lfJumps.shift();
+      }
       if (isSelf) {
         this.pendingSelf = { x: p.x, z: p.z, lastInputSeq: p.lastInputSeq, fresh: this.freshJoin || !!this.pendingSelf?.fresh };
         this.freshJoin = false;
@@ -481,6 +528,12 @@ export class VillageConnection {
 
     // 나간 사람의 보간 버퍼 정리
     for (const id of this.buffers.keys()) if (!state.players.has(id)) this.buffers.delete(id);
+    for (const id of this.seenJumpSeq.keys()) {
+      if (!state.players.has(id)) {
+        this.seenJumpSeq.delete(id);
+        this.remoteJumpAt.delete(id);
+      }
+    }
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));

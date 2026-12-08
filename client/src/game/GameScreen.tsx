@@ -1,5 +1,5 @@
 import { Component, useEffect, type ReactNode } from 'react';
-import { EMOTES, type AvatarAppearance } from '@little-forest/shared';
+import { EMOTES, decideSpaceAction, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { focusChat } from '../ui/ChatWindow';
 import { sendEmote } from '../ui/EmotePalette';
@@ -12,6 +12,8 @@ import { interactWithCurrentTarget } from './interaction/interactables';
 import { acquireVillageConnection, releaseVillageConnection } from '../net/villageConnection';
 import { useProgressStore } from '../progress/progressStore';
 import { useActivityStore } from '../activity/activityStore';
+import { tryLocalJump } from './player/localJump';
+import { currentSpaceContext } from './player/jumpControls';
 import { setSoundEnabled, startSoundscape, stopSoundscape } from '../sound/soundscape';
 
 interface GameScreenProps {
@@ -56,11 +58,19 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
     () =>
       onKeyPress((code) => {
         const ui = useUiStore.getState();
-        // 주민과 대화 중: E·Space·Enter 로 다음 대사, Esc 로 닫기 (다른 조작은 받지 않음)
         const activity = useActivityStore.getState();
+        // Space: 대화 > 낚시 > 점프 순서로 하나만 (입력창에 글자를 칠 때·꾹 눌러 반복될 때는 여기까지 오지 않는다)
+        if (code === 'Space') {
+          const action = decideSpaceAction(currentSpaceContext());
+          if (action === 'dialogue') activity.advanceDialogue();
+          else if (action === 'fish') interactWithCurrentTarget(); // 낚시는 Space 로도 던지고 당길 수 있다
+          else if (action === 'jump') tryLocalJump();
+          return;
+        }
+        // 주민과 대화 중: E·Enter 로 다음 대사, Esc 로 닫기 (다른 조작은 받지 않음)
         if (activity.dialogue) {
           if (code === 'Escape') activity.closeDialogue();
-          else if (code === 'KeyE' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter') activity.advanceDialogue();
+          else if (code === 'KeyE' || code === 'Enter' || code === 'NumpadEnter') activity.advanceDialogue();
           return;
         }
         // 마을 관리 창이 열려 있으면 Esc 로 닫기만 하고 게임 조작은 받지 않는다
@@ -81,9 +91,6 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           if (ui.message && !ui.menuOpen) ui.setMessage(null);
           else ui.setMenuOpen(!ui.menuOpen);
         } else if (code === 'KeyE' && !ui.menuOpen) {
-          interactWithCurrentTarget();
-        } else if (code === 'Space' && !ui.menuOpen && ui.interactTarget?.id.startsWith('fish:')) {
-          // 낚시는 Space 로도 당길 수 있다
           interactWithCurrentTarget();
         } else if (/^(Digit|Numpad)[1-7]$/.test(code) && !ui.menuOpen) {
           // 감정 표현 (오른쪽 아래 😊 버튼과 같은 순서)

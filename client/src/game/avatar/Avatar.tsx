@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { forwardRef, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { Emote } from '@little-forest/shared';
+import { JUMP_DURATION_MS, JUMP_HEIGHT, JUMP_LAND_SQUASH_MS, type Emote } from '@little-forest/shared';
 import { AVATAR_MODELS, AVATAR_TAG_HEIGHT } from './avatarRegistry';
 import type { AvatarMotionRef, ModelAppearance } from './types';
 import { NameTag } from './NameTag';
@@ -41,18 +41,59 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
     motionRef.current.action = action;
   }, [action, motionRef]);
   const fishing = action === 'fishing' || action === 'fishBite';
+  const lift = useRef<THREE.Group>(null);
+  const squash = useRef<THREE.Group>(null);
+  const shadow = useRef<THREE.Mesh>(null);
+  // 점프 (업데이트 3단계): 모델·이름표·말풍선 묶음만 들어 올리고, 발밑 그림자는 땅에 남아 작고 옅어진다.
+  // 걷기·대기·감정 동작은 모델 안쪽(root·팔다리)에서 그대로 움직이므로 서로 겹치지 않는다.
+  useFrame(() => {
+    const m = motionRef.current;
+    const y = m.jumpY ?? 0;
+    if (lift.current) lift.current.position.y = y;
+    if (squash.current) {
+      const [sy, sxz] = jumpSquash(m.jumpElapsed ?? Infinity);
+      squash.current.scale.set(sxz, sy, sxz);
+    }
+    if (shadow.current) {
+      const k = Math.min(1, Math.max(0, y) / JUMP_HEIGHT);
+      shadow.current.scale.setScalar(1 - 0.35 * k);
+      (shadow.current.material as THREE.MeshBasicMaterial).opacity = 1 - 0.45 * k;
+    }
+  });
   return (
     <group>
-      <Model appearance={appearance} motionRef={motionRef} />
-      <ContactShadow />
-      {fishing && <FishingLine bite={action === 'fishBite'} />}
-      {action === 'water' && <WaterDrops />}
-      {showName && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} />}
-      {chat && <ChatBubble key={chat.id} text={chat.text} until={chat.until} height={tagHeight} />}
-      {/* 채팅 말풍선이 떠 있으면 감정 말풍선은 옆으로 비켜 선다 */}
-      {emote && <EmoteBubble emote={emote} height={tagHeight} beside={Boolean(chat)} />}
+      <ContactShadow ref={shadow} />
+      <group ref={lift}>
+        <group ref={squash}>
+          <Model appearance={appearance} motionRef={motionRef} />
+        </group>
+        {fishing && <FishingLine bite={action === 'fishBite'} />}
+        {action === 'water' && <WaterDrops />}
+        {showName && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} />}
+        {chat && <ChatBubble key={chat.id} text={chat.text} until={chat.until} height={tagHeight} />}
+        {/* 채팅 말풍선이 떠 있으면 감정 말풍선은 옆으로 비켜 선다 */}
+        {emote && <EmoteBubble emote={emote} height={tagHeight} beside={Boolean(chat)} />}
+      </group>
     </group>
   );
+}
+
+/**
+ * 점프 중 몸 늘어남·착지 눌림 [세로 배율, 가로 배율] (부피가 대략 유지되도록).
+ * - 뛰어오르는 처음: 살짝 길쭉하게 → 꼭대기에서 원래대로
+ * - 착지 직후 JUMP_LAND_SQUASH_MS 동안: 납작하게 눌렸다가 통 하고 돌아옴
+ */
+function jumpSquash(elapsed: number): [number, number] {
+  let amount = 0; // + = 늘어남, − = 눌림
+  if (elapsed >= 0 && elapsed < JUMP_DURATION_MS) {
+    const t = elapsed / JUMP_DURATION_MS;
+    amount = 0.1 * Math.max(0, 1 - t * 2.5);
+  } else if (elapsed >= JUMP_DURATION_MS && elapsed < JUMP_DURATION_MS + JUMP_LAND_SQUASH_MS) {
+    const k = (elapsed - JUMP_DURATION_MS) / JUMP_LAND_SQUASH_MS;
+    amount = -0.16 * Math.sin(Math.PI * k) * (1 - 0.3 * k);
+  }
+  const sy = 1 + amount;
+  return [sy, 1 / Math.sqrt(sy)];
 }
 
 let shadowTexture: THREE.CanvasTexture | null = null;
@@ -73,15 +114,15 @@ function getShadowTexture(): THREE.CanvasTexture {
   return shadowTexture;
 }
 
-function ContactShadow() {
+const ContactShadow = forwardRef<THREE.Mesh>(function ContactShadow(_, ref) {
   const texture = useMemo(getShadowTexture, []);
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={0.03} renderOrder={1}>
+    <mesh ref={ref} rotation-x={-Math.PI / 2} position-y={0.03} renderOrder={1}>
       <planeGeometry args={[1.1, 1.1]} />
       <meshBasicMaterial map={texture} transparent depthWrite={false} />
     </mesh>
   );
-}
+});
 
 /** 낚싯줄 + 찌. 캐릭터 기준 좌표 (정면 +z). 입질이 오면 찌가 톡톡 잠긴다. */
 function FishingLine({ bite }: { bite: boolean }) {

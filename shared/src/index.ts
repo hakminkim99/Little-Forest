@@ -7,6 +7,7 @@ export * from './world/colliders';
 export * from './world/height';
 export * from './world/spawn';
 export * from './movement/stepMovement';
+export * from './movement/jump';
 export * from './avatar/avatar';
 export * from './net/protocol';
 export * from './net/prediction';

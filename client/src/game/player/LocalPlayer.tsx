@@ -16,11 +16,13 @@ import { updateListener } from '../../sound/soundscape';
 import type { AvatarMotion } from '../avatar/types';
 import { cameraFocus, setCameraFollow } from '../camera/cameraFocus';
 import { keyboardInput } from '../../input/keyboardInput';
+import { combineMoves, touchInput } from '../../input/touchInput';
 import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { useSocialStore } from '../../social/socialStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { findInteractable, localFacing, localPose } from '../interaction/interactables';
+import { localJump } from './localJump';
 
 const TURN_RATE = 14; // 이동 방향으로 몸을 돌리는 빠르기
 /** 서버 보정이 이보다 크면 부드럽게 끌지 않고 바로 옮긴다 */
@@ -86,6 +88,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
         s.offset = { x: 0, z: 0 };
         s.accumulator = 0;
         s.snapY = true;
+        localJump.reset();
       } else {
         const before = { ...s.predictor.position };
         s.lastCorrection = s.predictor.reconcile(update, update.lastInputSeq);
@@ -110,7 +113,8 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     // 주민과 대화하는 동안에도 멈춰 선다
     const talking = Boolean(useActivityStore.getState().dialogue);
     const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || talking || status === 'replaced';
-    const input = frozen ? { x: 0, forward: 0 } : keyboardInput.getMove();
+    // 키보드 + 모바일 조이스틱 (PC 에서는 조이스틱이 없어 0). 같은 입력 흐름으로 서버에 보낸다
+    const input = frozen ? { x: 0, forward: 0 } : combineMoves(keyboardInput.getMove(), touchInput.getMove());
     const yaw = cameraFocus.yaw;
     // 카메라는 캐릭터에서 (sin yaw, cos yaw) 쪽에 있으므로 화면 안쪽(앞) = (-sin, -cos), 오른쪽 = (cos, -sin)
     const dir = {
@@ -160,6 +164,11 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     s.snapY = false;
     g.position.set(x, s.drawnY, z);
     g.rotation.y = s.rotY;
+    // 점프 높이는 지면 높이와 따로 더한다: 아바타 안쪽 묶음만 들어 올리므로 카메라(g 를 따라감)는 흔들리지 않는다
+    const now = performance.now();
+    const jumpY = localJump.offset(now);
+    motion.current.jumpY = jumpY;
+    motion.current.jumpElapsed = localJump.elapsed(now);
     localPose.x = x;
     localPose.z = z;
     localPose.rotY = s.rotY;
@@ -177,6 +186,9 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
         z,
         y: s.drawnY,
         groundY,
+        jumpY,
+        /** 화면에 보이는 발 높이 = 지면 + 점프 */
+        footY: s.drawnY + jumpY,
         rotY: s.rotY,
         speed: motion.current.speed,
         predicted: { ...s.predictor.position },

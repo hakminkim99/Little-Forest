@@ -207,6 +207,8 @@ export const MESSAGE = {
   FISH_CANCEL: 'fishCancel',
   GATHER: 'gather',
   GARDEN: 'garden',
+  /** 점프 요청 (내용 없음 — 높이·시간은 서버·공용 상수로 정한다) */
+  JUMP: 'jump',
 } as const;
 
 /** 서버 → 클라 일회성 이벤트 이름 (같은 방 = 같은 마을 사람에게만 간다) */
@@ -255,7 +257,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

@@ -25,6 +25,11 @@ export const PlayerState = schema(
     connected: t.boolean(),
     /** 하고 있는 활동 동작 (8단계: 'fishing' | 'fishBite' | 'gather' | 'water' | 'plant' | 'harvest', '' = 없음) */
     action: t.string(),
+    /**
+     * 서버가 승인한 점프 횟수 (업데이트 3단계). 값이 바뀔 때마다 클라가 "새 점프"로 보고 한 번 뛰는 모습을 그린다.
+     * 높이·시간은 공용 상수(shared/movement/jump.ts)로 정해지고 클라가 보낸 값은 쓰지 않는다.
+     */
+    jumpSeq: t.uint32(),
   },
   'PlayerState',
 );

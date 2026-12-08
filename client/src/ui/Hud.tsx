@@ -9,6 +9,7 @@ import { ChatWindow } from './ChatWindow';
 import { EmotePalette, SocialToasts } from './EmotePalette';
 import { BagPanel } from './BagPanel';
 import { ActivityUi } from './ActivityUi';
+import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
 import { CURRENCY } from '@little-forest/shared';
 
@@ -32,9 +33,11 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   // 관리자가 이름을 바꾸면 서버가 알려 준 새 이름으로
   const villageName = useProgressStore((s) => s.village?.name) ?? village.name;
   const currency = useProgressStore((s) => s.progress?.currency);
+  // 터치 기기: 아래쪽 UI 를 조이스틱·점프 버튼 위로 비켜 세운다 (global.css 의 .hud.touch)
+  const touch = useTouchControls();
 
   return (
-    <div className="hud">
+    <div className={touch ? 'hud touch' : 'hud'}>
       <div className="hud-top">
         <div className="hud-top-left">
           <div className="hud-card hud-title">
@@ -61,6 +64,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
         </div>
       </div>
 
+      <MobileControls />
       <NetworkBanner />
       <SocialToasts />
       <MessageBubble />

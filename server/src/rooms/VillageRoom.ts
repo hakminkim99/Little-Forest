@@ -58,6 +58,7 @@ import type { ActivityRepo } from '../db/activityRepo';
 import type { PlacedDecorationRow, PlayerRepo } from '../db/playerRepo';
 import { DecorationState, PlayerState, VillageState } from './schema/VillageState';
 import { MovementSystem } from './systems/movementSystem';
+import { JumpSystem } from './systems/jumpSystem';
 import { Activities, DEFAULT_TIMING, type ActivityTiming } from './systems/activities';
 import { PositionSaver } from './systems/positionSaver';
 import { VillagerSystem } from './systems/villagerSystem';
@@ -136,6 +137,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
 
   villageId = '';
   private movement = new MovementSystem();
+  private jumps = new JumpSystem();
   private emoteTimers = new Map<string, { clear(): void }>();
   private lastEmoteAt = new Map<string, number>();
   private lastGreetAt = new Map<string, number>();
@@ -169,6 +171,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (now - (this.lastEmoteAt.get(client.sessionId) ?? 0) < EMOTE_COOLDOWN_MS) return;
       this.lastEmoteAt.set(client.sessionId, now);
       this.setEmote(client.sessionId, emote);
+    }),
+    // ── 업데이트 3단계: 점프 (내용 없는 요청 — 높이·시간은 서버·공용 상수로만 정한다) ──
+    [MESSAGE.JUMP]: validate(EmptySchema, (client: Client) => {
+      this.handleJump(client);
     }),
     [MESSAGE.CHAT]: validate(ChatSchema, (client: Client, { text }) => {
       this.handleChat(client as VillageClient, text);
@@ -305,6 +311,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       lastInputSeq: 0,
       connected: true,
       action: '',
+      jumpSeq: 0,
     });
     this.state.players.set(client.sessionId, player);
     this.movement.add(client.sessionId);
@@ -411,6 +418,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.emoteTimers.delete(sessionId);
     this.lastEmoteAt.delete(sessionId);
     this.lastGreetAt.delete(sessionId);
+    this.jumps.remove(sessionId);
     this.activities.removeSession(sessionId);
     console.log(`[village ${this.villageId}] 퇴장: ${player.name} — ${this.state.players.size}명`);
   }
@@ -585,6 +593,21 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 같은 방(=같은 마을) 모두에게 보내고 최근 기록에 남긴다 */
   private publish(event: Omit<SocialEvent, 'id' | 'at'>) {
     this.broadcast(EVENT.SOCIAL, this.history.add(event));
+  }
+
+  /**
+   * 점프 요청: 서버 시계로 쿨다운(착지 전 재점프 금지)·연결·활동 상태를 확인하고,
+   * 승인하면 jumpSeq 를 올려 모두에게 알린다. 거절은 보낸 사람에게만 조용히 알린다(알림창 없음).
+   */
+  private handleJump(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    const result = this.jumps.tryJump(client.sessionId, player, Date.now());
+    if (result === 'ok') {
+      // 앉기·춤 같은 몸 동작은 걷기 시작할 때처럼 풀린다
+      if (player?.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(client.sessionId, '');
+      return;
+    }
+    if (result !== 'unknown') this.reject(client, { action: 'jump', reason: '' });
   }
 
   private reject(client: Client, event: RejectedEvent) {

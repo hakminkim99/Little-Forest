@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { approachHeight, groundHeightAt, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
+import { approachHeight, groundHeightAt, jumpOffset, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import type { AvatarMotion } from '../avatar/types';
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
@@ -55,7 +55,8 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     if (!g || !buffer || !connection) return;
     const dt = Math.min(rawDt, 0.1);
     // 네트워크가 고르면 110ms, 들쭉날쭉하면 최대 350ms 과거를 그린다 (끊김 없이 부드럽게)
-    const sample = buffer.sample(performance.now() - connection.interpolationDelay(dt));
+    const sampleAt = performance.now() - connection.interpolationDelay(dt);
+    const sample = buffer.sample(sampleAt);
     if (!sample) return;
 
     const v = view.current;
@@ -76,12 +77,18 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     }
     g.position.set(view.current!.x, view.current!.y, view.current!.z);
     g.rotation.y = view.current!.rotY;
+    // 점프: 서버가 승인한 점프(jumpSeq 증가)가 도착한 시각을 위치와 같은 "과거 시점"으로 그린다
+    // → 위치 보간과 점프가 같은 순간에 맞고, 끝난 점프는 다시 그려지지 않는다
+    const jumpStart = connection.remoteJumpStart(player.sessionId);
+    const jumpElapsed = jumpStart === undefined ? Infinity : sampleAt - jumpStart;
+    motion.current.jumpElapsed = jumpElapsed;
+    motion.current.jumpY = jumpOffset(jumpElapsed);
 
     if (import.meta.env.DEV) {
       // 브라우저 테스트용: 다른 플레이어가 "화면에 그려진" 위치
       const w = window as unknown as { __lfRemote?: Record<string, object> };
       w.__lfRemote ??= {};
-      w.__lfRemote[player.name] = { ...view.current!, speed: motion.current.speed, connected: player.connected };
+      w.__lfRemote[player.name] = { ...view.current!, jumpY: motion.current.jumpY, speed: motion.current.speed, connected: player.connected };
     }
   });
 
