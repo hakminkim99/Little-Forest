@@ -1,5 +1,5 @@
 import { Component, useEffect, type ReactNode } from 'react';
-import { EMOTES, decideSpaceAction, type AvatarAppearance } from '@little-forest/shared';
+import { EMOTES, decideSpaceAction, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { focusChat } from '../ui/ChatWindow';
 import { sendEmote } from '../ui/EmotePalette';
@@ -15,6 +15,7 @@ import { useActivityStore } from '../activity/activityStore';
 import { tryLocalJump } from './player/localJump';
 import { currentSpaceContext } from './player/jumpControls';
 import { setSoundEnabled, startSoundscape, stopSoundscape } from '../sound/soundscape';
+import { applyMusicSettings, startMusic, stopMusic } from '../sound/music';
 
 interface GameScreenProps {
   userId: string;
@@ -38,18 +39,28 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
     return () => releaseVillageConnection(connection);
   }, [appearance, village.id, village.role, userId]);
 
-  // 자연 소리: 브라우저는 사용자가 한 번 누른 뒤에만 소리를 낼 수 있다 → 첫 클릭/키 때 시작
+  // 자연 소리·배경음악: 브라우저는 사용자가 한 번 누른 뒤에만 소리를 낼 수 있다 → 첫 클릭/키/터치 때 시작
+  // (휴대폰 브라우저는 손가락을 "뗄 때"(pointerup·touchend)를 사용자 동작으로 쳐 주므로 그때도 시도한다.
+  //  이미 시작했으면 멈춘 소리 장치만 깨우고, 음악은 이미 재생 중이면 다시 시작하지 않는다)
   useEffect(() => {
-    const start = () => startSoundscape();
-    window.addEventListener('pointerdown', start);
-    window.addEventListener('keydown', start);
-    const apply = () => setSoundEnabled(useProgressStore.getState().settings.soundOn !== false);
+    const start = () => {
+      startSoundscape();
+      startMusic();
+    };
+    const events = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const;
+    for (const e of events) window.addEventListener(e, start);
+    const apply = () => {
+      const settings = useProgressStore.getState().settings;
+      setSoundEnabled(settings.soundOn !== false);
+      const music = resolveMusicSettings(settings);
+      applyMusicSettings(music.musicOn, music.musicVolume);
+    };
     apply();
     const unsubscribe = useProgressStore.subscribe(apply);
     return () => {
-      window.removeEventListener('pointerdown', start);
-      window.removeEventListener('keydown', start);
+      for (const e of events) window.removeEventListener(e, start);
       unsubscribe();
+      stopMusic();
       stopSoundscape();
     };
   }, []);

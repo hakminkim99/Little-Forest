@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   COLLECTIBLES,
   CURRENCY,
@@ -6,7 +6,9 @@ import {
   checkDecorationSpot,
   getCollectible,
   getDecoration,
+  resolveMusicSettings,
 } from '@little-forest/shared';
+import { previewMusicVolume } from '../sound/music';
 import { localPose } from '../game/interaction/interactables';
 import { getVillageConnection } from '../net/villageConnection';
 import { useNetworkStore } from '../net/networkStore';
@@ -181,6 +183,75 @@ function DecorationsTab({ online, onPlaced }: { online: boolean; onPlaced: () =>
   );
 }
 
+/** 슬라이더를 멈춘 뒤 이만큼 지나면 저장 (끄는 동안 매번 서버에 저장하지 않도록) */
+const MUSIC_SAVE_DELAY_MS = 500;
+
+/**
+ * 배경음악 (업데이트 5단계): 켜기·끄기 + 크기 0~100% (5% 단위).
+ * 자연 소리·효과음 설정과 따로다. 슬라이더는 소리를 바로 바꿔 들려주고, 손을 멈추면 계정에 저장한다.
+ */
+function MusicSettings() {
+  const settings = useProgressStore((s) => s.settings);
+  const stored = resolveMusicSettings(settings);
+  const update = useProgressStore((s) => s.updateSettings);
+  const [draft, setDraft] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const percent = Math.round((draft ?? stored.musicVolume) * 100);
+
+  const commit = (v: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    update((s) => ({ ...s, musicOn: resolveMusicSettings(s).musicOn, musicVolume: v }));
+    setDraft(null);
+  };
+  // 창을 닫기 전에 끄던 값이 있으면 저장
+  const pending = useRef<number | null>(null);
+  pending.current = draft;
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      if (pending.current !== null) {
+        const v = pending.current;
+        useProgressStore.getState().updateSettings((s) => ({ ...s, musicOn: resolveMusicSettings(s).musicOn, musicVolume: v }));
+      }
+    },
+    [],
+  );
+
+  return (
+    <div className="music-settings">
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={stored.musicOn}
+          onChange={(e) => update((s) => ({ ...s, musicOn: e.target.checked, musicVolume: resolveMusicSettings(s).musicVolume }))}
+        />
+        배경음악 듣기 🎵
+      </label>
+      <label className={`music-volume${stored.musicOn ? '' : ' off'}`}>
+        <span className="music-volume-label">음악 크기</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={percent}
+          disabled={!stored.musicOn}
+          aria-valuetext={`${percent}%`}
+          onChange={(e) => {
+            const v = Number(e.target.value) / 100;
+            setDraft(v);
+            previewMusicVolume(v);
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => commit(v), MUSIC_SAVE_DELAY_MS);
+          }}
+        />
+        <span className="music-volume-value">{percent}%</span>
+      </label>
+    </div>
+  );
+}
+
 function SettingsTab() {
   const settings = useProgressStore((s) => s.settings);
   const pending = useProgressStore((s) => s.pending);
@@ -203,6 +274,7 @@ function SettingsTab() {
         />
         자연 소리·효과음 듣기
       </label>
+      <MusicSettings />
       <div>
         <strong>채팅을 숨긴 친구</strong>
         {settings.mutedUserIds.length === 0 ? (

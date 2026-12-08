@@ -24,8 +24,8 @@ services:
       - key: SUPABASE_SECRET_KEY
         sync: false
       - key: CLIENT_ORIGINS
-        value: https://little-forest-village.vercel.app
+        value: https://little-forest-6yns.vercel.app
       - key: PUBLIC_CLIENT_URL
-        value: https://little-forest-village.vercel.app
+        value: https://little-forest-6yns.vercel.app
       - key: VILLAGE_CREATOR_EMAILS
         sync: false

@@ -14,10 +14,34 @@ export interface PlayerSettings {
   chatOpen: boolean;
   /** 자연 소리·효과음 (8단계) */
   soundOn: boolean;
+  /**
+   * 배경음악 켜기 (업데이트 5단계). 자연 소리·효과음(soundOn)과 따로 켜고 끈다.
+   * 없으면(이전에 저장된 설정) soundOn 을 따른다 → 소리를 꺼 둔 사람에게 갑자기 음악이 나오지 않는다.
+   */
+  musicOn?: boolean;
+  /** 배경음악 크기 0..1 (없으면 DEFAULT_MUSIC_VOLUME) */
+  musicVolume?: number;
 }
 
 export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = { mutedUserIds: [], chatOpen: true, soundOn: true };
 export const MAX_MUTED_USERS = 100;
+/** 처음 쓰는 사람의 배경음악 설정 */
+export const DEFAULT_MUSIC_ON = true;
+export const DEFAULT_MUSIC_VOLUME = 0.2;
+
+/** 배경음악 크기를 0..1 안으로 (0.01 단위로 반올림, 숫자가 아니면 기본값) */
+export function clampMusicVolume(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_MUSIC_VOLUME;
+  return Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+}
+
+/** 저장된 설정에서 실제로 쓸 배경음악 값 (빠진 칸은 기본값, 이전 설정은 soundOn 을 따름) */
+export function resolveMusicSettings(s: Partial<PlayerSettings>): { musicOn: boolean; musicVolume: number } {
+  return {
+    musicOn: typeof s.musicOn === 'boolean' ? s.musicOn : s.soundOn === false ? false : DEFAULT_MUSIC_ON,
+    musicVolume: s.musicVolume === undefined ? DEFAULT_MUSIC_VOLUME : clampMusicVolume(s.musicVolume),
+  };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -32,7 +56,17 @@ export function sanitizePlayerSettings(value: unknown): PlayerSettings | null {
   if (!Array.isArray(muted) || muted.length > MAX_MUTED_USERS) return null;
   if (!muted.every((id) => typeof id === 'string' && UUID.test(id))) return null;
   if (typeof chatOpen !== 'boolean' || typeof soundOn !== 'boolean') return null;
-  return { mutedUserIds: [...new Set(muted as string[])], chatOpen, soundOn };
+  const out: PlayerSettings = { mutedUserIds: [...new Set(muted as string[])], chatOpen, soundOn };
+  // 배경음악 (5단계): 저장된 적이 있을 때만 남긴다 (이전 설정은 모양 그대로). 크기는 0..1 로 맞춘다
+  if (v.musicOn !== undefined) {
+    if (typeof v.musicOn !== 'boolean') return null;
+    out.musicOn = v.musicOn;
+  }
+  if (v.musicVolume !== undefined) {
+    if (typeof v.musicVolume !== 'number' || !Number.isFinite(v.musicVolume)) return null;
+    out.musicVolume = clampMusicVolume(v.musicVolume);
+  }
+  return out;
 }
 
 // ───────────── 마을 설정 ─────────────

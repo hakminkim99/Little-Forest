@@ -45,6 +45,11 @@ function loopNoise(c: AudioContext, dest: AudioNode): AudioBufferSourceNode {
   return src;
 }
 
+/** 이미 만든 소리 장치 (배경음악이 같이 쓴다 — 새로 만들지 않음). 아직 사용자 동작 전이면 null */
+export function getSoundContext(): AudioContext | null {
+  return ctx;
+}
+
 /** 처음 사용자 동작 때 한 번 부른다 */
 export function startSoundscape(): void {
   if (started) {
