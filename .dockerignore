@@ -1,0 +1,13 @@
+# 비밀 값·로컬 데이터는 절대 이미지에 넣지 않는다
+**/.env
+**/.env.*
+!**/.env.example
+**/.local-data
+**/node_modules
+**/dist
+client/*
+!client/package.json
+docs
+.claude
+**/*.test.ts
+**/*.log

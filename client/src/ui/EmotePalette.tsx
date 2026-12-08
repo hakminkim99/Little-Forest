@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import { EMOTES, EMOTE_INFO, type Emote } from '@little-forest/shared';
+import { useNetworkStore } from '../net/networkStore';
+import { getVillageConnection } from '../net/villageConnection';
+import { useSocialStore } from '../social/socialStore';
+
+/** 감정 표현 보내기 (단축키 1~7 과 버튼이 같이 씀) */
+export function sendEmote(emote: Emote): void {
+  const connection = getVillageConnection();
+  if (!connection || useNetworkStore.getState().status !== 'connected') {
+    useSocialStore.getState().toast('마을 서버와 연결되어 있을 때만 감정 표현을 보여 줄 수 있어요.', 'warn');
+    return;
+  }
+  connection.sendEmote(emote);
+}
+
+/** 오른쪽 아래 감정 표현 버튼. 누르면 7가지 표현이 펼쳐진다. */
+export function EmotePalette() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="emote-palette">
+      {open && (
+        <div className="hud-card emote-grid" role="menu" aria-label="감정 표현">
+          {EMOTES.map((emote, i) => (
+            <button
+              key={emote}
+              type="button"
+              role="menuitem"
+              className="emote-item"
+              onClick={() => {
+                sendEmote(emote);
+                setOpen(false);
+              }}
+              title={`${EMOTE_INFO[emote].name} (${i + 1})`}
+            >
+              <span className="emote-item-emoji" aria-hidden>
+                {EMOTE_INFO[emote].emoji}
+              </span>
+              <span className="emote-item-name">{EMOTE_INFO[emote].name}</span>
+              <kbd>{i + 1}</kbd>
+            </button>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        className={open ? 'hud-card emote-toggle open' : 'hud-card emote-toggle'}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label="감정 표현 열기"
+      >
+        😊
+      </button>
+    </div>
+  );
+}
+
+/** 화면 위쪽 가운데 짧은 알림 (인사 받음, 채팅 거절 이유 등) */
+export function SocialToasts() {
+  const toasts = useSocialStore((s) => s.toasts);
+  if (!toasts.length) return null;
+  return (
+    <div className="social-toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`hud-card social-toast tone-${t.tone}`}>
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}

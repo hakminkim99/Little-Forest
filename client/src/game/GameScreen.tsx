@@ -1,0 +1,148 @@
+import { Component, useEffect, type ReactNode } from 'react';
+import { EMOTES, type AvatarAppearance } from '@little-forest/shared';
+import type { MyVillage } from '../api/gameApi';
+import { focusChat } from '../ui/ChatWindow';
+import { sendEmote } from '../ui/EmotePalette';
+import { GameCanvas } from './GameCanvas';
+import { Hud } from '../ui/Hud';
+import { LoadingOverlay } from '../ui/LoadingOverlay';
+import { attachKeyboard, onKeyPress } from '../input/keyboardInput';
+import { useUiStore } from '../store/uiStore';
+import { interactWithCurrentTarget } from './interaction/interactables';
+import { acquireVillageConnection, releaseVillageConnection } from '../net/villageConnection';
+import { useProgressStore } from '../progress/progressStore';
+import { useActivityStore } from '../activity/activityStore';
+import { setSoundEnabled, startSoundscape, stopSoundscape } from '../sound/soundscape';
+
+interface GameScreenProps {
+  userId: string;
+  /** DB 에 저장된 내 캐릭터 (서버도 입장할 때 같은 값을 DB 에서 읽는다) */
+  appearance: AvatarAppearance;
+  village: MyVillage;
+  onEditCharacter: () => void;
+  onLogout: () => void;
+  /** 마을에서 나가기 (진행 상황은 서버가 저장) */
+  onExit: () => void;
+}
+
+/** 게임 화면 = 3D 캔버스 + HUD. 단축키도 여기서 연결한다. */
+export function GameScreen({ userId, appearance, village, onEditCharacter, onLogout, onExit }: GameScreenProps) {
+  useEffect(() => attachKeyboard(), []);
+  // 게임 서버 연결 (화면을 떠나면 마을에서 나간다)
+  useEffect(() => {
+    // 내 저장 데이터 상태 준비 (서버가 입장할 때 최신 값을 보내 준다)
+    useProgressStore.getState().init(userId, village.role);
+    const connection = acquireVillageConnection(village.id, JSON.stringify(appearance));
+    return () => releaseVillageConnection(connection);
+  }, [appearance, village.id, village.role, userId]);
+
+  // 자연 소리: 브라우저는 사용자가 한 번 누른 뒤에만 소리를 낼 수 있다 → 첫 클릭/키 때 시작
+  useEffect(() => {
+    const start = () => startSoundscape();
+    window.addEventListener('pointerdown', start);
+    window.addEventListener('keydown', start);
+    const apply = () => setSoundEnabled(useProgressStore.getState().settings.soundOn !== false);
+    apply();
+    const unsubscribe = useProgressStore.subscribe(apply);
+    return () => {
+      window.removeEventListener('pointerdown', start);
+      window.removeEventListener('keydown', start);
+      unsubscribe();
+      stopSoundscape();
+    };
+  }, []);
+
+  useEffect(
+    () =>
+      onKeyPress((code) => {
+        const ui = useUiStore.getState();
+        // 주민과 대화 중: E·Space·Enter 로 다음 대사, Esc 로 닫기 (다른 조작은 받지 않음)
+        const activity = useActivityStore.getState();
+        if (activity.dialogue) {
+          if (code === 'Escape') activity.closeDialogue();
+          else if (code === 'KeyE' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter') activity.advanceDialogue();
+          return;
+        }
+        // 마을 관리 창이 열려 있으면 Esc 로 닫기만 하고 게임 조작은 받지 않는다
+        if (ui.adminOpen) {
+          if (code === 'Escape') ui.setAdminOpen(false);
+          return;
+        }
+        // 가방: B 로 열고 닫기, 열려 있으면 Esc 로 닫기
+        if (ui.bagOpen) {
+          if (code === 'Escape' || code === 'KeyB') ui.setBagOpen(false);
+          return;
+        }
+        if (code === 'KeyB' && !ui.menuOpen) {
+          ui.setBagOpen(true);
+          return;
+        }
+        if (code === 'Escape') {
+          if (ui.message && !ui.menuOpen) ui.setMessage(null);
+          else ui.setMenuOpen(!ui.menuOpen);
+        } else if (code === 'KeyE' && !ui.menuOpen) {
+          interactWithCurrentTarget();
+        } else if (code === 'Space' && !ui.menuOpen && ui.interactTarget?.id.startsWith('fish:')) {
+          // 낚시는 Space 로도 당길 수 있다
+          interactWithCurrentTarget();
+        } else if (/^(Digit|Numpad)[1-7]$/.test(code) && !ui.menuOpen) {
+          // 감정 표현 (오른쪽 아래 😊 버튼과 같은 순서)
+          sendEmote(EMOTES[Number(code.slice(-1)) - 1]);
+        } else if ((code === 'Enter' || code === 'NumpadEnter') && !ui.menuOpen) {
+          focusChat();
+        } else if (code === 'KeyC' && import.meta.env.DEV) {
+          ui.toggleColliders();
+        }
+      }),
+    [],
+  );
+
+  // 게임 화면을 떠날 때 메뉴·말풍선 상태 정리
+  useEffect(
+    () => () => {
+      const ui = useUiStore.getState();
+      ui.setMenuOpen(false);
+      ui.setMessage(null);
+      ui.setInteractTarget(null);
+      ui.setAdminOpen(false);
+      ui.setBagOpen(false);
+      ui.setSceneReady(false);
+    },
+    [],
+  );
+
+  return (
+    <div className="game-root">
+      <CanvasErrorBoundary>
+        <GameCanvas appearance={appearance} />
+      </CanvasErrorBoundary>
+      <Hud appearance={appearance} village={village} onEditCharacter={onEditCharacter} onLogout={onLogout} onExit={onExit} />
+      <LoadingOverlay onLeave={onExit} />
+    </div>
+  );
+}
+
+/** WebGL 을 쓸 수 없는 환경 등에서 하얀 화면 대신 안내를 보여준다 */
+class CanvasErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="fallback">
+          <div className="hud-card">
+            <h2>숲을 그리지 못했어요 🍂</h2>
+            <p>이 브라우저에서 3D 그래픽(WebGL)을 사용할 수 없는 것 같아요.</p>
+            <p>최신 Chrome·Edge·Safari 에서 하드웨어 가속을 켜고 다시 열어 주세요.</p>
+            <small>{this.state.error.message}</small>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}

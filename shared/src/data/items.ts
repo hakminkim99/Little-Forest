@@ -1,0 +1,96 @@
+/**
+ * 아이템·장식물 "정의" 데이터 (게임 콘텐츠).
+ * DB 에는 item_id 문자열과 개수만 저장하고, 이름·그림·가격은 여기서 정한다.
+ * 서버와 클라가 같은 파일을 쓰므로 둘이 어긋나지 않는다.
+ *
+ * 7단계: 저장·불러오기 구조와 처음 받는 선물(STARTER_KIT), 장식물 놓기·치우기.
+ * 8단계: 낚시·채집·텃밭(activities.ts)과 주민 선물(villagers.ts)이 여기 정의된 아이템을 준다.
+ */
+
+/** 재화 이름 */
+export const CURRENCY = { id: 'acorn', name: '도토리', emoji: '🌰' } as const;
+
+export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed';
+
+export interface CollectibleDef {
+  id: string;
+  name: string;
+  emoji: string;
+  description: string;
+  category: CollectibleCategory;
+}
+
+/** 모을 수 있는 것들 (가방·도감에 들어감). 8단계: 낚시·채집·텃밭에서 실제로 얻는다 */
+export const COLLECTIBLES = [
+  { id: 'clover', name: '네잎클로버', emoji: '🍀', description: '찾으면 하루가 즐거워지는 행운의 풀잎.', category: 'nature' },
+  { id: 'pinecone', name: '솔방울', emoji: '🌲', description: '숲속 산책로의 소나무 아래에서 주운 솔방울.', category: 'nature' },
+  { id: 'shell', name: '조개껍데기', emoji: '🐚', description: '해변 모래사장에서 반짝이는 조개.', category: 'nature' },
+  { id: 'maple_leaf', name: '단풍잎', emoji: '🍁', description: '바람에 날려 온 빨간 잎사귀.', category: 'nature' },
+  { id: 'daisy', name: '데이지', emoji: '🌼', description: '꽃밭에 피는 작고 하얀 꽃.', category: 'flower' },
+  { id: 'tulip', name: '튤립', emoji: '🌷', description: '꽃밭의 분홍·빨강 튤립. 동그란 꽃잎이 귀여워요.', category: 'flower' },
+  { id: 'cosmos', name: '코스모스', emoji: '🪻', description: '바람에 살랑이는 보라·파랑 코스모스.', category: 'flower' },
+  { id: 'sunflower', name: '해바라기', emoji: '🌻', description: '텃밭에서 정성껏 키워야만 피는 해바라기.', category: 'flower' },
+  { id: 'apple', name: '사과', emoji: '🍎', description: '열매 나무를 살살 흔들면 떨어지는 빨간 사과.', category: 'fruit' },
+  { id: 'raspberry', name: '산딸기', emoji: '🍓', description: '덤불 속에 숨어 있는 새콤달콤한 산딸기.', category: 'fruit' },
+  { id: 'minnow', name: '송사리', emoji: '🐟', description: '연못을 떼 지어 헤엄치는 작은 물고기.', category: 'fish' },
+  { id: 'crucian', name: '붕어', emoji: '🐠', description: '연못에 사는 통통한 붕어.', category: 'fish' },
+  { id: 'koi', name: '비단잉어', emoji: '🎏', description: '아주 가끔 낚이는 알록달록 비단잉어.', category: 'fish' },
+  { id: 'flower_seed', name: '꽃씨', emoji: '🌱', description: '텃밭에 심고 물을 주면 해바라기가 피어요.', category: 'seed' },
+] as const satisfies readonly CollectibleDef[];
+export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
+
+export interface DecorationDef {
+  id: string;
+  name: string;
+  emoji: string;
+  description: string;
+}
+
+/** 마을에 놓을 수 있는 장식물 */
+export const DECORATIONS = [
+  { id: 'flower_pot', name: '꽃 화분', emoji: '🪴', description: '알록달록 꽃이 핀 작은 화분.' },
+  { id: 'mushroom_lamp', name: '버섯 램프', emoji: '🍄', description: '밤이 되면 은은하게 빛날 것 같은 버섯 모양 등.' },
+  { id: 'pinwheel', name: '바람개비', emoji: '🎐', description: '바람이 불면 빙글빙글 도는 바람개비.' },
+  { id: 'wood_crate', name: '나무 상자', emoji: '📦', description: '무엇이든 담을 수 있는 튼튼한 나무 상자.' },
+] as const satisfies readonly DecorationDef[];
+export type DecorationId = (typeof DECORATIONS)[number]['id'];
+
+const COLLECTIBLE_IDS: ReadonlySet<string> = new Set(COLLECTIBLES.map((c) => c.id));
+const DECORATION_IDS: ReadonlySet<string> = new Set(DECORATIONS.map((d) => d.id));
+
+export function isCollectibleId(value: unknown): value is CollectibleId {
+  return typeof value === 'string' && COLLECTIBLE_IDS.has(value);
+}
+export function isDecorationId(value: unknown): value is DecorationId {
+  return typeof value === 'string' && DECORATION_IDS.has(value);
+}
+export function getCollectible(id: string): CollectibleDef | undefined {
+  return (COLLECTIBLES as readonly CollectibleDef[]).find((c) => c.id === id);
+}
+export function getDecoration(id: string): DecorationDef | undefined {
+  return DECORATIONS.find((d) => d.id === id);
+}
+
+/** 처음 접속한 사람이 받는 선물 (계정당 한 번, DB 가 중복 지급을 막음) */
+export const STARTER_KIT = {
+  currency: 100,
+  items: [
+    { itemId: 'clover', quantity: 1 },
+    { itemId: 'daisy', quantity: 3 },
+  ],
+  decorations: [
+    { itemId: 'flower_pot', quantity: 2 },
+    { itemId: 'mushroom_lamp', quantity: 1 },
+    { itemId: 'pinwheel', quantity: 1 },
+  ],
+} as const satisfies {
+  currency: number;
+  items: readonly { itemId: CollectibleId; quantity: number }[];
+  decorations: readonly { itemId: DecorationId; quantity: number }[];
+};
+
+/** 보상 한 묶음 (주민 선물, 낚시, 채집, 텃밭). DB 함수가 한 번에 가방·도감·도토리에 넣는다 */
+export interface Reward {
+  items: { itemId: CollectibleId; quantity: number }[];
+  currency: number;
+}

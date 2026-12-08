@@ -1,0 +1,137 @@
+# LITTLE FOREST 배포·운영 안내서
+
+> 이 문서는 **처음 배포하는 사람**을 위해 순서대로 적었다. 계정 만들기·키 입력은 직접 해야 한다 (비밀 키는 절대 채팅·코드·스크린샷에 남기지 말 것).
+>
+> 현재 상태(9단계 기준): 배포용 설정 파일(Dockerfile · render.yaml · client/vercel.json)과 운영 모드 검사는 준비·로컬 검증 완료.
+> **실제 클라우드에는 아직 배포하지 않았다** — 아래 1~5단계를 마치면 실제 주소가 생긴다.
+
+## 전체 구조
+
+```
+친구의 브라우저
+  ├─ https://<게임 주소>            ← Vercel (화면: client/dist, 정적 파일)
+  ├─ wss://<게임 서버 주소>          ← Render (Colyseus 게임 서버, Dockerfile)
+  │      └─ Supabase DB (비밀 키로 lf_* 함수만 호출)
+  └─ https://<프로젝트>.supabase.co  ← Supabase Auth (로그인·가입, 공개용 키)
+```
+
+| 역할 | 서비스 | 이 저장소의 설정 |
+|---|---|---|
+| 화면(프런트엔드) | Vercel | `client/vercel.json` (SPA 주소 처리, 보안 헤더, 캐시) |
+| 게임 서버 | Render (Docker) | `Dockerfile`, `.dockerignore`, `render.yaml` |
+| 로그인·DB | Supabase | `supabase/migrations/*.sql` |
+
+다른 호스팅(Fly.io, Railway, 직접 운영하는 서버 등)도 **Docker 이미지를 실행하고 WebSocket 을 지원**하면 같은 `Dockerfile` 로 된다.
+
+## 0. 준비물
+- GitHub 계정 + 이 프로젝트를 올린 저장소 (Vercel·Render 가 저장소에서 바로 빌드한다)
+  - 지금 폴더는 아직 git 저장소가 아니다. `git init` → GitHub 에 새 비공개 저장소 → push.
+  - `server/.env`, `server/.local-data/` 는 `.gitignore` 에 들어 있어 올라가지 않는다. **올리기 전에 `git status` 로 꼭 확인.**
+- Supabase · Vercel · Render 계정 (모두 무료 요금제로 시작 가능)
+
+## 1. Supabase (로그인·DB)
+1. https://supabase.com → New project. 지역은 친구들과 가까운 곳(예: Northeast Asia (Seoul)).
+2. **SQL Editor** 에서 `supabase/migrations/` 의 파일을 **이름 순서대로** 하나씩 붙여 넣고 실행:
+   1. `20261208000000_auth_invites.sql`
+   2. `20261209000000_player_data.sql`
+   3. `20261210000000_villagers_activities.sql`
+3. **Authentication → Sign In / Providers → Email**: 이메일 가입 켜기. "Confirm email" 은 켜 두는 것을 권장(가입 확인 메일).
+   - 기본 메일 발송은 시간당 몇 통으로 제한된다. 친구가 많으면 Authentication → SMTP 에 메일 서비스를 연결한다.
+4. **Authentication → URL Configuration** (3단계에서 Vercel 주소가 생긴 뒤 다시 와서 채워도 된다)
+   - Site URL: `https://<게임 주소>`
+   - Redirect URLs: `https://<게임 주소>/**`
+5. **Project Settings → API Keys** 에서 두 가지를 확인
+   - 공개용 **publishable 키** (`sb_publishable_…`) → Vercel 에만
+   - 비밀 **secret 키** (`sb_secret_…`, 예전 이름 service_role) → **Render 에만**
+
+## 2. 게임 서버 (Render)
+1. Render 대시보드 → **New → Blueprint** → GitHub 저장소 선택 → `render.yaml` 이 자동으로 읽힌다.
+   (또는 New → Web Service → Docker 로 직접 만들고 아래 환경변수를 넣어도 된다.)
+2. 환경변수 (대시보드의 Environment 에서 입력)
+
+| 이름 | 값 | 설명 |
+|---|---|---|
+| `NODE_ENV` | `production` | render.yaml 에 들어 있음 |
+| `TRUST_PROXY` | `1` | render.yaml 에 들어 있음. 진짜 접속 IP 로 초대 요청 횟수 제한 |
+| `SUPABASE_URL` | `https://<프로젝트>.supabase.co` | |
+| `SUPABASE_SECRET_KEY` | `sb_secret_…` | **비밀**. 여기에만 넣는다 |
+| `CLIENT_ORIGINS` | `https://<게임 주소>` | 끝에 `/` 붙이지 않기. 여러 개면 쉼표 |
+| `PUBLIC_CLIENT_URL` | `https://<게임 주소>` | 초대 링크 앞부분 |
+| `VILLAGE_CREATOR_EMAILS` | 내 이메일 | 마을을 만들 수 있는 사람. 비우면 "첫 가입자 1명" |
+
+   - `PORT` 는 Render 가 자동으로 넣어 준다. `LOCAL_SUPABASE` 는 **넣지 않는다** (운영에서 켜면 서버가 시작을 거부한다).
+   - 서버는 시작할 때 값을 검사한다: 주소가 `https://` 가 아니거나 localhost 이면, 비밀 키가 없으면 시작하지 않는다.
+3. 배포가 끝나면 `https://<서버 이름>.onrender.com/api/health` 를 열어 `{"ok":true,…,"auth":"supabase"}` 가 보이는지 확인.
+4. 주의
+   - **서버는 1대만** (`numInstances: 1`). 마을 방 상태가 서버 메모리에 있어서 여러 대로 늘리려면 Redis 가 필요하다.
+   - 무료 요금제는 한동안 접속이 없으면 서버가 잠들 수 있다. 그러면 첫 접속이 오래 걸린다 (12초가 넘으면 로딩 화면에 "조금 오래 걸리고 있어요" 안내가 나온다). 항상 켜 두려면 유료 요금제를 쓴다.
+   - 서버를 다시 배포하면 접속 중인 사람은 잠깐 끊겼다가 자동 재접속을 시도한다. 위치는 1분마다·나갈 때 저장되므로 친구가 적은 시간에 배포한다.
+
+## 3. 화면 (Vercel)
+1. Vercel → Add New → Project → GitHub 저장소 선택.
+2. **Root Directory 를 `client`** 로 지정 (Framework: Vite 는 `client/vercel.json` 이 알려 준다).
+3. Environment Variables
+
+| 이름 | 값 |
+|---|---|
+| `VITE_GAME_SERVER_URL` | `https://<서버 이름>.onrender.com` (끝에 `/` 없이. 브라우저는 자동으로 `wss://` 로 접속) |
+| `VITE_SUPABASE_URL` | `https://<프로젝트>.supabase.co` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…` (**공개용만**) |
+
+   - `VITE_` 로 시작하는 값은 브라우저에 그대로 공개된다. 실수로 secret/service_role 키를 넣으면 **빌드가 멈추도록** 막아 두었다 (`client/vite.config.ts`).
+4. Deploy → `https://<프로젝트>.vercel.app` 주소가 생긴다 = **친구에게 공유할 게임 주소**.
+5. 이 주소를 Render 의 `CLIENT_ORIGINS`·`PUBLIC_CLIENT_URL`, Supabase 의 Site URL·Redirect URLs 에 넣고 Render 를 다시 배포한다.
+
+## 4. 도메인과 HTTPS (선택)
+- Vercel·Render 의 기본 주소(`*.vercel.app`, `*.onrender.com`)는 **처음부터 HTTPS** 다. 도메인이 없어도 된다.
+- 내 도메인을 쓰려면 (예: 게임 `forest.example.com`, 서버 `game.forest.example.com`)
+  1. Vercel → Project → Settings → Domains 에 게임 주소 추가 → 안내하는 DNS 레코드를 도메인 업체에 등록
+  2. Render → Service → Settings → Custom Domains 에 서버 주소 추가 → DNS 레코드 등록
+  3. 두 곳 모두 인증서(HTTPS)를 자동으로 발급한다
+  4. 주소가 바뀌었으니 `VITE_GAME_SERVER_URL`(Vercel, 다시 배포), `CLIENT_ORIGINS`·`PUBLIC_CLIENT_URL`(Render), Supabase URL Configuration 을 모두 새 주소로 고친다
+
+## 5. 배포 후 확인 (실제 주소에서)
+- [ ] 게임 주소가 열린다
+- [ ] 첫 가입자(또는 `VILLAGE_CREATOR_EMAILS` 의 이메일)로 가입 → 첫 마을 만들기 → 관리자가 된다
+- [ ] 메뉴 → 🔑 마을 관리 → 초대 링크 만들기 → 다른 브라우저(시크릿 창)에서 링크로 가입 → 캐릭터 만들기 → 마을 입장
+- [ ] 초대 없이 가입한 계정은 "초대장이 필요해요" 화면에서 멈춘다
+- [ ] 두 사람이 서로 움직임·채팅·감정 표현이 보인다
+- [ ] 새로고침해도 가방(도토리)·마지막 위치가 그대로다
+- [ ] 브라우저 개발자 도구 → Sources 에서 `sb_secret_` 를 검색해도 나오지 않는다
+
+---
+
+# 운영 안내
+
+## 관리자 초대 링크 발급
+1. 관리자 계정으로 로그인 → 마을 입장
+2. `Esc`(또는 오른쪽 위 ☰) → **🔑 마을 관리 (초대·구성원)** → **초대 링크** 탭
+3. 메모(누구에게 줄지), **유효 기간**(1시간~30일), **사용 횟수**(1회용~30회)를 고르고 **💌 초대 링크 만들기**
+4. 나타난 링크를 **링크 복사** → 친구에게 메신저로 전달. 링크는 보안을 위해 **만들 때 한 번만** 보인다 (DB 에는 해시만 저장)
+5. 친구가 링크를 열고 가입(또는 로그인)하면 바로 마을 구성원이 된다
+
+- 잘못 보낸 링크: 같은 탭의 "만든 초대 링크" 목록에서 **링크 폐기** → 즉시 사용 불가
+- 기간이 지나거나 횟수를 다 쓴 링크는 자동으로 거부된다
+- 초대 링크 확인·사용은 IP 당 1분에 20번으로 제한된다 (`INVITE_RATE_LIMIT_PER_MINUTE`)
+
+## 구성원 관리
+- **마을 구성원** 탭: 구성원 목록, **접근 권한 해제** 누르면 그 사람이 지금 접속 중이어도 바로 마을에서 나가지고 다시 들어올 수 없다 (다시 들이려면 새 초대 링크)
+- **마을 설정** 탭: 마을 이름·인사말, 주민도 장식물을 놓을 수 있는지(꾸미기 권한)
+- 관리자를 다른 사람에게 넘기거나 추가하는 기능은 없다 (보안상 API 자체가 없음). 꼭 필요하면 Supabase SQL Editor 에서 직접 `village_members.role` 을 바꾼다
+
+## 일상 운영
+| 할 일 | 방법 |
+|---|---|
+| 서버가 살아 있는지 | `https://<서버>/api/health` → `ok`, 방 개수, 접속자 수 |
+| 서버 로그 | Render → Service → Logs (입장·퇴장·끊김·재접속이 한국어로 찍힌다) |
+| 서버 재시작 | Render → Manual Deploy → Restart (접속자는 잠깐 끊겼다 다시 접속) |
+| 새 버전 배포 | GitHub 에 push → Vercel·Render 가 자동 배포 (Render 는 Auto-Deploy 설정에 따름) |
+| DB 구조 변경 | 새 마이그레이션 파일을 Supabase SQL Editor 에서 **배포 전에** 실행 |
+| 데이터 백업 | Supabase → Database → Backups (요금제에 따라 자동 백업 여부가 다름). 무료 요금제면 Database 연결 문자열로 `pg_dump` 를 정기적으로 받아 둔다 |
+| 가입 메일이 안 감 | Supabase 기본 메일 발송 한도 초과일 수 있음 → SMTP 연결 |
+| 비밀 키가 새었다면 | Supabase → API Keys 에서 secret 키를 **새로 만들고 옛 키 폐기** → Render 환경변수 교체 → 재배포 |
+
+## 한계 (알고 운영할 것)
+- 한 마을 최대 **8명** 동시 접속 (9번째는 "마을이 가득 찼어요")
+- 게임 서버 1대. 서버가 갑자기 꺼지면 위치는 최대 1분 전으로 돌아갈 수 있다 (가방·꽃밭·장식물은 바뀔 때마다 즉시 저장)
+- 채팅 기록은 서버 메모리에 최근 30개만, 욕설 필터·신고 기능 없음

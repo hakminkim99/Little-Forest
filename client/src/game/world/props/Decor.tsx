@@ -1,0 +1,147 @@
+import { DECOR, type Decor as DecorData } from '@little-forest/shared';
+import { palette } from '../../theme/palette';
+import { LowPolyMaterial } from '../../theme/materials';
+
+/** 벤치·가로등·표지판·우체통·통나무 의자. 위치는 shared/world/layout.ts 의 DECOR 가 정한다. */
+export function Decor() {
+  return (
+    <group>
+      {DECOR.map((d) => (
+        <group key={d.id} position={[d.x, 0, d.z]} rotation-y={d.rotY}>
+          <DecorModel kind={d.kind} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function DecorModel({ kind }: { kind: DecorData['kind'] }) {
+  switch (kind) {
+    case 'bench':
+      return <Bench />;
+    case 'lamp':
+      return <Lamp />;
+    case 'signpost':
+      return <Signpost />;
+    case 'mailbox':
+      return <Mailbox />;
+    case 'logSeat':
+      return <LogSeat />;
+  }
+}
+
+/** 정면(+z, 광장 중심 쪽)을 보고 앉는 벤치 */
+function Bench() {
+  return (
+    <group>
+      {[-0.1, 0.12].map((z, i) => (
+        <mesh key={i} position={[0, 0.45, z]} castShadow receiveShadow>
+          <boxGeometry args={[1.6, 0.08, 0.2]} />
+          <LowPolyMaterial color={palette.wood} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.8, -0.25]} rotation-x={-0.15} castShadow>
+        <boxGeometry args={[1.6, 0.3, 0.07]} />
+        <LowPolyMaterial color={palette.wood} />
+      </mesh>
+      {[-0.65, 0.65].map((x) => (
+        <group key={x} position-x={x}>
+          <mesh position={[0, 0.22, 0]} castShadow>
+            <boxGeometry args={[0.1, 0.44, 0.42]} />
+            <LowPolyMaterial color={palette.woodDark} />
+          </mesh>
+          <mesh position={[0, 0.62, -0.22]} castShadow>
+            <boxGeometry args={[0.08, 0.5, 0.08]} />
+            <LowPolyMaterial color={palette.woodDark} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Lamp() {
+  return (
+    <group>
+      <mesh position-y={0.08} castShadow>
+        <cylinderGeometry args={[0.22, 0.26, 0.16, 8]} />
+        <LowPolyMaterial color={palette.metal} />
+      </mesh>
+      <mesh position-y={1.2} castShadow>
+        <cylinderGeometry args={[0.06, 0.08, 2.2, 6]} />
+        <LowPolyMaterial color={palette.metal} />
+      </mesh>
+      <mesh position-y={2.42}>
+        <icosahedronGeometry args={[0.24, 1]} />
+        <LowPolyMaterial color={palette.lampGlow} emissive={palette.lampGlow} emissiveIntensity={0.6} roughness={0.4} />
+      </mesh>
+      <mesh position-y={2.7} castShadow>
+        <coneGeometry args={[0.3, 0.25, 6]} />
+        <LowPolyMaterial color={palette.metal} />
+      </mesh>
+    </group>
+  );
+}
+
+function Signpost() {
+  return (
+    <group>
+      <mesh position-y={0.7} castShadow>
+        <cylinderGeometry args={[0.07, 0.09, 1.4, 6]} />
+        <LowPolyMaterial color={palette.woodDark} />
+      </mesh>
+      <mesh position={[0.25, 1.2, 0.05]} castShadow>
+        <boxGeometry args={[0.8, 0.3, 0.07]} />
+        <LowPolyMaterial color={palette.woodLight} />
+      </mesh>
+      <mesh position={[0.7, 1.2, 0.05]} rotation-z={-Math.PI / 2} castShadow>
+        <coneGeometry args={[0.15, 0.18, 3]} />
+        <LowPolyMaterial color={palette.woodLight} />
+      </mesh>
+      <mesh position={[-0.15, 0.85, 0.05]} castShadow>
+        <boxGeometry args={[0.6, 0.24, 0.07]} />
+        <LowPolyMaterial color={palette.wood} />
+      </mesh>
+    </group>
+  );
+}
+
+function Mailbox() {
+  return (
+    <group>
+      <mesh position-y={0.45} castShadow>
+        <boxGeometry args={[0.1, 0.9, 0.1]} />
+        <LowPolyMaterial color={palette.woodDark} />
+      </mesh>
+      <mesh position-y={1.0} castShadow>
+        <boxGeometry args={[0.36, 0.3, 0.5]} />
+        <LowPolyMaterial color="#ff9fa0" />
+      </mesh>
+      <mesh position-y={1.15} rotation-x={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.18, 0.18, 0.5, 10, 1, false, Math.PI / 2, Math.PI]} />
+        <LowPolyMaterial color="#ff9fa0" />
+      </mesh>
+      <mesh position={[0.2, 1.2, -0.1]} castShadow>
+        <boxGeometry args={[0.03, 0.25, 0.12]} />
+        <LowPolyMaterial color={palette.flower[1]} />
+      </mesh>
+    </group>
+  );
+}
+
+function LogSeat() {
+  return (
+    <group>
+      <mesh position-y={0.28} rotation-z={Math.PI / 2} castShadow receiveShadow>
+        <cylinderGeometry args={[0.28, 0.3, 1.7, 8]} />
+        <LowPolyMaterial color={palette.wood} />
+      </mesh>
+      {[-0.86, 0.86].map((x) => (
+        <mesh key={x} position={[x, 0.28, 0]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[0.24, 0.24, 0.02, 8]} />
+          <LowPolyMaterial color={palette.woodLight} />
+        </mesh>
+      ))}
+    </group>
+  );
+}

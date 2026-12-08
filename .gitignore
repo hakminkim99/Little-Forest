@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.vite/
+
+# 로컬 개발 모드(LOCAL_SUPABASE) 데이터베이스·서명 키
+.local-data/
+
+# 비밀 키·인증서 (혹시 만들어져도 올라가지 않게)
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.secrets/
+
+# 개인 설정·도구 캐시
+.claude/settings.local.json
+.vscode/
+.idea/
+coverage/
+Thumbs.db

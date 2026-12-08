@@ -1,0 +1,46 @@
+/**
+ * 서버가 쓰는 외부 연결을 환경변수에 맞게 준비한다.
+ * - 운영/일반: 실제 Supabase (DB 함수 호출 + JWT 공개키 검증)
+ * - LOCAL_SUPABASE=true (개발 전용): PGlite 데이터베이스 + 로그인 흉내 서버 (같은 SQL·같은 JWT 검증 코드)
+ */
+import { createAccessVerifier, type AccessVerifier } from './auth/accessVerifier';
+import { createTokenVerifier, type TokenVerifier } from './auth/tokenVerifier';
+import type { ServerEnv } from './config/env';
+import { createSupabaseDb } from './db/db';
+import { activityRepo, type ActivityRepo } from './db/activityRepo';
+import { playerRepo, type PlayerRepo } from './db/playerRepo';
+import { villageRepo, type VillageRepo } from './db/villageRepo';
+import type { Db } from './db/db';
+import type { LocalAuth } from './dev/localAuth';
+
+export interface Services {
+  verifyToken: TokenVerifier;
+  repo: VillageRepo;
+  /** 7단계: 플레이 데이터 저장·불러오기 */
+  players: PlayerRepo;
+  /** 8단계: 주민·낚시·채집·텃밭 */
+  activities: ActivityRepo;
+  verifyAccess: AccessVerifier;
+  /** 로컬 개발 모드일 때만 */
+  localAuth?: LocalAuth;
+  mode: 'supabase' | 'local';
+}
+
+export async function createServices(env: ServerEnv): Promise<Services> {
+  if (env.LOCAL_SUPABASE) {
+    // 운영 번들에 PGlite 가 실리지 않도록 필요할 때만 불러온다
+    const { openLocalDatabase } = await import('./db/pgliteDb');
+    const { createLocalAuth } = await import('./dev/localAuth');
+    const { pg, db } = await openLocalDatabase(env.LOCAL_DATA_DIR);
+    const localAuth = await createLocalAuth({ pg, publicUrl: `http://localhost:${env.PORT}`, dataDir: env.LOCAL_DATA_DIR });
+    return withDb(createTokenVerifier({ issuer: localAuth.issuer, keys: localAuth.keys }), db, 'local', localAuth);
+  }
+  const url = env.SUPABASE_URL!.replace(/\/$/, '');
+  const verifyToken = createTokenVerifier({ issuer: `${url}/auth/v1`, apiKey: env.SUPABASE_SECRET_KEY });
+  return withDb(verifyToken, createSupabaseDb(url, env.SUPABASE_SECRET_KEY!), 'supabase');
+}
+
+export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
+  const repo = villageRepo(db);
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+}

@@ -1,0 +1,70 @@
+/**
+ * LITTLE FOREST 색상표. 3D 장면의 모든 색은 여기서 가져온다.
+ * 색감을 바꾸고 싶으면 이 파일만 고치면 된다.
+ */
+export const palette = {
+  // 하늘 · 빛
+  skyTop: '#8fcbea',
+  skyHorizon: '#fde9d4',
+  fog: '#f4e4d6',
+  sun: '#fff0d4',
+  hemiSky: '#fff6e8',
+  hemiGround: '#b5d69a',
+  cloud: '#ffffff',
+
+  // 바다 · 해변
+  sea: '#7fcfd6',
+  seaShallow: '#a9e4dc',
+  foam: '#ffffff',
+  sand: '#f6e3b8',
+  cliff: '#c99b74',
+
+  // 잔디
+  grass: '#a6d886',
+  grassLight: '#c0e69d',
+  grassDark: '#8cc978',
+  tuft: '#8fcd77',
+
+  // 길 · 돌
+  path: '#efd6a8',
+  pathEdge: '#dcbb8a',
+  stone: '#f1e6d4',
+  stoneAlt: '#e3d3bb',
+  stoneDark: '#cdbba3',
+  rock: ['#bdb6cf', '#c9c2d6', '#b1aac6'],
+
+  // 물
+  water: '#86d0e8',
+  waterDeep: '#68bddc',
+  bank: '#ead9ad',
+  lily: '#8fcf88',
+
+  // 나무
+  trunk: '#a9785a',
+  leaf: ['#8fd07c', '#a5da80', '#7fc79a', '#b8de7c'],
+  pine: ['#6db896', '#7cc3a1', '#63aa8a', '#86c9a0'],
+  fruit: '#ffab9a',
+  bush: ['#93cf86', '#86c88f', '#a2d68a', '#8ccf9c'],
+  mushroomCap: ['#ff9a9a', '#ffb98a'],
+  mushroomStem: '#fff4e2',
+
+  // 꽃 (shared/FLOWER_COLOR_COUNT 와 개수를 맞춘다)
+  flower: ['#ffb3c7', '#ffd27f', '#c9b6ff', '#ffffff', '#ff9fa0', '#9fd8ff'],
+  flowerCenter: '#ffe27a',
+  stem: '#7cbf6a',
+
+  // 나무 소품
+  wood: '#c99d74',
+  woodLight: '#ddb68c',
+  woodDark: '#a57b57',
+
+  // 기타
+  lampGlow: '#fff1b8',
+  metal: '#6f6a7a',
+  soil: '#b88a66',
+  focus: '#ffffff',
+} as const;
+
+export function pick<T>(list: readonly T[], index: number): T {
+  return list[((index % list.length) + list.length) % list.length];
+}

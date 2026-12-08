@@ -1,0 +1,123 @@
+/**
+ * 저장되는 플레이 데이터의 모양과 규칙 (서버·클라 공용).
+ * 실제 저장은 게임 서버가 DB 함수로만 한다. 클라는 이 모양으로 "받아서 보여 주기"만 한다.
+ */
+import { isCircleBlocked } from '../world/colliders';
+import type { CollectibleId, DecorationId } from './items';
+
+// ───────────── 개인 설정 ─────────────
+
+export interface PlayerSettings {
+  /** 채팅을 숨긴 친구의 사용자 ID */
+  mutedUserIds: string[];
+  /** 채팅창을 펼쳐 둘지 */
+  chatOpen: boolean;
+  /** 자연 소리·효과음 (8단계) */
+  soundOn: boolean;
+}
+
+export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = { mutedUserIds: [], chatOpen: true, soundOn: true };
+export const MAX_MUTED_USERS = 100;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** 저장해도 되는 설정인지 검사하고 정리한 값을 돌려준다 (모르는 칸은 버림) */
+export function sanitizePlayerSettings(value: unknown): PlayerSettings | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const muted = v.mutedUserIds ?? [];
+  const chatOpen = v.chatOpen ?? true;
+  // 7단계에 저장된 설정에는 soundOn 이 없다 → 켜짐으로 본다
+  const soundOn = v.soundOn ?? true;
+  if (!Array.isArray(muted) || muted.length > MAX_MUTED_USERS) return null;
+  if (!muted.every((id) => typeof id === 'string' && UUID.test(id))) return null;
+  if (typeof chatOpen !== 'boolean' || typeof soundOn !== 'boolean') return null;
+  return { mutedUserIds: [...new Set(muted as string[])], chatOpen, soundOn };
+}
+
+// ───────────── 마을 설정 ─────────────
+
+export interface VillageSettings {
+  /** 들어올 때 보여 줄 인사말 */
+  welcomeMessage: string;
+  /** 주민(관리자 아닌 사람)도 장식물을 놓을 수 있는지 */
+  membersCanDecorate: boolean;
+}
+
+export const DEFAULT_VILLAGE_SETTINGS: VillageSettings = { welcomeMessage: '', membersCanDecorate: true };
+export const WELCOME_MESSAGE_MAX_LENGTH = 60;
+export const VILLAGE_NAME_MAX_LENGTH = 20;
+
+export function sanitizeVillageSettings(value: unknown): VillageSettings | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const welcome = v.welcomeMessage ?? '';
+  const members = v.membersCanDecorate ?? true;
+  if (typeof welcome !== 'string' || typeof members !== 'boolean') return null;
+  // 보이지 않는 제어 문자는 빼고, 줄바꿈은 띄어쓰기로
+  const clean = welcome.replace(/[\r\n\t]+/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, '').trim();
+  if ([...clean].length > WELCOME_MESSAGE_MAX_LENGTH) return null;
+  return { welcomeMessage: clean, membersCanDecorate: members };
+}
+
+// ───────────── 저장된 플레이 데이터 (서버 → 나에게만) ─────────────
+
+export interface ItemStack<Id extends string = string> {
+  itemId: Id;
+  quantity: number;
+}
+
+export interface CollectionEntry {
+  itemId: CollectibleId | string;
+  firstCollectedAt: string;
+}
+
+export interface PlayerProgress {
+  currency: number;
+  inventory: ItemStack<CollectibleId | string>[];
+  collection: CollectionEntry[];
+  /** 가지고 있는(아직 놓지 않은) 장식물 */
+  decorations: ItemStack<DecorationId | string>[];
+  settings: PlayerSettings;
+  /** 설정 저장 번호 — 여러 창에서 동시에 바꿀 때 오래된 값이 덮어쓰지 않도록 */
+  settingsVersion: number;
+}
+
+// ───────────── 장식물 놓기 규칙 ─────────────
+
+/** 내 캐릭터에서 이 거리 안에만 놓을 수 있다 */
+export const DECORATION_PLACE_RANGE = 3;
+/** 장식물끼리 최소 간격 */
+export const DECORATION_MIN_SPACING = 0.9;
+/** 장식물 하나가 차지하는 반지름 (지나갈 수는 있음 — 걷기를 막지 않는다) */
+export const DECORATION_RADIUS = 0.35;
+/** 마을 하나에 놓을 수 있는 장식물 수 */
+export const MAX_PLACED_DECORATIONS = 60;
+/** 장식물을 치울 수 있는 거리 */
+export const DECORATION_REMOVE_RANGE = 2.2;
+
+export type PlaceCheck = { ok: true } | { ok: false; reason: string };
+
+/** (x, z)에 장식물을 놓을 수 있는지 (서버가 최종 확인, 클라는 미리 안내용) */
+export function checkDecorationSpot(
+  x: number,
+  z: number,
+  from: { x: number; z: number },
+  placed: readonly { x: number; z: number }[],
+): PlaceCheck {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: '놓을 자리가 올바르지 않아요.' };
+  if (Math.hypot(x - from.x, z - from.z) > DECORATION_PLACE_RANGE) return { ok: false, reason: '조금 더 가까운 곳에 놓아 주세요.' };
+  if (isCircleBlocked(x, z, DECORATION_RADIUS)) return { ok: false, reason: '여기에는 놓을 수 없어요. (건물·나무·물가 등)' };
+  if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < DECORATION_MIN_SPACING)) {
+    return { ok: false, reason: '다른 장식물과 너무 가까워요.' };
+  }
+  if (placed.length >= MAX_PLACED_DECORATIONS) return { ok: false, reason: `마을에는 장식물을 ${MAX_PLACED_DECORATIONS}개까지 놓을 수 있어요.` };
+  return { ok: true };
+}
+
+// ───────────── 위치 저장 ─────────────
+
+/** 서버가 위치를 DB 에 저장하는 간격 (움직인 사람만) */
+export const POSITION_SAVE_INTERVAL_MS = 60_000;
+/** 이만큼은 움직여야 "바뀜"으로 본다 */
+export const POSITION_SAVE_MIN_DISTANCE = 0.5;

@@ -1,0 +1,362 @@
+import { useMemo, useRef, type ReactNode } from 'react';
+import * as THREE from 'three';
+import { getAvatarColor, type AvatarColor } from '@little-forest/shared';
+import type { AnimalKind, AvatarModelProps } from '../types';
+import { createEmptyRig, useAvatarAnimation, type AvatarRig } from '../useAvatarAnimation';
+
+/**
+ * 기본 도형으로 만든 동물 캐릭터 (임시 모델).
+ * 큰 머리 + 작은 몸의 2등신, 매끈한 비닐 인형 같은 질감, 반짝이는 검은 눈과 볼터치.
+ * 공통 몸통은 여기서, 종마다 다른 부분(귀·주둥이·꼬리)은 아래 SPECIES_PARTS 에서 만든다.
+ *
+ * 로컬 좌표: 발바닥 = 원점, 정면 = +z
+ */
+
+const HEAD_Y = 1.1;
+const HEAD_R = 0.46;
+const EYE_COLOR = '#2b2326';
+const BLUSH = '#ff9fae';
+const MOUTH = '#5a3b33';
+
+function Soft({ color, roughness = 0.6, ...rest }: { color: string; roughness?: number; transparent?: boolean; opacity?: number }) {
+  return <meshStandardMaterial color={color} roughness={roughness} metalness={0} {...rest} />;
+}
+
+interface PartsProps {
+  color: AvatarColor;
+  rig: AvatarRig;
+}
+
+export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
+  const color = appearance.color ?? (appearance.species === 'fox' ? FOX_COLOR : getAvatarColor(appearance.species, appearance.colorId));
+  const rig = useRef<AvatarRig>(createEmptyRig()).current;
+  useAvatarAnimation(rig, motionRef, appearance.species);
+  const Parts = SPECIES_PARTS[appearance.species];
+
+  return (
+    <group ref={(g) => void (rig.root = g)}>
+      {/* 다리 (엉덩이를 축으로 흔들림) */}
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.legL = g) : (rig.legR = g))} position={[side * 0.15, 0.27, 0]}>
+          <mesh position={[0, -0.13, 0.02]} castShadow>
+            <capsuleGeometry args={[0.12, 0.1, 6, 12]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position={[0, -0.24, 0.08]} scale={[1, 0.55, 1.2]} castShadow>
+            <sphereGeometry args={[0.11, 14, 10]} />
+            <Soft color={appearance.species === 'bear' || appearance.species === 'fox' ? color.accent : color.main} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* 몸통 */}
+      <group ref={(g) => void (rig.body = g)} position-y={0.5}>
+        <mesh scale={[1, 1.1, 0.92]} castShadow receiveShadow>
+          <sphereGeometry args={[0.34, 28, 20]} />
+          <Soft color={color.main} />
+        </mesh>
+        <mesh position={[0, -0.02, 0.2]} scale={[1, 1.2, 0.5]}>
+          <sphereGeometry args={[0.24, 24, 16]} />
+          <Soft color={color.belly} />
+        </mesh>
+        {/* 팔 (어깨를 축으로 흔들림) */}
+        {[-1, 1].map((side) => (
+          <group key={side} ref={(g) => void (side < 0 ? (rig.armL = g) : (rig.armR = g))} position={[side * 0.29, 0.15, 0]}>
+            <mesh position={[0, -0.14, 0.02]} castShadow>
+              <capsuleGeometry args={[0.085, 0.14, 6, 12]} />
+              <Soft color={appearance.species === 'fox' ? color.accent : color.main} />
+            </mesh>
+            {/* 오른손에 드는 도구 (활동할 때만 보임: 낚싯대·물뿌리개) */}
+            {side > 0 && <HeldTools rig={rig} />}
+          </group>
+        ))}
+        <group ref={(g) => void (rig.tail = g)} position={[0, -0.1, -0.3]}>
+          <Parts.Tail color={color} rig={rig} />
+        </group>
+      </group>
+
+      {/* 머리 */}
+      <group ref={(g) => void (rig.head = g)} position-y={HEAD_Y}>
+        <mesh scale={[1.08, 0.94, 1]} castShadow receiveShadow>
+          <sphereGeometry args={[HEAD_R, 36, 28]} />
+          <Soft color={color.main} />
+        </mesh>
+        <Face rig={rig} />
+        <Parts.Head color={color} rig={rig} />
+      </group>
+    </group>
+  );
+}
+
+/** 모든 동물 공통: 눈, 볼터치, 웃는 입 */
+function Face({ rig }: { rig: AvatarRig }) {
+  return (
+    <group>
+      <group ref={(g) => void (rig.eyes = g)} position-y={0.03}>
+        {[-1, 1].map((side) => (
+          <group key={side} position={[side * 0.16, 0, 0.415]}>
+            <mesh scale={[1, 1.12, 0.7]}>
+              <sphereGeometry args={[0.064, 20, 14]} />
+              <Soft color={EYE_COLOR} roughness={0.12} />
+            </mesh>
+            <mesh position={[0.022, 0.026, 0.04]}>
+              <sphereGeometry args={[0.018, 10, 8]} />
+              <meshBasicMaterial color="#ffffff" />
+            </mesh>
+          </group>
+        ))}
+      </group>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.27, -0.08, 0.36]} rotation-y={side * 0.55} scale={[1, 0.6, 0.3]}>
+          <sphereGeometry args={[0.085, 16, 12]} />
+          <Soft color={BLUSH} transparent opacity={0.75} />
+        </mesh>
+      ))}
+      {/* 입: 작은 호 두 개를 이어 "ω" 모양 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.032, -0.155, 0.455]} rotation-z={Math.PI}>
+          <torusGeometry args={[0.032, 0.008, 6, 14, Math.PI]} />
+          <Soft color={MOUTH} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** 오른손 도구. 팔(어깨 축)의 아래쪽(-y)이 손 방향이다 */
+function HeldTools({ rig }: { rig: AvatarRig }) {
+  return (
+    <group position={[0, -0.27, 0.03]}>
+      {/* 낚싯대: 팔 방향으로 길게 */}
+      <group ref={(g) => void (rig.rod = g)} visible={false}>
+        <mesh position={[0, -0.7, 0]}>
+          <cylinderGeometry args={[0.012, 0.022, 1.4, 6]} />
+          <Soft color="#9c6b45" roughness={0.5} />
+        </mesh>
+        <mesh position={[0, -0.12, 0]}>
+          <cylinderGeometry args={[0.04, 0.04, 0.12, 10]} />
+          <Soft color="#6f8f7a" />
+        </mesh>
+      </group>
+      {/* 물뿌리개 */}
+      <group ref={(g) => void (rig.can = g)} visible={false} rotation-x={Math.PI / 2}>
+        <mesh position={[0, 0, -0.08]} castShadow>
+          <cylinderGeometry args={[0.1, 0.11, 0.18, 12]} />
+          <Soft color="#7fc4e8" roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 0.06, -0.2]} rotation-x={-0.9}>
+          <cylinderGeometry args={[0.018, 0.026, 0.24, 8]} />
+          <Soft color="#7fc4e8" roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 0, 0.03]} rotation-y={Math.PI / 2}>
+          <torusGeometry args={[0.07, 0.015, 6, 12, Math.PI]} />
+          <Soft color="#5ea9d0" />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+// ── 종별 부품 ─────────────────────────────────────────
+
+interface SpeciesParts {
+  Head: (props: PartsProps) => ReactNode;
+  Tail: (props: PartsProps) => ReactNode;
+  /** 이름표 높이 (귀 끝 위) */
+  tagHeight: number;
+}
+
+function Muzzle({ color, size, noseColor, noseScale = 1 }: { color: string; size: number; noseColor: string; noseScale?: number }) {
+  return (
+    <group position={[0, -0.1, 0.39]}>
+      <mesh scale={[1.3, 0.95, 0.65]}>
+        <sphereGeometry args={[size, 20, 14]} />
+        <Soft color={color} />
+      </mesh>
+      <mesh position={[0, 0.045, size * 0.62]} scale={[1.35 * noseScale, 0.95 * noseScale, 0.8]}>
+        <sphereGeometry args={[0.035, 14, 10]} />
+        <Soft color={noseColor} roughness={0.3} />
+      </mesh>
+    </group>
+  );
+}
+
+const RabbitParts: SpeciesParts = {
+  tagHeight: 2.35,
+  Head: ({ color, rig }) => (
+    <group>
+      <Muzzle color={color.belly} size={0.1} noseColor={color.accent} noseScale={0.8} />
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.15, 0.36, -0.03]} rotation-z={-side * 0.1}>
+          <mesh position-y={0.3} scale={[1, 1, 0.62]} castShadow>
+            <capsuleGeometry args={[0.1, 0.42, 8, 14]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position={[0, 0.3, 0.05]} scale={[1, 1, 0.3]}>
+            <capsuleGeometry args={[0.058, 0.34, 6, 12]} />
+            <Soft color={color.accent} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  Tail: ({ color }) => (
+    <mesh position={[0, 0, -0.03]} castShadow>
+      <sphereGeometry args={[0.11, 16, 12]} />
+      <Soft color={color.belly} roughness={0.85} />
+    </mesh>
+  ),
+};
+
+const BearParts: SpeciesParts = {
+  tagHeight: 2.0,
+  Head: ({ color, rig }) => (
+    <group>
+      <Muzzle color={color.belly} size={0.14} noseColor={color.accent} noseScale={1.25} />
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.33, 0.31, -0.02]}>
+          <mesh scale={[1, 1, 0.7]} castShadow>
+            <sphereGeometry args={[0.14, 20, 14]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position-z={0.06} scale={[1, 1, 0.4]}>
+            <sphereGeometry args={[0.08, 16, 12]} />
+            <Soft color={color.belly} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  Tail: ({ color }) => (
+    <mesh castShadow>
+      <sphereGeometry args={[0.07, 12, 10]} />
+      <Soft color={color.main} />
+    </mesh>
+  ),
+};
+
+function CatTail({ color }: PartsProps) {
+  const geometry = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.05, -0.16),
+      new THREE.Vector3(0.02, 0.25, -0.28),
+      new THREE.Vector3(0.08, 0.48, -0.24),
+    ]);
+    return new THREE.TubeGeometry(curve, 24, 0.05, 10, false);
+  }, []);
+  return (
+    <group>
+      <mesh geometry={geometry} castShadow>
+        <Soft color={color.patch ?? color.main} />
+      </mesh>
+      <mesh position={[0.08, 0.48, -0.24]}>
+        <sphereGeometry args={[0.055, 12, 10]} />
+        <Soft color={color.patch ? color.main : color.belly} />
+      </mesh>
+    </group>
+  );
+}
+
+const CatParts: SpeciesParts = {
+  tagHeight: 2.1,
+  Head: ({ color, rig }) => (
+    <group>
+      <Muzzle color={color.belly} size={0.095} noseColor={color.accent} noseScale={0.75} />
+      {color.patch && (
+        // 삼색 고양이 머리 무늬: 머리 표면에 살짝 튀어나온 구
+        <mesh position={[0.21, 0.19, 0.19]} scale={[1, 1, 0.8]}>
+          <sphereGeometry args={[0.23, 24, 16]} />
+          <Soft color={color.patch} />
+        </mesh>
+      )}
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.27, 0.33, -0.02]} rotation-z={-side * 0.38}>
+          <mesh position-y={0.1} scale={[1, 1, 0.65]} castShadow>
+            <coneGeometry args={[0.15, 0.28, 16]} />
+            <Soft color={side > 0 && color.patch ? color.patch : color.main} />
+          </mesh>
+          <mesh position={[0, 0.08, 0.05]} scale={[1, 1, 0.3]}>
+            <coneGeometry args={[0.09, 0.18, 12]} />
+            <Soft color={color.accent} />
+          </mesh>
+        </group>
+      ))}
+      {/* 수염 */}
+      {[-1, 1].map((side) =>
+        [0.12, -0.08].map((tilt, i) => (
+          <mesh key={`${side}-${i}`} position={[side * 0.25, -0.11 - i * 0.03, 0.4]} rotation={[0, side * -0.35, side * (Math.PI / 2 + tilt)]}>
+            <cylinderGeometry args={[0.005, 0.005, 0.24, 4]} />
+            <Soft color={MOUTH} />
+          </mesh>
+        )),
+      )}
+    </group>
+  ),
+  Tail: (props) => <CatTail {...props} />,
+};
+
+/** 여우 (주민 전용): 크고 뾰족한 귀(끝이 짙음), 하얀 볼과 주둥이, 끝이 하얀 복슬복슬 큰 꼬리 */
+const FOX_COLOR: AvatarColor = { id: 'fox', name: '여우', main: '#f0955a', belly: '#fff4e6', accent: '#4a3530' };
+
+function FoxTail({ color }: PartsProps) {
+  return (
+    <group rotation-x={-0.65}>
+      <mesh position={[0, 0.05, -0.22]} scale={[0.75, 0.75, 1.5]} castShadow>
+        <sphereGeometry args={[0.17, 18, 14]} />
+        <Soft color={color.main} roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.06, -0.47]} scale={[0.7, 0.7, 0.9]}>
+        <sphereGeometry args={[0.12, 14, 10]} />
+        <Soft color={color.belly} roughness={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
+const FoxParts: SpeciesParts = {
+  tagHeight: 2.25,
+  Head: ({ color, rig }) => (
+    <group>
+      {/* 하얀 볼 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.2, -0.13, 0.28]} scale={[1, 0.75, 0.7]}>
+          <sphereGeometry args={[0.17, 18, 12]} />
+          <Soft color={color.belly} />
+        </mesh>
+      ))}
+      <Muzzle color={color.belly} size={0.1} noseColor={color.accent} noseScale={0.9} />
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.25, 0.34, -0.03]} rotation-z={-side * 0.28}>
+          <mesh position-y={0.15} scale={[1, 1, 0.6]} castShadow>
+            <coneGeometry args={[0.16, 0.38, 16]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position-y={0.3} scale={[1, 1, 0.62]}>
+            <coneGeometry args={[0.065, 0.1, 12]} />
+            <Soft color={color.accent} />
+          </mesh>
+          <mesh position={[0, 0.12, 0.05]} scale={[1, 1, 0.3]}>
+            <coneGeometry args={[0.09, 0.24, 12]} />
+            <Soft color={color.belly} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  Tail: (props) => <FoxTail {...props} />,
+};
+
+export const SPECIES_PARTS: Record<AnimalKind, SpeciesParts> = {
+  rabbit: RabbitParts,
+  bear: BearParts,
+  cat: CatParts,
+  fox: FoxParts,
+};
+
+export const NAME_TAG_HEIGHT: Record<AnimalKind, number> = {
+  rabbit: RabbitParts.tagHeight,
+  bear: BearParts.tagHeight,
+  cat: CatParts.tagHeight,
+  fox: FoxParts.tagHeight,
+};

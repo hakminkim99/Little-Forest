@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { requestCameraReset } from '../game/camera/cameraFocus';
+import { useUiStore } from '../store/uiStore';
+
+interface GameMenuProps {
+  onClose: () => void;
+  onEditCharacter: () => void;
+  onLogout: () => void;
+  onExit: () => void;
+  /** 마을 관리자에게만 전달된다 */
+  onOpenAdmin?: () => void;
+}
+
+/** 간단한 게임 메뉴 (Esc 또는 ☰ 버튼). 열려 있는 동안 캐릭터는 움직이지 않는다. */
+export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdmin }: GameMenuProps) {
+  const [showHelp, setShowHelp] = useState(false);
+  const showColliders = useUiStore((s) => s.showColliders);
+  const toggleColliders = useUiStore((s) => s.toggleColliders);
+
+  return (
+    <div className="menu-backdrop" onClick={onClose}>
+      <div className="hud-card menu-panel" role="dialog" aria-modal="true" aria-label="게임 메뉴" onClick={(e) => e.stopPropagation()}>
+        <h2>🍃 메뉴</h2>
+        <button type="button" className="menu-item primary" onClick={onClose} autoFocus>
+          계속하기
+        </button>
+        <button
+          type="button"
+          className="menu-item"
+          onClick={() => {
+            requestCameraReset();
+            onClose();
+          }}
+        >
+          카메라 시점 초기화
+        </button>
+        <button type="button" className="menu-item" onClick={() => setShowHelp((v) => !v)} aria-expanded={showHelp}>
+          조작 방법 {showHelp ? '▲' : '▼'}
+        </button>
+        {showHelp && (
+          <ul className="menu-help">
+            <li>
+              <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd> 또는 방향키 — 걷기 (카메라가 보는 방향 기준)
+            </li>
+            <li>마우스 드래그 — 시점 돌리기</li>
+            <li>마우스 휠 — 확대·축소</li>
+            <li>
+              <kbd>E</kbd> — 가까운 것과 상호작용 (주민과 이야기, 낚시, 꽃·열매 따기, 꽃밭 가꾸기, 친구에게 인사, 표지판)
+            </li>
+            <li>
+              <kbd>1</kbd>~<kbd>7</kbd> 또는 😊 버튼 — 감정 표현 (손 흔들기·웃기·춤추기·앉기·하트·놀람·졸려요)
+            </li>
+            <li>
+              <kbd>Enter</kbd> — 채팅 입력, 다시 <kbd>Enter</kbd> 로 보내기 (<kbd>Esc</kbd> 로 게임으로)
+            </li>
+            <li>
+              <kbd>Space</kbd> — 낚시할 때 당기기, 대화 넘기기
+            </li>
+            <li>
+              <kbd>B</kbd> — 가방 (가방·도감·장식물·설정)
+            </li>
+            <li>친구 목록의 🔈 — 그 친구의 채팅 숨기기 (음소거)</li>
+            <li>
+              <kbd>Esc</kbd> — 메뉴 열기·닫기
+            </li>
+          </ul>
+        )}
+        <button
+          type="button"
+          className="menu-item"
+          onClick={() => {
+            onClose();
+            onEditCharacter();
+          }}
+        >
+          캐릭터 바꾸기
+        </button>
+        {onOpenAdmin && (
+          <button
+            type="button"
+            className="menu-item admin"
+            onClick={() => {
+              onClose();
+              onOpenAdmin();
+            }}
+          >
+            🔑 마을 관리 (초대·구성원)
+          </button>
+        )}
+        <button type="button" className="menu-item" onClick={onExit}>
+          🌙 마을에서 나가기
+        </button>
+        <button type="button" className="menu-item subtle" onClick={onLogout}>
+          로그아웃
+        </button>
+        <p className="menu-note">💾 가방·도감·꽃밭·위치는 자동으로 저장돼요.</p>
+        {import.meta.env.DEV && (
+          <button type="button" className="menu-item dev" onClick={toggleColliders}>
+            🛠 충돌 영역 {showColliders ? '숨기기' : '보기'} <kbd>C</kbd>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

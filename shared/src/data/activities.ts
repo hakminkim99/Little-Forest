@@ -1,0 +1,242 @@
+/**
+ * 힐링 활동 규칙 (8단계): 연못 낚시, 꽃·열매 채집, 텃밭 꽃 심기·물 주기.
+ * 서버(검사·보상 결정)와 클라이언트(안내·화면 표시)가 같은 규칙을 쓴다.
+ * 경쟁 요소는 없다: 채집 쿨타임은 사람마다 따로라서 다른 사람이 먼저 가져가 버리는 일이 없다.
+ */
+import { WORLD_PROPS } from '../world/props';
+import { GARDEN, POND } from '../world/layout';
+import { localToWorld, worldToLocal } from '../math';
+import type { CollectibleId, Reward } from './items';
+
+/** 0 이상 1 미만 난수 (서버는 Math.random, 테스트는 고정값을 넣는다) */
+export type Random = () => number;
+
+// ───────────── 낚시 ─────────────
+
+export const FISHING = {
+  /** 연못 중심에서 이 거리 안(물가)에 서 있어야 낚시할 수 있다 */
+  minDistance: POND.waterRadius + 0.2,
+  maxDistance: POND.waterRadius + 1.9,
+  /** 찌를 던지고 입질이 오기까지 */
+  biteMinMs: 2500,
+  biteMaxMs: 7000,
+  /** 입질이 온 뒤 낚아챌 수 있는 시간 (+ 네트워크 여유) */
+  reelWindowMs: 1500,
+  reelGraceMs: 450,
+  /** 아무 일 없이 기다리다 끝나는 시간 (입질을 놓친 경우 포함) */
+  giveUpMs: 12000,
+} as const;
+
+/** 물가에서 찌가 떨어지는 거리 (캐릭터 앞쪽) */
+export const BOBBER_DISTANCE = 2.4;
+
+export function canFishFrom(x: number, z: number): boolean {
+  const d = Math.hypot(x - POND.x, z - POND.z);
+  return d >= FISHING.minDistance && d <= FISHING.maxDistance;
+}
+
+/** 연못 중심을 바라보는 방향 */
+export function faceToPond(x: number, z: number): number {
+  return Math.atan2(POND.x - x, POND.z - z);
+}
+
+const FISH_TABLE: readonly { itemId: CollectibleId; weight: number }[] = [
+  { itemId: 'minnow', weight: 52 },
+  { itemId: 'crucian', weight: 36 },
+  { itemId: 'koi', weight: 12 },
+];
+
+export function rollFish(random: Random): CollectibleId {
+  const total = FISH_TABLE.reduce((s, f) => s + f.weight, 0);
+  let r = random() * total;
+  for (const f of FISH_TABLE) {
+    r -= f.weight;
+    if (r < 0) return f.itemId;
+  }
+  return FISH_TABLE[0].itemId;
+}
+
+export function fishBiteDelay(random: Random): number {
+  return FISHING.biteMinMs + random() * (FISHING.biteMaxMs - FISHING.biteMinMs);
+}
+
+// ───────────── 채집 ─────────────
+
+export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree';
+
+export interface GatherSpot {
+  id: string;
+  kind: GatherKind;
+  x: number;
+  z: number;
+  /** 이 거리 안에서 채집할 수 있다 (나무는 줄기 둘레를 고려) */
+  reach: number;
+  /** 꽃 색 번호 (꽃만) */
+  color?: number;
+  scale: number;
+}
+
+export const GATHER_INFO: Record<GatherKind, { label: string; cooldownMs: number }> = {
+  flower: { label: '꽃 따기', cooldownMs: 3 * 60_000 },
+  fruitTree: { label: '나무 흔들기', cooldownMs: 5 * 60_000 },
+  berryBush: { label: '산딸기 따기', cooldownMs: 4 * 60_000 },
+  oakTree: { label: '도토리 줍기', cooldownMs: 5 * 60_000 },
+  pineTree: { label: '솔방울 줍기', cooldownMs: 5 * 60_000 },
+};
+
+/** 채집 동작 시간 (이 시간 동안 캐릭터가 손을 뻗는 동작을 한다) */
+export const GATHER_ACTION_MS = 1100;
+
+const FOREST_EDGE_Z = -11.5;
+
+/**
+ * 채집할 수 있는 곳: 월드 생성 결과(WORLD_PROPS)에서 정해진 규칙으로 고른다 → 서버와 클라가 같은 목록을 얻는다.
+ * - 꽃밭의 꽃 / 열매 나무(둥근 나무 variant 0) / 숲속 도토리나무(둥근 나무 variant 1)
+ * - 산딸기 덤불(덤불 variant 0) / 숲속 소나무(variant 0)
+ */
+export function buildGatherSpots(): GatherSpot[] {
+  const spots: GatherSpot[] = [];
+  WORLD_PROPS.flowers.forEach((f) => {
+    if (!f.inField) return;
+    spots.push({ id: f.id, kind: 'flower', x: f.x, z: f.z, reach: 1.25, color: f.color, scale: f.scale });
+  });
+  for (const p of WORLD_PROPS.props) {
+    let kind: GatherKind | null = null;
+    if (p.kind === 'roundTree' && p.variant === 0) kind = 'fruitTree';
+    else if (p.kind === 'roundTree' && p.variant === 1 && p.z < FOREST_EDGE_Z) kind = 'oakTree';
+    else if (p.kind === 'bush' && p.variant === 0) kind = 'berryBush';
+    else if (p.kind === 'pineTree' && p.variant === 0) kind = 'pineTree';
+    if (!kind) continue;
+    const trunk = kind === 'berryBush' ? 0.5 : 0.45;
+    spots.push({ id: p.id, kind, x: p.x, z: p.z, reach: trunk * p.scale + 1.25, scale: p.scale });
+  }
+  return spots;
+}
+
+export const GATHER_SPOTS: readonly GatherSpot[] = buildGatherSpots();
+const GATHER_SPOT_MAP = new Map(GATHER_SPOTS.map((s) => [s.id, s]));
+
+export function getGatherSpot(id: string): GatherSpot | undefined {
+  return GATHER_SPOT_MAP.get(id);
+}
+
+/** 꽃 색 번호(팔레트: 분홍·노랑·보라·하양·빨강·파랑) → 얻는 꽃 */
+const FLOWER_BY_COLOR: readonly CollectibleId[] = ['tulip', 'daisy', 'cosmos', 'daisy', 'tulip', 'cosmos'];
+
+export function flowerItemFor(color: number): CollectibleId {
+  return FLOWER_BY_COLOR[((color % FLOWER_BY_COLOR.length) + FLOWER_BY_COLOR.length) % FLOWER_BY_COLOR.length];
+}
+
+/** 채집 보상 (서버가 정해서 DB 함수에 넘긴다) */
+export function gatherReward(spot: GatherSpot, random: Random): Reward {
+  switch (spot.kind) {
+    case 'flower': {
+      const items: Reward['items'] = [{ itemId: flowerItemFor(spot.color ?? 0), quantity: 1 }];
+      // 가끔 꽃씨가 함께 떨어진다 → 텃밭에 심을 수 있다
+      if (random() < 0.3) items.push({ itemId: 'flower_seed', quantity: 1 });
+      // 아주 가끔 네잎클로버
+      if (random() < 0.04) items.push({ itemId: 'clover', quantity: 1 });
+      return { items, currency: 0 };
+    }
+    case 'fruitTree':
+      return { items: [{ itemId: 'apple', quantity: 1 + Math.floor(random() * 2) }], currency: 0 };
+    case 'berryBush':
+      return { items: [{ itemId: 'raspberry', quantity: 2 + Math.floor(random() * 2) }], currency: 0 };
+    case 'oakTree':
+      return { items: [], currency: 2 + Math.floor(random() * 3) };
+    case 'pineTree':
+      return { items: [{ itemId: 'pinecone', quantity: 1 }], currency: 0 };
+  }
+}
+
+// ───────────── 텃밭 ─────────────
+
+/** 텃밭 한 칸이 자라는 시간 (물을 준 뒤 다음 단계까지) */
+export const GARDEN_GROW_MS = 60_000;
+/** 텃밭 칸에 손이 닿는 거리 (울타리 밖에서) */
+export const GARDEN_REACH = 2.5;
+export const SEED_ITEM: CollectibleId = 'flower_seed';
+export const GARDEN_FLOWER: CollectibleId = 'sunflower';
+
+export interface GardenPlotDef {
+  id: string;
+  x: number;
+  z: number;
+}
+
+/** 텃밭 안 6칸 (앞줄 3 + 뒷줄 3) */
+export const GARDEN_PLOTS: readonly GardenPlotDef[] = [-0.55, 0.55].flatMap((lz, row) =>
+  [-1.1, 0, 1.1].map((lx, col) => {
+    const p = localToWorld(GARDEN.x, GARDEN.z, GARDEN.rotY, lx, lz);
+    return { id: `plot-${row * 3 + col}`, x: p.x, z: p.z };
+  }),
+);
+
+/** 저장되는 텃밭 칸 상태 */
+export interface GardenPlot {
+  plotId: string;
+  plantedBy: string | null;
+  plantedByName: string;
+  flowerId: string;
+  /** 물을 준 횟수 (0: 씨앗, 1: 새싹, 2: 꽃봉오리→꽃) */
+  waterCount: number;
+  /** 마지막으로 물을 준 서버 시각 (ms, 없으면 0) */
+  wateredAt: number;
+  plantedAt: number;
+}
+
+/**
+ * 텃밭 칸의 단계
+ * - seed: 막 심음, 물이 필요해요
+ * - growing: 물을 먹고 자라는 중 (기다리기)
+ * - sprout: 새싹, 물이 한 번 더 필요해요
+ * - bloom: 꽃이 피었어요 (심은 사람이 거둘 수 있음)
+ */
+export type PlotStage = 'seed' | 'growingSprout' | 'sprout' | 'growingBloom' | 'bloom';
+
+export function plotStage(plot: Pick<GardenPlot, 'waterCount' | 'wateredAt'>, now: number, growMs: number = GARDEN_GROW_MS): PlotStage {
+  if (plot.waterCount <= 0) return 'seed';
+  const grown = now >= plot.wateredAt + growMs;
+  if (plot.waterCount === 1) return grown ? 'sprout' : 'growingSprout';
+  return grown ? 'bloom' : 'growingBloom';
+}
+
+export function plotNeedsWater(stage: PlotStage): boolean {
+  return stage === 'seed' || stage === 'sprout';
+}
+
+/** 꽃을 거두면 받는 것 */
+export function harvestReward(random: Random): Reward {
+  return {
+    items: [
+      { itemId: GARDEN_FLOWER, quantity: 2 },
+      { itemId: SEED_ITEM, quantity: 1 + (random() < 0.5 ? 1 : 0) },
+    ],
+    currency: 3,
+  };
+}
+
+/** (x, z)에서 손이 닿는 가장 가까운 텃밭 칸 */
+export function nearestGardenPlot(x: number, z: number): GardenPlotDef | null {
+  // 텃밭 울타리 밖(텃밭 사각형 밖)에서만 — 안쪽은 원래 들어갈 수 없다
+  const local = worldToLocal(GARDEN.x, GARDEN.z, GARDEN.rotY, x, z);
+  if (Math.abs(local.x) > GARDEN.width / 2 + 1.6 || Math.abs(local.z) > GARDEN.depth / 2 + 1.6) return null;
+  let best: GardenPlotDef | null = null;
+  let bestDist = GARDEN_REACH;
+  for (const p of GARDEN_PLOTS) {
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d <= bestDist) {
+      best = p;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
+// ───────────── 활동 동작 (다른 사람에게도 보이는 캐릭터 동작) ─────────────
+
+export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'water', 'plant', 'harvest'] as const;
+export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
+export function isPlayerAction(v: unknown): v is PlayerAction {
+  return typeof v === 'string' && (PLAYER_ACTIONS as readonly string[]).includes(v);
+}

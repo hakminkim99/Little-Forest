@@ -1,0 +1,48 @@
+import { create } from 'zustand';
+import type { Emote, Species } from '@little-forest/shared';
+
+/**
+ * 연결 상태
+ * - connecting: 처음 접속 중
+ * - connected: 마을에 들어와 있음
+ * - reconnecting: 잠깐 끊겨서 자동으로 다시 연결하는 중 (캐릭터는 서버에 남아 있음)
+ * - offline: 서버에 닿지 않음 → 혼자 걷기 모드, 몇 초마다 다시 시도
+ * - replaced: 같은 캐릭터로 다른 창에서 들어옴 → 이 창은 쉰다
+ * - rejected: 서버가 입장을 거절 (구성원이 아님, 마을이 가득 참 등)
+ */
+export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'replaced' | 'rejected';
+
+/** HUD·캐릭터 목록용 플레이어 정보 (위치처럼 자주 바뀌는 값은 넣지 않는다) */
+export interface NetPlayer {
+  sessionId: string;
+  userId: string;
+  name: string;
+  species: Species;
+  colorId: string;
+  connected: boolean;
+  emote: Emote | '';
+  /** 낚시·채집 등 지금 하는 활동 (모두에게 보임) */
+  action: string;
+  isSelf: boolean;
+}
+
+interface NetworkState {
+  status: ConnectionStatus;
+  /** 사용자에게 보여 줄 설명 */
+  detail: string | null;
+  /** 다음 재시도 예정 시각 (offline 일 때) */
+  retryAt: number | null;
+  players: NetPlayer[];
+  selfSessionId: string | null;
+  /** 서버까지 왕복 시간 (ms, 모르면 null) */
+  pingMs: number | null;
+}
+
+export const useNetworkStore = create<NetworkState>()(() => ({
+  status: 'connecting',
+  detail: null,
+  retryAt: null,
+  players: [],
+  selfSessionId: null,
+  pingMs: null,
+}));

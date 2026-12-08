@@ -1,0 +1,645 @@
+# LITTLE FOREST (모여봐요, 작은 숲) — 기술 아키텍처 설계서
+
+> 1단계 산출물 (2026-12-08 개정). 아직 게임 기능은 구현하지 않았다.
+> 이 문서는 "어떤 기능이 어느 파일에 들어가는가"를 정하는 기준이다. 구조를 바꾸면 이 문서도 같이 고친다.
+
+목차
+1. 프런트엔드와 게임 서버의 분리 구조
+2. 3D 게임 렌더링 구조
+3. 멀티플레이 서버 구조
+4. Supabase 데이터베이스 구조
+5. 사용자 인증과 초대 시스템 구조
+6. 캐릭터 및 게임 상태 저장 구조
+7. 전체 폴더 및 파일 구조 (기능 → 파일 매핑)
+8. 로컬 개발 환경 실행 방법
+9. 배포 구조
+10. 의존성 목록
+11. 환경변수 목록
+12. 임시 데이터와 실제 데이터의 구분
+
+---
+
+## 1. 프런트엔드와 게임 서버의 분리 구조
+
+하나의 저장소(모노레포) 안에 4개 + 공용 1개 폴더를 두고, **npm workspaces**로 한 번에 설치·실행한다.
+
+| 폴더 | 역할 | 실행 위치 | 비밀 키 보유 |
+|---|---|---|---|
+| `client/` | React + R3F 3D 게임 화면, UI | 사용자의 브라우저 (Vercel이 파일 제공) | ❌ 공개 키만 |
+| `server/` | Colyseus 실시간 게임 서버 + 초대/관리자 REST API | 항상 켜져 있는 Node.js 서버 | ✅ Supabase secret 키 |
+| `shared/` | 클라·서버 공용 코드 (맵, 충돌, 이동 규칙, 메시지 타입, 아이템/주민 정의) | 양쪽에 포함되어 빌드됨 | ❌ (비밀 금지) |
+| `supabase/` | DB 테이블·보안 정책 SQL 마이그레이션, 설정 | Supabase 클라우드에 적용 | — |
+| `docs/` | 설계·계획 문서 | — | — |
+
+> 추천 구조(client/server/supabase/docs)에 **`shared/`를 하나 추가**했다.
+> 이동 속도, 충돌체, 맵 경계를 서버와 클라이언트가 **똑같은 코드**로 계산해야 "내 화면에선 지나갔는데 서버는 막는" 엇박자가 생기지 않는다.
+> 복사해서 두 곳에 두면 언젠가 반드시 어긋나므로 한 곳에 둔다.
+
+```
+                 ┌──────────── shared/ (공용 규칙) ────────────┐
+                 ▼                                            ▼
+┌──────────────────────────────┐   WebSocket(wss)   ┌──────────────────────────────┐
+│ client/  (브라우저)             │ ◀════════════════▶ │ server/  (Node.js)             │
+│ React 19 · R3F 9 · three r187 │  입력 → / ← 상태패치  │ Colyseus 0.18  VillageRoom    │
+│ @colyseus/sdk                 │                    │                              │
+│ supabase-js (publishable 키)  │ ── HTTPS REST ───▶ │ Express 라우트 /api/*          │
+└──────────────┬───────────────┘  (초대·관리·상점)     └──────────────┬───────────────┘
+               │ 로그인 → JWT 발급                                     │ secret 키로 읽기/쓰기
+               ▼                                                      ▼
+        ┌──────────────────── Supabase (Auth + PostgreSQL) ────────────────────┐
+        │  supabase/migrations/*.sql 로 구조 관리, RLS로 직접 쓰기 차단             │
+        └──────────────────────────────────────────────────────────────────────┘
+```
+
+**누가 무엇을 하나**
+- 클라이언트 → Supabase 직접: **로그인/로그아웃, 내 프로필 읽기**만.
+- 클라이언트 → 게임 서버 REST: 초대 확인·수락, 관리자 초대 관리, (8단계) 상점 거래.
+- 클라이언트 ↔ 게임 서버 WebSocket: 이동 입력, 채팅, 감정 표현, 상호작용, 실시간 상태.
+- 게임 서버 → Supabase: 회원 생성(초대 수락 시), 저장/불러오기, 재화·인벤토리 변경.
+
+---
+
+## 2. 3D 게임 렌더링 구조
+
+### 2.1 화면 계층
+```
+<App>                                  화면 전환 (라우터 대신 단순 상태 머신)
+ ├─ <AuthGate>                         로그인/초대 화면 ↔ 게임
+ ├─ <CharacterCreator>                 이름·종·색 선택 (3D 미리보기 포함)
+ └─ <GameScreen>
+     ├─ <GameCanvas>  (R3F <Canvas shadows>)
+     │   ├─ <Lighting />               햇빛(DirectionalLight + 그림자) + 하늘색 HemisphereLight
+     │   ├─ <SkyAndFog />              파스텔 그라데이션 하늘, 옅은 안개
+     │   ├─ <World />                  지형·물·길·나무·꽃·건물 (정적, 한 번만 렌더)
+     │   ├─ <Villagers />              동물 주민 NPC
+     │   ├─ <Decorations />            배치한 장식물 (7단계)
+     │   ├─ <LocalPlayer />            내 캐릭터: 입력 → 예측 → 서버 보정
+     │   ├─ <RemotePlayers />          다른 플레이어: 보간
+     │   └─ <FollowCamera />           3인칭 추적 카메라
+     └─ <Hud>  (HTML 오버레이)          채팅, 접속자, 연결 상태, 이모티콘, 대화창
+```
+
+### 2.2 아트 스타일 구현 방법
+| 요소 | 방법 |
+|---|---|
+| 로우폴리 | 낮은 분할 수의 기본 도형(구·원기둥·원뿔·박스) + `flatShading` |
+| 파스텔 색 | `client/src/game/theme/palette.ts` 한 곳에 색상표. 모든 재질이 여기서 색을 가져옴 |
+| 부드러운 빛 | 따뜻한 색 DirectionalLight 1개 + Hemisphere/Ambient, PCFSoft 그림자 |
+| 둥근 캐릭터 | 큰 머리 + 작은 몸통 + 귀/꼬리 조합 (종마다 귀·꼬리 모양만 다름) |
+| 많은 나무·꽃 | `InstancedMesh`(직접 만든 `InstancedParts`)로 한 번에 그려 성능 확보 |
+
+### 2.3 모델 교체 구조 (도형 → GLB)
+```
+Avatar.tsx  (공통: 위치·회전·이름표·말풍선·감정·애니메이션 상태)
+   └─ <AvatarModel species color animState />    ← 이 인터페이스만 고정
+        ├─ PrimitiveRabbit / PrimitiveBear / PrimitiveCat   (지금)
+        └─ GlbAvatar (나중: useGLTF('/models/rabbit.glb'))   (client/public/models/ 에 실제 파일을 넣었을 때만)
+```
+- `avatarRegistry.ts` 에서 종 → 모델 컴포넌트를 연결. 교체는 이 파일 한 줄 수정.
+- 건물·나무도 같은 방식(`world/props/` 의 컴포넌트 단위).
+- 존재하지 않는 외부 URL은 사용하지 않는다.
+
+### 2.4 성능 원칙
+- 매 프레임 바뀌는 값(위치·회전)은 **React 상태에 넣지 않는다** → `useFrame` 안에서 ref로 직접 갱신. React 리렌더는 UI 변화(입장·퇴장·채팅)에만.
+- 네트워크 상태 → `net/` 계층에서 받아 **zustand 스토어**(UI용)와 **플레이어 버퍼**(보간용 ref)로 나눠 전달.
+- 정적 월드는 `memo`로 고정, 그림자 맵 크기는 마을 범위에만 맞춤.
+
+### 2.5 애니메이션
+- 절차적(코드) 애니메이션: 대기 = 숨쉬듯 위아래·좌우 살랑, 걷기 = 통통 튀기 + 팔다리 흔들기, 감정 = 점프/고개 끄덕임 + 머리 위 아이콘.
+- `animState`(`idle | walk | emote:<종류>`)는 서버 상태의 `moving`, `emote` 값에서 계산 → 다른 플레이어에게도 같은 동작이 보임.
+
+---
+
+## 3. 멀티플레이 서버 구조
+
+### 3.1 서버 구성
+```
+server/src/index.ts
+  defineServer({
+    rooms:   { village: defineRoom(VillageRoom).filterBy(['villageId']) },
+    express: (app) => { cors, json, /api/health, /api/invites, /api/admin, /api/shop }
+  }).listen(PORT)
+```
+- **마을 1개 = 방(Room) 1개.** `villageId`가 같은 사람만 같은 방으로 모인다.
+- `maxClients = 8` → 꽉 차면 자동 잠금.
+- 초당 메시지 상한(`maxMessagesPerSecond`) 설정, 모든 메시지 zod 검증.
+
+### 3.2 VillageRoom 내부 (기능별 시스템 분리)
+| 파일 | 책임 |
+|---|---|
+| `rooms/VillageRoom.ts` | 수명주기만: onAuth → onCreate → onJoin → onDrop/onReconnect → onLeave → onDispose. 각 시스템을 연결 |
+| `rooms/schema/VillageState.ts` | 동기화 상태 정의 (players 맵, 장식물 목록) |
+| `rooms/schema/PlayerState.ts` | userId, name, species, color, x, z, rotY, moving, emote, emoteUntil, lastInputSeq, connected |
+| `rooms/systems/movementSystem.ts` | 입력 저장 + 매 틱 `shared/movement.ts` 로 위치 확정 |
+| `rooms/systems/socialSystem.ts` | 채팅, 감정 표현, 인사(거리 검사) |
+| `rooms/systems/interactionSystem.ts` | NPC 대화 요청, 아이템 줍기(거리 검사) |
+| `rooms/systems/persistenceSystem.ts` | 입장 시 로드, 퇴장/주기적 저장 |
+
+### 3.3 이동 동기화 흐름 (서버 권위)
+> 4단계 구현: 클라는 1/30초마다 입력 1개(`{seq,dx,dz}`)를 보내고 같은 입력으로 즉시 예측 이동. 서버는 입력 1개 = 1/30초 이동으로 계산하되 **실제로 흐른 시간(최대 0.25초 여유)만큼만** 처리한다. 클라는 서버의 `lastInputSeq` 이후 입력만 다시 적용해 맞춘다(같은 `stepMovement` 라 보통 오차 0). 다른 사람은 110ms 뒤를 보간.
+```
+[클라] 키 입력 → 방향(dx,dz) ──20Hz── send('input',{seq,dx,dz}) ─▶ [서버] 입력 검증·저장
+[클라] 같은 shared 규칙으로 즉시 예측 이동                           [서버] setTimestep 틱(약 30Hz)
+                                                                    stepMovement(): 속도 상한, 충돌, 경계
+[클라] 내 캐릭터: 서버 위치와 차이 나면 부드럽게 보정  ◀─ 상태 패치(50ms) ─ x,z,rotY,lastInputSeq
+[클라] 남의 캐릭터: 약 100ms 뒤를 보간하여 표시
+```
+- 클라이언트는 **좌표를 절대 보내지 않는다.** 방향만 보내므로 순간이동·속도 핵이 원천 차단된다.
+- 방향 벡터 길이 > 1, NaN, 너무 잦은 입력은 거부.
+
+### 3.4 메시지 규약 (`shared/src/net/messages.ts`)
+| 방향 | 타입 | 내용 | 서버 검증 |
+|---|---|---|---|
+| C→S | `input` | `{seq, dx, dz}` | 숫자 범위, 빈도 |
+| C→S | `emote` | `{emote}` | 허용 목록, 쿨다운 |
+| C→S | `chat` | `{text}` | 1~120자, 쿨다운 |
+| C→S | `greet` | `{targetSessionId}` | 거리 ≤ 3 |
+| C→S | `talk` | `{villagerId, hour}` → `villagerTalk` 로 대사 | 거리 ≤ 3.2, 주민 id, hour 0~23 |
+| C→S | `fishCast` / `fishReel` / `fishCancel` | `{}` | 연못가 거리, 멈춰 있음, 입질 시각·당길 수 있는 시간(서버 시계) |
+| C→S | `gather` | `{spotId}` | 거리, 사람별 재생 시간(DB) |
+| C→S | `garden` | `{plotId, action: plant\|water\|harvest}` | 거리, 꽃씨 개수, 자라는 시간, 심은 사람만 거두기(DB) |
+| S→C | `villagerTalk` / `fishBite` / `activityResult` / `gatherState` | 나에게만: 대사·입질·결과(보상은 DB 저장 후)·채집 재생 시각 | — |
+| S→C | `chat` / `greet` / `system` | 일회성 이벤트 broadcast | — |
+
+### 3.5 입장·퇴장·재접속
+- `onJoin`: DB에서 프로필 로드 → 마지막 위치(없으면 광장)에 생성.
+- `onDrop`(갑작스런 끊김): `allowReconnection(client, 20)` 동안 캐릭터 유지(`connected=false`, 반투명 표시).
+- 클라이언트 SDK 자동 재접속 사용, 실패하면 저장한 `reconnectionToken`으로 재시도 → 그래도 실패하면 새로 입장.
+- `onLeave`: 위치 저장 후 상태에서 제거.
+
+---
+
+## 4. Supabase 데이터베이스 구조
+
+### 4.1 테이블
+```
+auth.users (Supabase 관리)
+   │ 1:1
+profiles ───────────────┬──────────────┬───────────────┬────────────────┐
+ id, display_name,      │              │               │                │
+ species, color, role   │ 1:1          │ 1:N           │ 1:N            │ N:M
+                    wallets      inventory_items  collection_entries  village_members ── villages
+                    acorns       item_id,qty      item_id,first_at    role              id,name,owner_id
+                                                                                          │ 1:N
+                                                    invites (village_id, token_hash...)   placed_decorations
+                                                    player_positions (user_id,village_id,x,z)
+```
+
+| 테이블 | 컬럼 | 설명 |
+|---|---|---|
+| `profiles` | `id uuid PK → auth.users`, `display_name text`, `species text check(rabbit/bear/cat)`, `color text`, `role text default 'player'`, `created_at`, `updated_at` | 캐릭터 정보. `role='admin'`이 관리자 |
+| `villages` | `id uuid PK`, `name text`, `owner_id`, `created_at` | 초기엔 1개 |
+| `village_members` | `village_id`, `user_id`, `joined_at`, PK(village_id,user_id) | 입장 권한 |
+| `invites` | `id`, `village_id`, `token_hash text unique`, `label text`, `created_by`, `expires_at`, `max_uses`, `use_count`, `revoked_at`, `created_at` | 원문 토큰은 저장 안 함 |
+| `invite_redemptions` | `invite_id`, `user_id`, `redeemed_at` | 누가 어떤 초대로 들어왔는지 기록 |
+| `wallets` | `user_id PK`, `acorns int check ≥ 0` | 재화 "도토리" |
+| `inventory_items` | `user_id`, `item_id text`, `quantity int check > 0`, PK(user_id,item_id) | |
+| `collection_entries` | `user_id`, `item_id`, `first_collected_at` | 도감 |
+| `placed_decorations` | `id`, `village_id`, `owner_id`, `item_id`, `x`, `z`, `rot_y`, `placed_at` | 마을 꾸미기 |
+| `player_positions` | `user_id`, `village_id`, `x`, `z`, `updated_at` | 마지막 위치 |
+
+아이템 종류·가격·NPC 대사 같은 **게임 정의 데이터는 DB가 아니라 `shared/src/data/`의 코드**에 둔다(버전 관리가 쉽고 서버·클라가 동시에 앎). DB에는 `item_id` 문자열만 저장.
+
+### 4.2 보안 정책 (RLS)
+| 테이블 | 로그인 사용자(클라이언트) | 게임 서버(secret 키) |
+|---|---|---|
+| `profiles` | 자기 행 읽기. 자기 `display_name/species/color`만 수정 (`role` 수정 불가) | 전체 |
+| `villages`, `village_members` | 내가 속한 마을만 읽기 | 전체 |
+| `wallets`, `inventory_items`, `collection_entries` | 자기 것 **읽기만** | 전체 |
+| `placed_decorations` | 내가 속한 마을 것 읽기만 | 전체 |
+| `invites`, `invite_redemptions` | **접근 불가** | 전체 |
+
+### 4.3 원자적 처리용 DB 함수 (`supabase/migrations/*_functions.sql`)
+재화·아이템이 꼬이지 않도록 여러 단계 변경은 Postgres 함수 하나로 묶는다. 서버만 호출 가능.
+- `redeem_invite(token_hash, user_id)` — 검증 + 사용횟수 증가 + 구성원 추가를 한 트랜잭션으로
+- `grant_item(user_id, item_id, qty)` — 인벤토리 + 도감 갱신
+- `shop_buy(user_id, item_id, price)` / `shop_sell(...)` — 잔액 검사 + 차감 + 지급
+- `place_decoration(...)` — 인벤토리 차감 + 배치
+
+### 4.4 마이그레이션 관리
+- `supabase/migrations/` 에 날짜 붙은 SQL 파일을 순서대로 추가 (이미 적용한 파일은 수정하지 않고 새 파일로 변경).
+- `supabase/seed.sql`: 개발용 마을 1개 등 기본 데이터.
+
+---
+
+## 5. 사용자 인증과 초대 시스템 구조
+
+> 6단계 구현으로 처음 계획(공개 가입 끔·서버가 계정 생성·`profiles.role`·`#` 토큰)에서 아래처럼 바뀌었다.
+> 요구사항("링크 열기 → 로그인/가입 → 서버가 확인 → 구성원 등록"), 비밀번호 재설정, 이메일 확인을 Supabase Auth 기본 기능 그대로 쓰기 위해서다.
+
+### 5.1 원칙
+- Supabase **공개 회원가입은 켜 둔다**. 하지만 가입한 것만으로는 아무것도 못 한다: 게임 방 입장·마을 데이터 읽기는 모두 **마을 구성원(village_members)** 이어야 하고, 구성원은 서버가 초대 사용을 확인했을 때만 생긴다.
+- 모든 권한 판단은 서버가 한다: 게임 서버가 JWT 를 검증하고, 실제 판단(관리자인지, 토큰이 유효한지, 횟수가 남았는지)은 DB 의 `lf_*` SECURITY DEFINER 함수 안에서 한 트랜잭션으로 한다. 이 함수들은 `service_role`(서버의 secret 키)만 실행할 수 있다.
+- 관리자 = 그 마을의 `village_members.role = 'owner'` (마을을 만든 사람, 마을당 1명). 관리자 비밀번호는 없다. 관리자 권한을 넘기거나 주는 API 는 없다.
+- 마을 만들기: 아직 마을이 하나도 없을 때의 첫 사용자, 또는 `VILLAGE_CREATOR_EMAILS` 에 있는 이메일만. 한 사람당 마을 1개.
+- RLS: profiles(본인 + 같은 마을 사람만 읽기, 본인 닉네임만 수정), villages·village_members(내가 속한 마을만 읽기), invites·invite_redemptions(브라우저 접근 불가). 브라우저 역할(anon/authenticated)은 표에 쓰기 권한이 없다.
+
+### 5.2 초대 발급 → 가입 → 입장
+```
+① 관리자: 메뉴 → 마을 관리 → POST /api/villages/:id/invites {label, expiresInHours(1~744), maxUses(1~100)}
+   서버: JWT 검증 → randomBytes(32) → base64url 43자 토큰
+         lf_create_invite(): owner 확인, 만료 ≤ 31일, 활성 링크 ≤ 50개, SHA-256(token) 만 저장
+         응답으로 https://<게임주소>/invite/<token> 을 딱 한 번 반환 (목록에는 다시 안 나옴)
+② 친구: 링크 열기 → 화면이 토큰을 주소창에서 지우고 이 탭(sessionStorage)에 보관
+         (회원가입 확인 메일이 새 탭으로 열릴 때를 위해 localStorage 사본 24시간)
+         POST /api/invites/peek → 마을 이름·상태만 안내 (화면 표시용, 최종 판단 아님)
+③ 친구: 로그인 또는 회원가입(supabase.auth) → 세션(JWT)
+④ 화면: POST /api/invites/redeem {token}  (Authorization: Bearer <JWT>)
+   서버: JWT 검증 → lf_redeem_invite(): 토큰 행 FOR UPDATE 잠금
+         → 이미 구성원이면 그대로 성공(횟수 안 씀) → 취소·만료·횟수 소진 확인 → use_count+1, 구성원 등록, 기록
+⑤ 화면: 캐릭터 → Colyseus 입장 (5.3 에서 다시 구성원 확인)
+```
+- 관리자: 링크 목록(상태·남은/최대/사용 횟수·만료), 폐기(`DELETE /api/villages/:id/invites/:inviteId`), 구성원 목록, 접근 해제(`DELETE /api/villages/:id/members/:userId` → 접속 중이면 방에서 종료 코드 4103 으로 내보냄). 관리자 자신은 해제 불가.
+- `/api/invites/*` 는 IP당 분당 `INVITE_RATE_LIMIT_PER_MINUTE`(기본 20)회 제한.
+- 로컬 개발 모드(`LOCAL_SUPABASE=true`): 같은 마이그레이션을 PGlite 에 적용하고, 게임 서버가 `/auth/v1` 에서 Supabase Auth 를 흉내 낸다(ES256 JWT·JWKS, 메일 대신 콘솔). 운영에서는 시작 거부.
+
+### 5.3 게임 서버 입장 인증
+```
+client:  client.auth.token = session.access_token
+         client.joinOrCreate('village', { villageId })
+server:  static onAuth(token, options)
+           → Supabase JWT 서명 검증 (jose: 프로젝트 JWKS, iss·aud·role 확인; 예전 HS256 프로젝트는 /auth/v1/user 로 확인)
+           → village_members 에 (villageId, userId) 있는지 확인
+           → client.auth = { userId }  /  실패 시 입장 거부
+```
+→ 구성원이 아니면 방 자체에 못 들어오므로 **채팅·상호작용도 자동으로 초대된 구성원끼리만**.
+
+---
+
+## 6. 캐릭터 및 게임 상태 저장 구조
+
+### 6.1 "어디에 있는 상태인가" 3단계
+| 종류 | 예시 | 보관 위치 | 수명 |
+|---|---|---|---|
+| 순간 상태 | 위치, 이동 중 여부, 감정 표현 | Colyseus 방 메모리(`VillageState`) | 접속 중에만 |
+| 영구 상태 | 이름, 종, 색, 재화, 인벤토리, 도감, 장식물, 마지막 위치 | Supabase DB | 영구 |
+| UI 상태 | 채팅창 열림, 선택한 메뉴 | 클라이언트 zustand | 탭 열려 있는 동안 |
+
+### 6.2 저장 시점
+| 데이터 | 언제 저장 | 누가 |
+|---|---|---|
+| 캐릭터(이름·종·색) | 캐릭터 만들기/수정 완료 시 | 클라이언트 → 서버 REST `PUT /api/me/character`(검사) → DB 함수. 입장 시 서버가 DB에서 다시 읽음(클라가 보낸 값 신뢰 안 함) |
+| 개인 설정(음소거·채팅창) | 바꿀 때마다 | 클라이언트 → `PUT /api/me/settings`(버전 확인, 충돌 시 409 + 서버 값). 끊긴 동안은 localStorage 에 임시 보관 |
+| 마을 설정 | 관리자가 저장할 때 | `PATCH /api/villages/:id` → DB(관리자 확인) → 열린 방에 즉시 전달 |
+| 재화·인벤토리·도감 | 획득/거래 **즉시** | 서버 → DB 함수 |
+| 장식물 배치 | 배치 즉시 | 서버 → DB 함수 → 방 상태에 반영(모두에게 보임) |
+| 마지막 위치 | 퇴장 시 + 60초마다(변경된 사람만) | 서버 |
+
+### 6.3 불러오기
+입장(`onJoin`) 시 서버가 `lf_enter_village` 한 번으로 캐릭터·마지막 위치·진행 상황을 읽고(처음이면 시작 선물 생성) `PlayerState` 생성 → `player_data`·`village_info` 메시지로 클라이언트에 보냄. 클라이언트는 이 서버 값을 기준으로 삼는다(재접속 때마다 다시 받음). 브라우저는 RLS 로 자기 행을 읽을 수만 있고 쓸 수 없다.
+
+(7단계에서 구현. `persistenceSystem.ts` 대신 `db/playerRepo.ts` + `rooms/systems/positionSaver.ts` 로 나눴다.)
+
+---
+
+## 7. 전체 폴더 및 파일 구조 (기능 → 파일 매핑)
+
+```
+little-forest/  (C:\Users\kormh\ClaudeProject)
+├─ package.json                 # workspaces: ["shared","client","server"], 루트 스크립트
+├─ tsconfig.base.json           # 공통 TS 설정
+├─ .gitignore                   # node_modules, dist, .env*, (.env.example 은 포함)
+├─ .nvmrc                       # Node 버전 고정
+├─ README.md                    # 진행 상황 + 실행 방법
+│
+├─ docs/
+│  ├─ ARCHITECTURE.md           # 이 문서
+│  ├─ ROADMAP.md                # 단계별 계획·완료 기준
+│  └─ DEPLOY.md                 # (9단계) 배포 절차
+│
+├─ shared/                      # ★ 클라·서버 공용 (브라우저/Node 둘 다에서 도는 순수 TS)
+│  ├─ package.json              # name: "@little-forest/shared"
+│  └─ src/
+│     ├─ index.ts               # 공개 export 모음
+│     ├─ constants.ts           # MAX_PLAYERS=8, MOVE_SPEED, TICK_HZ, INPUT_HZ, 상호작용 거리
+│     ├─ world/
+│     │  ├─ layout.ts           # 7개 장소 좌표·크기 (광장·연못·집·산책로·꽃밭·상점·주민구역)
+│     │  ├─ colliders.ts        # 원/사각형 충돌체 + 맵 경계 (layout에서 생성)
+│     │  └─ spawn.ts            # 스폰 지점
+│     ├─ movement/
+│     │  ├─ stepMovement.ts     # (위치, 입력, dt) → 새 위치  ※ 서버 확정 + 클라 예측 공용
+│     │  ├─ collision.ts        # 원-원, 원-사각형 밀어내기
+│     │  └─ stepMovement.test.ts
+│     ├─ avatar/
+│     │  ├─ species.ts          # 'rabbit'|'bear'|'cat'
+│     │  ├─ colors.ts           # 선택 가능한 파스텔 색 목록
+│     │  └─ validateName.ts     # 이름 규칙(길이, 허용 문자)
+│     ├─ net/
+│     │  ├─ messages.ts         # 메시지 이름 + payload 타입
+│     │  └─ emotes.ts           # 감정 표현/이모티콘 목록
+│     └─ data/                  # 정적 게임 데이터 (임시 아님, "정의" 데이터)
+│        ├─ villagers.ts        # 주민 3명: 성격·말투·대사·위치
+│        └─ items.ts            # 아이템·가격·장식물 정의
+│
+├─ client/                      # React 게임 프런트엔드 → Vercel
+│  ├─ package.json
+│  ├─ vite.config.ts
+│  ├─ index.html
+│  ├─ .env.example
+│  ├─ public/
+│  │  ├─ favicon.svg
+│  │  └─ models/                # (나중) 직접 만든/라이선스 확인된 GLB만
+│  └─ src/
+│     ├─ main.tsx               # 진입점
+│     ├─ App.tsx                # 화면 상태 머신: boot → auth → create → game
+│     ├─ config/env.ts          # VITE_ 환경변수 읽기·검증 (없으면 친절한 오류 화면)
+│     │
+│     ├─ auth/                  # 로그인·초대
+│     │  ├─ supabaseClient.ts   # publishable 키로 생성
+│     │  ├─ useSession.ts       # 세션 상태 훅
+│     │  ├─ LoginScreen.tsx
+│     │  ├─ InviteAcceptScreen.tsx  # /invite#token 처리
+│     │  └─ AuthGate.tsx
+│     │
+│     ├─ character/             # 캐릭터 만들기
+│     │  ├─ CharacterCreator.tsx    # 이름·종·색 선택 + 3D 미리보기
+│     │  └─ profileApi.ts           # 프로필 읽기/저장
+│     │
+│     ├─ game/
+│     │  ├─ GameScreen.tsx      # Canvas + HUD 조립
+│     │  ├─ GameCanvas.tsx      # <Canvas shadows>, 조명/하늘/월드/플레이어 배치
+│     │  ├─ theme/palette.ts    # 파스텔 색상표 (모든 색은 여기서)
+│     │  ├─ environment/
+│     │  │  ├─ Lighting.tsx
+│     │  │  └─ SkyAndFog.tsx
+│     │  ├─ world/
+│     │  │  ├─ World.tsx        # shared/world/layout 을 읽어 아래 요소 배치
+│     │  │  ├─ Terrain.tsx      # 잔디 섬 지형
+│     │  │  ├─ Water.tsx        # 강·연못
+│     │  │  ├─ Paths.tsx        # 흙길·산책로
+│     │  │  ├─ Fence.tsx        # 맵 경계 울타리
+│     │  │  ├─ places/          # Plaza, Pond, PlayerHouse, ForestTrail, FlowerField, Shop, VillagerArea
+│     │  │  └─ props/           # Tree, Flower(Instances), Rock, Bush, Bench, Lamp ...
+│     │  ├─ avatar/
+│     │  │  ├─ Avatar.tsx       # 공통 래퍼: 이름표, 말풍선, 감정 아이콘, 반투명(끊김)
+│     │  │  ├─ avatarRegistry.ts    # 종 → 모델 컴포넌트 연결 (GLB 교체 지점)
+│     │  │  ├─ models/          # PrimitiveRabbit.tsx, PrimitiveBear.tsx, PrimitiveCat.tsx, (나중) GlbAvatar.tsx
+│     │  │  └─ useAvatarAnimation.ts  # idle/walk/emote 절차적 애니메이션
+│     │  ├─ player/
+│     │  │  ├─ LocalPlayer.tsx  # 입력 → 예측 → 서버 보정
+│     │  │  ├─ RemotePlayers.tsx
+│     │  │  └─ interpolation.ts # 스냅샷 버퍼·보간
+│     │  ├─ npc/
+│     │  │  ├─ Villagers.tsx
+│     │  │  └─ useNearbyTarget.ts   # 가장 가까운 상호작용 대상(NPC/플레이어) 찾기
+│     │  ├─ decor/Decorations.tsx   # 배치된 장식물 (7단계)
+│     │  └─ camera/FollowCamera.tsx
+│     │
+│     ├─ input/                 # 조작 (모바일 확장 대비 인터페이스 분리)
+│     │  ├─ InputSource.ts      # { getMove(): {dx,dz}, onAction(cb) } 인터페이스
+│     │  ├─ keyboardInput.ts    # WASD/방향키/E/Enter/숫자키
+│     │  └─ (나중) touchInput.ts # 가상 조이스틱
+│     │
+│     ├─ net/                   # 서버 통신
+│     │  ├─ colyseusClient.ts   # Client 생성, 토큰 첨부, join, 재접속
+│     │  ├─ RoomProvider.tsx    # 방 연결 수명주기를 React에 연결
+│     │  ├─ roomBindings.ts     # Callbacks.get(room) → 스토어/버퍼로 전달
+│     │  └─ api.ts              # 게임 서버 REST 호출 (초대·관리·상점)
+│     │
+│     ├─ store/                 # zustand (UI가 쓰는 상태만)
+│     │  ├─ connectionStore.ts  # connected/reconnecting/disconnected, 인원 수
+│     │  ├─ playersStore.ts     # 접속자 목록(이름·종·색)
+│     │  ├─ chatStore.ts
+│     │  └─ uiStore.ts          # 열린 패널, 대화창
+│     │
+│     ├─ ui/                    # 귀여운 게임 UI (HTML 오버레이)
+│     │  ├─ Hud.tsx
+│     │  ├─ ConnectionBadge.tsx # 연결 상태 + n/8
+│     │  ├─ PlayerList.tsx
+│     │  ├─ ChatBox.tsx
+│     │  ├─ EmoteWheel.tsx
+│     │  ├─ InteractPrompt.tsx  # "E 말 걸기 / 인사하기"
+│     │  ├─ DialogueBox.tsx     # NPC 대화창
+│     │  ├─ InventoryPanel.tsx  # 7~8단계
+│     │  ├─ ShopPanel.tsx       # 8단계
+│     │  ├─ admin/InvitePanel.tsx   # 관리자만 표시 (6단계)
+│     │  └─ kit/                # Button, Panel, Bubble 등 공통 UI 부품
+│     └─ styles/                # 전역 CSS, 폰트, CSS 변수(파스텔 톤)
+│
+├─ server/                      # Colyseus 멀티플레이 서버 → Node 호스팅
+│  ├─ package.json
+│  ├─ tsconfig.json
+│  ├─ .env.example
+│  ├─ (Dockerfile 은 저장소 맨 위 — shared 도 함께 넣어야 해서)
+│  └─ src/
+│     ├─ index.ts               # defineServer + listen
+│     ├─ config/env.ts          # 환경변수 검증 (zod) — 빠지면 시작 시 바로 오류
+│     ├─ rooms/
+│     │  ├─ VillageRoom.ts
+│     │  ├─ schema/VillageState.ts, PlayerState.ts, DecorationState.ts
+│     │  └─ systems/movementSystem.ts, socialSystem.ts, interactionSystem.ts, persistenceSystem.ts
+│     ├─ auth/
+│     │  ├─ verifyJwt.ts        # Supabase JWT 검증
+│     │  └─ requireAdmin.ts     # Express 미들웨어
+│     ├─ http/
+│     │  ├─ routes.ts           # 라우트 등록
+│     │  ├─ health.ts           # GET /api/health
+│     │  ├─ invites.ts          # POST /api/invites/check, /accept
+│     │  ├─ admin.ts            # GET/POST/DELETE /api/admin/invites
+│     │  └─ shop.ts             # (8단계)
+│     ├─ db/
+│     │  ├─ supabaseAdmin.ts    # secret 키 클라이언트 (서버 전용)
+│     │  ├─ profiles.ts, villages.ts, invites.ts, inventory.ts, positions.ts
+│     ├─ security/
+│     │  ├─ rateLimit.ts
+│     │  ├─ inviteToken.ts      # 생성(randomBytes 32) + SHA-256 해시
+│     │  └─ chatFilter.ts       # 길이·공백·금칙어
+│     ├─ scripts/
+│     │  └─ bootstrapAdmin.ts   # 최초 관리자 계정 생성 (로컬 실행 전용)
+│     └─ test/                  # @colyseus/testing 으로 방 동작 테스트
+│        ├─ movement.test.ts    # 속도 상한·벽 통과 불가
+│        └─ join.test.ts        # 인증 실패 시 거부, 9번째 입장 거부
+│
+└─ supabase/
+   ├─ config.toml               # Supabase CLI 설정 (`supabase init`으로 생성)
+   ├─ migrations/
+   │  ├─ 0001_profiles_villages.sql
+   │  ├─ 0002_invites.sql
+   │  ├─ 0003_inventory_wallet.sql
+   │  ├─ 0004_decorations_positions.sql
+   │  ├─ 0005_rls_policies.sql
+   │  └─ 0006_functions.sql     # redeem_invite, grant_item, shop_buy ...
+   └─ seed.sql                  # 개발용 기본 마을
+```
+(실제 파일 이름은 `supabase migration new` 가 붙이는 타임스탬프 형식을 따른다.)
+
+> **4단계에서 실제로 만든 파일** (위 계획과 이름이 다른 것 포함)
+> - 공용: `shared/src/net/protocol.ts`(규약·상수, 계획의 messages.ts), `net/prediction.ts`(예측·보정), `net/interpolation.ts`(보간)
+> - 서버: `server/src/index.ts`(시작), `app.ts`(defineServer·/api/health·CORS), `config/env.ts`(환경변수 검사), `auth/accessVerifier.ts`(입장 권한), `rooms/VillageRoom.ts`, `rooms/schema/VillageState.ts`, `rooms/systems/movementSystem.ts`, `rooms/positionMemory.ts`(임시), 테스트는 각 파일 옆 `*.test.ts`
+> - 클라: `client/src/net/villageConnection.ts`(계획의 colyseusClient.ts), `net/networkStore.ts`, `net/config.ts`, `net/guestIdentity.ts`(임시), `game/player/RemotePlayers.tsx`, `game/avatar/EmoteBubble.tsx`, `ui/VillageStatus.tsx`
+>
+> **6단계에서 실제로 만든 파일**
+> - DB: `supabase/migrations/20261208000000_auth_invites.sql`
+> - 서버: `auth/tokenVerifier.ts`(JWT), `auth/inviteToken.ts`(토큰 생성·해시), `auth/accessVerifier.ts`(방 입장: 토큰 + 구성원), `db/db.ts`(Supabase rpc), `db/pgliteDb.ts`(로컬), `db/villageRepo.ts`, `http/api.ts`, `http/rateLimit.ts`, `services.ts`, `dev/localAuth.ts`·`dev/supabaseStub.sql`(로컬 개발 전용), 테스트 `http/inviteFlow.test.ts`
+> - 클라: `auth/supabaseClient.ts`·`authStore.ts`·`pendingInvite.ts`, `api/gameApi.ts`, `screens/`(AuthScreen·NewPasswordScreen·SignedInApp·ForestPanel), `admin/AdminPanel.tsx`. `net/guestIdentity.ts` 는 삭제
+>
+> **5단계에서 실제로 만든 파일**
+> - 공용: `shared/src/net/social.ts`(채팅·인사 규칙), 감정 표현 목록은 `net/protocol.ts` 의 `EMOTES`/`EMOTE_INFO` (계획의 emotes.ts)
+> - 서버: `server/src/rooms/systems/socialSystem.ts`(ChatRateLimiter·SocialHistory), 채팅·인사 처리는 `VillageRoom.ts` 의 handleChat/handleGreet
+> - 클라: `client/src/social/socialStore.ts`, `ui/ChatWindow.tsx`, `ui/EmotePalette.tsx`(계획의 EmoteWheel.tsx, 알림 SocialToasts 포함), `game/avatar/ChatBubble.tsx`
+
+### 7.1 "이 기능을 고치려면 어디로?" 빠른 표
+| 기능 | 주요 파일 |
+|---|---|
+| 마을 배치 바꾸기 | `shared/src/world/layout.ts` (충돌·렌더링 모두 자동 반영) |
+| 나무/건물 모양 | `client/src/game/world/props/`, `places/` |
+| 캐릭터 모양 → GLB 교체 | `client/src/game/avatar/models/` + `avatarRegistry.ts` |
+| 이동 속도·충돌 규칙 | `shared/src/movement/` |
+| 새 감정 표현 추가 | `shared/src/net/protocol.ts`(EMOTES·EMOTE_INFO) → 몸 동작이 있으면 `client/src/game/avatar/useAvatarAnimation.ts` (메뉴·단축키는 자동) |
+| 새 서버 메시지 추가 | `shared/src/net/protocol.ts` → `server/src/rooms/VillageRoom.ts`(messages) / `systems/*` → `client/src/net/villageConnection.ts` |
+| 새 주민 추가 | `shared/src/data/villagers.ts` |
+| 새 아이템 추가 | `shared/src/data/items.ts` |
+| DB 컬럼 추가 | `supabase/migrations/` 새 파일 → `server/src/db/*` |
+| 초대 규칙 | `server/src/http/invites.ts`, `security/inviteToken.ts` |
+| 터치 조작 추가 | `client/src/input/touchInput.ts` (게임 코드 변경 없음) |
+| 색감 조정 | `client/src/game/theme/palette.ts`, `client/src/styles/` |
+
+---
+
+## 8. 로컬 개발 환경 실행 방법
+
+### 8.1 준비물
+- Node.js 22 이상 (현재 PC 24.12 ✅), npm 10 이상
+- 6단계부터: Supabase 계정 + **개발용 클라우드 프로젝트** 1개 (Docker가 필요 없어 초보자에게 쉬움)
+  - 선택: Docker Desktop을 설치하면 `npx supabase start` 로 PC 안에 로컬 Supabase도 가능
+
+### 8.2 실행 순서 (2단계 이후 기준)
+```powershell
+npm install                                # 루트에서 한 번: shared/client/server 모두 설치
+Copy-Item client/.env.example client/.env  # 값 채우기
+Copy-Item server/.env.example server/.env  # 값 채우기
+npm run dev                                # client(5173) + server(2567) 동시 실행
+```
+- 브라우저: `http://localhost:5173`
+- 멀티플레이 확인: 브라우저 창 2개, 또는 같은 와이파이의 휴대폰에서 `http://<PC의 IP>:5173`
+- 서버 상태 확인: `http://localhost:2567/api/health`
+
+### 8.3 루트 스크립트 (계획)
+| 명령 | 하는 일 |
+|---|---|
+| `npm run dev` | client + server 동시 실행 (concurrently) |
+| `npm run dev:client` / `dev:server` | 하나만 실행 |
+| `npm run typecheck` | 전체 타입 검사 |
+| `npm test` | shared·server 테스트 (Vitest) |
+| `npm run build` | client 빌드 + server 번들 |
+| (아직 없음) `npm run db:push` | 계획만. 지금은 Supabase SQL Editor 에 마이그레이션 SQL 을 붙여 실행하거나 `npx supabase db push` 사용 (README "실제 Supabase 연결하기") |
+| `npm run admin:bootstrap -w server` | 최초 관리자 생성 |
+
+---
+
+## 9. 배포 구조
+
+```
+            GitHub 저장소 (main 브랜치)
+              │                    │
+     자동 빌드 │                    │ 자동 빌드
+              ▼                    ▼
+   Vercel (client/)        Node 호스팅 (server/, Dockerfile)
+   https://little-forest…   wss://game.…  (Render, 루트 Dockerfile + render.yaml)
+              │                    │
+              └──────┬─────────────┘
+                     ▼
+          Supabase 운영 프로젝트 (개발용과 분리)
+```
+
+| 대상 | 설정 |
+|---|---|
+| Vercel | Root Directory: `client`, 빌드는 루트 workspaces 설치 후 `npm run build -w client`, 환경변수 `VITE_*` 등록 |
+| 게임 서버 | WebSocket을 지원하고 **계속 켜져 있는** 서비스 필요 (Vercel 서버리스는 불가). Render(Docker) 선택: HTTPS 자동 → `wss://`, `/api/health` 상태 확인, 인스턴스 1개. 무료 플랜은 잠들 수 있음(첫 접속 지연 → 로딩 화면의 "오래 걸려요" 안내). 실행은 `tsx`(운영 의존성) |
+| Supabase | 개발/운영 프로젝트 분리. 운영에 같은 마이그레이션 적용. 공개 가입은 켜 둠(입장은 구성원만), 사이트 URL·Redirect URL 설정, 이메일 확인 켜기 |
+| 보안 | 서버 CORS는 Vercel 도메인만 허용, Colyseus Playground/Monitor는 운영에서 비활성 |
+| 규모 | 8명 × 마을 1개 → 서버 프로세스 1개로 충분 (Redis·다중 서버 불필요) |
+
+---
+
+## 10. 의존성 목록 (2026-12-08 npm 최신 버전 확인)
+
+### shared
+| 패키지 | 버전 | 용도 |
+|---|---|---|
+| (런타임 의존성 없음) | | 순수 TS. 클라·서버가 소스로 가져다 씀 |
+
+### client
+| 패키지 | 버전 | 용도 |
+|---|---|---|
+| `react`, `react-dom` | `~19.3.1` | UI (R3F 9.8이 `<19.4`까지 지원 → 19.3 고정) |
+| `three` | `~0.187.0` | 3D 엔진 |
+| `@react-three/fiber` | `^9.8.2` | React용 Three.js 렌더러 |
+| ~~`@react-three/drei`~~ | — | 3단계에서 제거. `<Html>` 이름표가 그려지지 않고 React 오류를 내서 캔버스 스프라이트 이름표로 대체. 인스턴싱·카메라도 직접 구현. GLB 로딩이 필요해지면 three 의 `GLTFLoader` 를 직접 쓴다 |
+| `@colyseus/sdk` | `^0.18.10` | 게임 서버 접속 (옛 `colyseus.js` 아님) |
+| `@supabase/supabase-js` | `^2.120.0` | 로그인, 프로필 읽기 |
+| `zustand` | `^5.1.0` | UI 상태 관리 |
+| `@little-forest/shared` | workspace | 공용 코드 |
+| dev: `vite` `^8.4.1`, `@vitejs/plugin-react` `^6.3.1`, `typescript`, `@types/react`, `@types/react-dom`, `@types/three` `~0.187.0` | | 빌드·타입 |
+
+### server
+| 패키지 | 버전 | 용도 |
+|---|---|---|
+| `@colyseus/core` | `^0.18.30` | 게임 서버 본체. (4단계 변경) 묶음 패키지 `colyseus` 는 쓰지 않는 OAuth 플러그인을 함께 설치하고, 그 의존성(`elliptic`)에 보안 경고가 있어 core 만 쓴다 |
+| `@colyseus/ws-transport` | `^0.18.5` | WebSocket 연결 |
+| `@colyseus/schema` | `^5.0.52` | 동기화 상태 정의 (`schema()` 빌더 사용, 데코레이터 불필요) |
+| `express` | `^5.3.0` | REST API (Colyseus `express` 옵션으로 연결) |
+| `cors` | `^2.8.6` | 허용 도메인 제한 |
+| `@supabase/supabase-js` | `^2.120.0` | DB·Admin API (secret 키) |
+| `jose` | `^6.3.0` | Supabase JWT 서명 검증 (JWKS) |
+| `zod` | `^4.6.7` | 메시지·요청·환경변수 검증 |
+| `@little-forest/shared` | workspace | 공용 코드 |
+| dev: `tsx` `^4.23` (개발 실행), `tsup` `^9.0` (배포 번들, shared 포함), `@colyseus/testing` `^0.18.6`, `@types/express`, `@types/cors`, `typescript` | | |
+
+### 루트 (dev)
+| 패키지 | 버전 | 용도 |
+|---|---|---|
+| `typescript` | `^7.0.2` (2단계에서 Vite·Vitest와 함께 동작 확인) | 타입 검사 |
+| `vitest` | `^5.1.2` | 테스트 |
+| `concurrently` | `^10.1.0` | client+server 동시 실행 |
+| `supabase` (CLI) | `^3.5.0` | 마이그레이션 생성·적용 |
+| `eslint` `^10`, `prettier` `^3.10` | | 코드 품질 (선택) |
+
+`.env` 파일은 Vite(클라)와 Node 24의 `--env-file`(서버)로 읽으므로 `dotenv`는 쓰지 않는다.
+
+---
+
+## 11. 환경변수 목록
+
+### `client/.env` (브라우저에 그대로 노출됨 → 공개해도 되는 값만)
+| 변수 | 예시 | 설명 |
+|---|---|---|
+| `VITE_SUPABASE_URL` | `https://xxxx.supabase.co` | Supabase 프로젝트 주소. **비워 두면 로컬 개발 모드**(게임 서버의 로그인 흉내) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_...` | 공개용 키 (구 `anon` 키도 가능). RLS가 보호 |
+| `VITE_GAME_SERVER_URL` | `http://localhost:2567` / 운영 `https://game.example.com` | Colyseus·REST 서버 주소 |
+
+### `server/.env` (절대 커밋·공개 금지)
+| 변수 | 예시 | 설명 |
+|---|---|---|
+| `PORT` | `2567` | 서버 포트 |
+| `NODE_ENV` | `development` / `production` | |
+| `CLIENT_ORIGINS` | `http://localhost:5173,https://little-forest.vercel.app` | CORS 허용 목록(쉼표 구분) |
+| `PUBLIC_CLIENT_URL` | `http://localhost:5173` | 초대 링크 만들 때 쓰는 주소 |
+| `SUPABASE_URL` | `https://xxxx.supabase.co` | |
+| `SUPABASE_SECRET_KEY` | `sb_secret_...` | 서버 전용 관리 키 (구 `service_role`). **프런트 금지** |
+| `LOCAL_SUPABASE` | `true` (개발) / `false` | 로컬 개발 모드: PGlite DB + 로그인 흉내. **production 에서 켜져 있으면 시작 거부** |
+| `LOCAL_DATA_DIR` | `./.local-data` | 로컬 모드 DB·서명 키 저장 폴더 (gitignore) |
+| `INVITE_RATE_LIMIT_PER_MINUTE` | `20` | 초대 확인·사용 요청 IP당 분당 한도 |
+| `VILLAGE_CREATOR_EMAILS` | `me@example.com` | 마을을 만들 수 있는 이메일(쉼표 구분). 비우면 "마을이 하나도 없을 때 첫 사용자"만 |
+| `TRUST_PROXY` | `0` (로컬) / `1` (Render 등 프록시 뒤) | 믿을 프록시 단계 수. 실제 접속 IP 로 초대 요청 제한 |
+
+> production 에서는 `CLIENT_ORIGINS`·`PUBLIC_CLIENT_URL` 이 `https://` 실제 주소가 아니면 시작을 거부한다. 화면 빌드는 `VITE_*` 에 secret/service_role 키가 있으면 멈춘다 (`client/vite.config.ts`).
+
+> JWT 발급자는 `SUPABASE_URL` + `/auth/v1` 로 계산한다. 4~5단계의 `DEV_AUTH_BYPASS`·`DEV_VILLAGE_IDS` 는 6단계에서 삭제했다.
+
+### 배포 시 등록 위치
+- Vercel → Project Settings → Environment Variables: `VITE_*` 만
+- 게임 서버 호스팅 → 환경변수: `server/.env` 항목 전부
+- 저장소에는 `client/.env.example`, `server/.env.example` 만 (값은 비워 둠)
+
+---
+
+## 12. 임시 데이터와 실제 데이터의 구분
+
+| 단계 | 상태 | 표시 |
+|---|---|---|
+| 2~3단계 | 캐릭터 정보는 화면 입력값만, 저장 안 함 | 코드 `// TEMP:` 주석 + README "임시" 표기 |
+| 4~5단계 | **멀티플레이는 처음부터 실제 Colyseus 서버** 사용. 로그인만 `DEV_AUTH_BYPASS`로 대체 | README에 명시 |
+| 6단계~ | Supabase 인증·초대 실연동 ✅, 바이패스 삭제. 개발용 `LOCAL_SUPABASE`(같은 SQL 을 PGlite 로 + 로그인 흉내)는 운영에서 시작 거부 | README에 명시 |
+| 7단계 ✅ | 프로필·재화·인벤토리·도감·장식물·위치·개인/마을 설정 DB 저장 (`20261209000000_player_data.sql`). DB 가 기준, 방 상태는 DB 성공 후에만 변경. 위치는 1분 간격(움직인 사람만)+퇴장 시 | ROADMAP 7단계 참고 |
+| 8단계 ✅ | 주민 대사·아이템·채집 장소·물고기 확률은 `shared/src/data` 의 정적 "게임 콘텐츠". 만난 횟수·채집 재생 시각·꽃밭은 DB(`20261210000000_villagers_activities.sql`). 주민 위치·행동은 서버 메모리(방이 새로 열리면 집 근처에서 다시 시작) | ROADMAP 8단계 참고 |

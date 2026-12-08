@@ -1,0 +1,80 @@
+import { create } from 'zustand';
+
+/** 지금 가까이 있어서 상호작용할 수 있는 대상 */
+export interface InteractTarget {
+  id: string;
+  /** 버튼에 표시할 행동 이름 (예: "표지판 읽기") */
+  actionLabel: string;
+}
+
+/** 화면 가운데 아래에 뜨는 말풍선 (표지판 글 등) */
+export interface MessageBubble {
+  sourceId: string;
+  title: string;
+  text: string;
+}
+
+/**
+ * 화면(UI)용 상태. 매 프레임 바뀌는 값(위치 등)은 넣지 않는다 — 리렌더가 많아지면 느려진다.
+ */
+interface UiState {
+  /** 지금 내 캐릭터가 있는 장소 이름 */
+  placeName: string | null;
+  setPlaceName: (name: string | null) => void;
+
+  menuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
+
+  /** 가방 창 (가방·도감·장식물·설정) */
+  bagOpen: boolean;
+  setBagOpen: (open: boolean) => void;
+
+  /** 마을 관리 창 (관리자만) */
+  adminOpen: boolean;
+  setAdminOpen: (open: boolean) => void;
+
+  interactTarget: InteractTarget | null;
+  setInteractTarget: (target: InteractTarget | null) => void;
+
+  message: MessageBubble | null;
+  setMessage: (message: MessageBubble | null) => void;
+
+  /** 3D 마을을 처음으로 다 그렸는지 (로딩 화면을 닫는 기준) */
+  sceneReady: boolean;
+  setSceneReady: (ready: boolean) => void;
+
+  /** 개발용: 충돌 영역 표시 */
+  showColliders: boolean;
+  toggleColliders: () => void;
+}
+
+export const useUiStore = create<UiState>()((set) => ({
+  placeName: null,
+  setPlaceName: (placeName) => set((s) => (s.placeName === placeName ? s : { placeName })),
+
+  menuOpen: false,
+  setMenuOpen: (menuOpen) => set({ menuOpen }),
+  sceneReady: false,
+  setSceneReady: (sceneReady) => set({ sceneReady }),
+
+  bagOpen: false,
+  setBagOpen: (bagOpen) => set({ bagOpen }),
+
+  adminOpen: false,
+  setAdminOpen: (adminOpen) => set({ adminOpen }),
+
+  interactTarget: null,
+  setInteractTarget: (target) =>
+    set((s) => {
+      if (s.interactTarget?.id === target?.id) return s;
+      // 대상에서 멀어지면 그 대상의 말풍선도 닫는다
+      const message = s.message && s.message.sourceId !== target?.id ? null : s.message;
+      return { interactTarget: target, message };
+    }),
+
+  message: null,
+  setMessage: (message) => set({ message }),
+
+  showColliders: false,
+  toggleColliders: () => set((s) => ({ showColliders: !s.showColliders })),
+}));

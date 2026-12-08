@@ -1,0 +1,191 @@
+import { create } from 'zustand';
+import {
+  getCollectible,
+  getVillager,
+  type ActivityResultEvent,
+  type GardenPlot,
+  type Reward,
+  type VillagerAction,
+  type VillagerId,
+  type VillagerTalkEvent,
+} from '@little-forest/shared';
+import { playSfx } from '../sound/soundscape';
+import { useSocialStore } from '../social/socialStore';
+
+/**
+ * 8단계 힐링 활동의 화면 상태.
+ * 진짜 결과(얻은 아이템·쿨다운·텃밭)는 모두 서버가 정하고, 여기서는 받은 것을 보여 주기만 한다.
+ */
+
+/** 주민 (방 상태에서 읽은 값) — 위치는 자주 바뀌므로 아래 villagerPositions 에 따로 둔다 */
+export interface VillagerView {
+  id: VillagerId;
+  action: VillagerAction | '';
+}
+
+/** 매 프레임 쓰는 주민 위치 (React 상태가 아님). 연결이 새 상태를 받으면 갱신한다. */
+export const villagerTargets = new Map<string, { x: number; z: number; rotY: number; moving: boolean }>();
+/** 화면에 그려진(부드럽게 따라가는) 주민 위치 — 대화 거리 계산에 쓴다 */
+export const villagerShown = new Map<string, { x: number; z: number }>();
+
+export interface Dialogue {
+  villagerId: VillagerId;
+  lines: string[];
+  index: number;
+  gift?: Reward;
+  visits: number;
+}
+
+export type FishingPhase = 'idle' | 'waiting' | 'bite';
+
+export interface RewardToast {
+  id: number;
+  title: string;
+  items: { emoji: string; name: string; quantity: number }[];
+  currency: number;
+  newEntries: string[];
+}
+
+interface ActivityState {
+  villagers: VillagerView[];
+  garden: GardenPlot[];
+  dialogue: Dialogue | null;
+  /** 대화를 기다리는 중 (서버 응답 전) */
+  talkPending: VillagerId | null;
+  fishing: FishingPhase;
+  biteUntil: number;
+  /** spotId → 다시 딸 수 있는 시각 (내 시계 기준 ms) */
+  cooldowns: Record<string, number>;
+  rewards: RewardToast[];
+  /** 내 시계 - 서버 시계 (텃밭 자라는 시간 계산용) */
+  clockOffset: number;
+
+  setVillagers: (v: VillagerView[]) => void;
+  setGarden: (g: GardenPlot[]) => void;
+  startTalk: (id: VillagerId) => void;
+  receiveTalk: (e: VillagerTalkEvent) => void;
+  advanceDialogue: () => void;
+  closeDialogue: () => void;
+  setFishing: (phase: FishingPhase, biteWindowMs?: number) => void;
+  receiveGatherState: (cooldowns: Record<string, number>, serverNow: number) => void;
+  receiveResult: (e: ActivityResultEvent) => void;
+  dismissReward: (id: number) => void;
+  reset: () => void;
+}
+
+let rewardSeq = 0;
+const REWARD_MS = 3600;
+
+export function rewardItems(reward: Reward | undefined) {
+  return (reward?.items ?? []).map((i) => {
+    const def = getCollectible(i.itemId);
+    return { emoji: def?.emoji ?? '🎁', name: def?.name ?? i.itemId, quantity: i.quantity };
+  });
+}
+
+export const useActivityStore = create<ActivityState>()((set, get) => ({
+  villagers: [],
+  garden: [],
+  dialogue: null,
+  talkPending: null,
+  fishing: 'idle',
+  biteUntil: 0,
+  cooldowns: {},
+  rewards: [],
+  clockOffset: 0,
+
+  setVillagers: (villagers) => set({ villagers }),
+  setGarden: (garden) => set({ garden }),
+
+  startTalk: (id) => set({ talkPending: id }),
+
+  receiveTalk: (e) => {
+    playSfx('talk');
+    set({ talkPending: null, dialogue: { villagerId: e.villagerId, lines: e.lines.length ? e.lines : ['…'], index: 0, gift: e.gift, visits: e.visits } });
+  },
+
+  advanceDialogue: () => {
+    const d = get().dialogue;
+    if (!d) return;
+    if (d.index + 1 < d.lines.length) {
+      playSfx('talk');
+      set({ dialogue: { ...d, index: d.index + 1 } });
+      return;
+    }
+    // 마지막 줄까지 읽으면 닫고, 선물이 있었으면 알림
+    set({ dialogue: null });
+    if (d.gift && (d.gift.items.length || d.gift.currency)) {
+      const name = getVillager(d.villagerId)?.name ?? '주민';
+      pushReward(set, `${name}의 선물`, d.gift, []);
+    }
+  },
+
+  closeDialogue: () => {
+    const d = get().dialogue;
+    set({ dialogue: null });
+    if (d?.gift && (d.gift.items.length || d.gift.currency)) {
+      const name = getVillager(d.villagerId)?.name ?? '주민';
+      pushReward(set, `${name}의 선물`, d.gift, []);
+    }
+  },
+
+  setFishing: (phase, biteWindowMs = 0) => {
+    if (phase === 'bite') playSfx('bite');
+    set({ fishing: phase, biteUntil: phase === 'bite' ? Date.now() + biteWindowMs : 0 });
+  },
+
+  receiveGatherState: (cooldowns, serverNow) => {
+    // 서버 시각 → 내 시계로 옮겨 적는다 (두 시계가 달라도 남은 시간은 같게)
+    const offset = Date.now() - serverNow;
+    const mine: Record<string, number> = {};
+    for (const [id, at] of Object.entries(cooldowns)) mine[id] = at + offset;
+    set({ cooldowns: mine, clockOffset: offset });
+  },
+
+  receiveResult: (e) => {
+    if (e.cooldown) {
+      const offset = Date.now() - e.cooldown.serverNow;
+      set((s) => ({ cooldowns: { ...s.cooldowns, [e.cooldown!.spotId]: e.cooldown!.readyAt + offset } }));
+    }
+    if (e.kind === 'fish') set({ fishing: 'idle', biteUntil: 0 });
+    if (e.ok && e.reward && (e.reward.items.length || e.reward.currency)) {
+      playSfx(e.kind === 'fish' ? 'splash' : 'pickup');
+      pushReward(set, e.message, e.reward, e.newEntries ?? []);
+    } else if (e.message) {
+      if (e.ok) playSfx(e.kind === 'garden' ? 'water' : 'pickup');
+      toastMessage(e.message, e.ok);
+    }
+  },
+
+  dismissReward: (id) => set((s) => ({ rewards: s.rewards.filter((r) => r.id !== id) })),
+
+  reset: () => {
+    villagerTargets.clear();
+    villagerShown.clear();
+    set({ villagers: [], garden: [], dialogue: null, talkPending: null, fishing: 'idle', biteUntil: 0, cooldowns: {}, rewards: [], clockOffset: 0 });
+  },
+}));
+
+type Setter = (fn: (s: ActivityState) => Partial<ActivityState>) => void;
+
+function pushReward(set: Setter, title: string, reward: Reward, newEntries: string[]) {
+  const id = ++rewardSeq;
+  const toast: RewardToast = {
+    id,
+    title,
+    items: rewardItems(reward),
+    currency: reward.currency,
+    newEntries: newEntries.map((i) => getCollectible(i)?.name ?? i),
+  };
+  set((s) => ({ rewards: [...s.rewards, toast].slice(-3) }));
+  setTimeout(() => useActivityStore.getState().dismissReward(id), REWARD_MS);
+}
+
+function toastMessage(text: string, ok: boolean) {
+  useSocialStore.getState().toast(ok ? text : `🍃 ${text}`, 'info');
+}
+
+// 브라우저 테스트용 (개발 모드에서만): 주민 위치·활동 상태 들여다보기
+if (import.meta.env.DEV) {
+  (window as unknown as { __lfActivity?: object }).__lfActivity = { store: useActivityStore, villagerShown, villagerTargets };
+}

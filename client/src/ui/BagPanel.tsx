@@ -1,0 +1,232 @@
+import { useState } from 'react';
+import {
+  COLLECTIBLES,
+  CURRENCY,
+  DECORATIONS,
+  checkDecorationSpot,
+  getCollectible,
+  getDecoration,
+} from '@little-forest/shared';
+import { localPose } from '../game/interaction/interactables';
+import { getVillageConnection } from '../net/villageConnection';
+import { useNetworkStore } from '../net/networkStore';
+import { useProgressStore } from '../progress/progressStore';
+import { useSocialStore } from '../social/socialStore';
+
+type Tab = 'bag' | 'collection' | 'decorations' | 'settings';
+
+/**
+ * 가방 창 (B 키). 보이는 값은 모두 서버(DB)가 보내 준 것.
+ * 연결이 끊기면 마지막으로 받은 값을 그대로 보여 주고 "연결 끊김" 표시를 한다.
+ */
+export function BagPanel({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>('bag');
+  const progress = useProgressStore((s) => s.progress);
+  const status = useNetworkStore((s) => s.status);
+  const online = status === 'connected';
+
+  return (
+    <div className="menu-backdrop" onClick={onClose}>
+      <div className="hud-card admin-panel bag-panel" role="dialog" aria-modal="true" aria-label="가방" onClick={(e) => e.stopPropagation()}>
+        <header className="admin-head">
+          <h2>🎒 가방</h2>
+          <span className="bag-currency" title={CURRENCY.name}>
+            {CURRENCY.emoji} {progress ? progress.currency.toLocaleString('ko-KR') : '–'} {CURRENCY.name}
+          </span>
+          <button type="button" className="message-close" onClick={onClose} aria-label="닫기">
+            ✕
+          </button>
+        </header>
+        {!online && progress && (
+          <div className="gate-notice error">연결이 끊겨 있어요. 마지막으로 저장된 내용을 보여 주고 있어요. 다시 연결되면 서버의 최신 내용으로 바뀌어요.</div>
+        )}
+        <div className="gate-tabs" role="tablist">
+          {(
+            [
+              ['bag', '가방'],
+              ['collection', '도감'],
+              ['decorations', '장식물'],
+              ['settings', '설정'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {!progress ? (
+          <p className="admin-empty">{online ? '불러오는 중…' : '마을 서버에 연결되면 가방을 열 수 있어요.'}</p>
+        ) : tab === 'bag' ? (
+          <BagTab />
+        ) : tab === 'collection' ? (
+          <CollectionTab />
+        ) : tab === 'decorations' ? (
+          <DecorationsTab online={online} onPlaced={onClose} />
+        ) : (
+          <SettingsTab />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BagTab() {
+  const inventory = useProgressStore((s) => s.progress?.inventory ?? []);
+  if (inventory.length === 0) return <p className="admin-empty">가방이 비어 있어요. 꽃을 따거나 연못에서 낚시해 보세요!</p>;
+  return (
+    <ul className="bag-grid">
+      {inventory.map((it) => {
+        const def = getCollectible(it.itemId);
+        return (
+          <li key={it.itemId} className="bag-slot" title={def?.description}>
+            <span className="bag-emoji" aria-hidden>
+              {def?.emoji ?? '❔'}
+            </span>
+            <span className="bag-name">{def?.name ?? it.itemId}</span>
+            <span className="bag-qty">×{it.quantity}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function CollectionTab() {
+  const collection = useProgressStore((s) => s.progress?.collection ?? []);
+  const found = new Map(collection.map((c) => [c.itemId, c.firstCollectedAt]));
+  return (
+    <>
+      <p className="admin-hint">
+        모은 종류 {found.size} / {COLLECTIBLES.length} — 꽃밭·나무·연못·텃밭에서 모을 수 있어요.
+      </p>
+      <ul className="bag-grid">
+        {COLLECTIBLES.map((c) => {
+          const at = found.get(c.id);
+          return (
+            <li key={c.id} className={at ? 'bag-slot' : 'bag-slot locked'} title={at ? c.description : '아직 못 찾았어요'}>
+              <span className="bag-emoji" aria-hidden>
+                {at ? c.emoji : '❔'}
+              </span>
+              <span className="bag-name">{at ? c.name : '???'}</span>
+              {at && <span className="bag-qty">{new Date(at).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** 내 앞쪽에서 놓을 수 있는 자리 찾기 (최종 확인은 서버가 한다) */
+function findSpotInFront() {
+  const placed = useProgressStore.getState().decorations;
+  const tries = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, Math.PI];
+  for (const dist of [1.3, 1.9]) {
+    for (const t of tries) {
+      const a = localPose.rotY + t;
+      const x = localPose.x + Math.sin(a) * dist;
+      const z = localPose.z + Math.cos(a) * dist;
+      if (checkDecorationSpot(x, z, localPose, placed).ok) return { x, z, rotY: a + Math.PI };
+    }
+  }
+  return null;
+}
+
+function DecorationsTab({ online, onPlaced }: { online: boolean; onPlaced: () => void }) {
+  const owned = useProgressStore((s) => s.progress?.decorations ?? []);
+  const village = useProgressStore((s) => s.village);
+  const role = useProgressStore((s) => s.role);
+  const canDecorate = role === 'owner' || village?.settings.membersCanDecorate !== false;
+  const placedCount = useProgressStore((s) => s.decorations.length);
+
+  const place = (itemId: string) => {
+    const spot = findSpotInFront();
+    if (!spot) {
+      useSocialStore.getState().toast('앞쪽에 놓을 자리가 없어요. 넓은 곳으로 가 주세요.', 'warn');
+      return;
+    }
+    if (getVillageConnection()?.placeDecoration(itemId, spot.x, spot.z, spot.rotY)) onPlaced();
+  };
+
+  return (
+    <>
+      <p className="admin-hint">
+        내 앞에 놓아요. 다가가서 <kbd>E</kbd> 로 다시 치울 수 있어요. (마을에 {placedCount}개)
+        {!canDecorate && ' — 이 마을은 지금 관리자만 장식물을 놓을 수 있어요.'}
+      </p>
+      {owned.length === 0 ? (
+        <p className="admin-empty">가진 장식물이 없어요.</p>
+      ) : (
+        <ul className="admin-list">
+          {owned.map((d) => {
+            const def = getDecoration(d.itemId);
+            return (
+              <li key={d.itemId} className="bag-row">
+                <div className="bag-row-main">
+                  <strong>
+                    {def?.emoji} {def?.name ?? d.itemId} <span className="bag-qty">×{d.quantity}</span>
+                  </strong>
+                  <span className="admin-meta">{def?.description}</span>
+                </div>
+                <button type="button" className="small-button" disabled={!online || !canDecorate} onClick={() => place(d.itemId)}>
+                  놓기
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="admin-hint">장식물 종류: {DECORATIONS.map((d) => `${d.emoji} ${d.name}`).join(' · ')}</p>
+    </>
+  );
+}
+
+function SettingsTab() {
+  const settings = useProgressStore((s) => s.settings);
+  const pending = useProgressStore((s) => s.pending);
+  const saving = useProgressStore((s) => s.saving);
+  const update = useProgressStore((s) => s.updateSettings);
+  const players = useNetworkStore((s) => s.players);
+  const nameOf = (id: string) => players.find((p) => p.userId === id)?.name ?? '지금 마을에 없는 친구';
+
+  return (
+    <div className="bag-settings">
+      <label className="check-row">
+        <input type="checkbox" checked={settings.chatOpen} onChange={(e) => update((s) => ({ ...s, chatOpen: e.target.checked }))} />
+        채팅창 펼쳐 두기
+      </label>
+      <label className="check-row">
+        <input
+          type="checkbox"
+          checked={settings.soundOn !== false}
+          onChange={(e) => update((s) => ({ ...s, soundOn: e.target.checked }))}
+        />
+        자연 소리·효과음 듣기
+      </label>
+      <div>
+        <strong>채팅을 숨긴 친구</strong>
+        {settings.mutedUserIds.length === 0 ? (
+          <p className="admin-empty">없어요. 왼쪽 위 친구 목록의 🔈 버튼으로 숨길 수 있어요.</p>
+        ) : (
+          <ul className="admin-list">
+            {settings.mutedUserIds.map((id) => (
+              <li key={id} className="bag-row">
+                <span className="bag-row-main">🔇 {nameOf(id)}</span>
+                <button
+                  type="button"
+                  className="small-button"
+                  onClick={() => update((s) => ({ ...s, mutedUserIds: s.mutedUserIds.filter((x) => x !== id) }))}
+                >
+                  다시 보기
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="admin-hint" aria-live="polite">
+        {saving ? '💾 저장하는 중…' : pending ? '⚠️ 아직 서버에 저장하지 못했어요. 다시 연결되면 저장해요.' : '✅ 설정은 계정에 저장돼요 (다른 기기에서도 같아요).'}
+      </p>
+    </div>
+  );
+}

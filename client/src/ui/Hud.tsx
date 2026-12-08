@@ -1,0 +1,163 @@
+import { SPECIES_INFO, type AvatarAppearance } from '@little-forest/shared';
+import type { MyVillage } from '../api/gameApi';
+import { AdminPanel } from '../admin/AdminPanel';
+import { useUiStore } from '../store/uiStore';
+import { interactWithCurrentTarget } from '../game/interaction/interactables';
+import { GameMenu } from './GameMenu';
+import { NetworkBanner, VillagePlayers } from './VillageStatus';
+import { ChatWindow } from './ChatWindow';
+import { EmotePalette, SocialToasts } from './EmotePalette';
+import { BagPanel } from './BagPanel';
+import { ActivityUi } from './ActivityUi';
+import { useProgressStore } from '../progress/progressStore';
+import { CURRENCY } from '@little-forest/shared';
+
+interface HudProps {
+  appearance: AvatarAppearance;
+  village: MyVillage;
+  onEditCharacter: () => void;
+  onLogout: () => void;
+  onExit: () => void;
+}
+
+/** 게임 화면 위에 겹쳐지는 UI. 패널 밖의 빈 곳은 클릭이 3D 화면으로 통과한다. */
+export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: HudProps) {
+  const adminOpen = useUiStore((s) => s.adminOpen);
+  const setAdminOpen = useUiStore((s) => s.setAdminOpen);
+  const placeName = useUiStore((s) => s.placeName);
+  const menuOpen = useUiStore((s) => s.menuOpen);
+  const setMenuOpen = useUiStore((s) => s.setMenuOpen);
+  const bagOpen = useUiStore((s) => s.bagOpen);
+  const setBagOpen = useUiStore((s) => s.setBagOpen);
+  // 관리자가 이름을 바꾸면 서버가 알려 준 새 이름으로
+  const villageName = useProgressStore((s) => s.village?.name) ?? village.name;
+  const currency = useProgressStore((s) => s.progress?.currency);
+
+  return (
+    <div className="hud">
+      <div className="hud-top">
+        <div className="hud-top-left">
+          <div className="hud-card hud-title">
+            <span className="hud-title-leaf" aria-hidden>
+              🌿
+            </span>
+            <div>
+              <div className="hud-title-main">LITTLE FOREST</div>
+              <div className="hud-title-sub">🏡 {villageName}</div>
+            </div>
+          </div>
+          <VillagePlayers />
+        </div>
+        <div className="hud-top-right">
+          <div className="hud-card hud-place" aria-live="polite">
+            <span aria-hidden>📍</span> {placeName ?? '숲속 마을'}
+          </div>
+          <button type="button" className="hud-card bag-button" aria-label="가방 열기 (B)" onClick={() => setBagOpen(true)}>
+            🎒 <span className="bag-button-coins">{CURRENCY.emoji} {currency ?? '–'}</span>
+          </button>
+          <button type="button" className="hud-card icon-button" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
+            ☰
+          </button>
+        </div>
+      </div>
+
+      <NetworkBanner />
+      <SocialToasts />
+      <MessageBubble />
+      <ActivityUi />
+
+      <div className="hud-bottom">
+        <div className="hud-bottom-left">
+          <ChatWindow />
+          <div className="hud-bottom-row">
+          <div className="hud-card player-card">
+            <span className="player-card-emoji" aria-hidden>
+              {SPECIES_INFO[appearance.species].emoji}
+            </span>
+            <span className="player-card-name">{appearance.name}</span>
+          </div>
+          <div className="hud-card hud-help">
+            <span>
+              <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd>/방향키 이동
+            </span>
+            <span>드래그 회전</span>
+            <span>휠 확대·축소</span>
+            <span>
+              <kbd>E</kbd> 대화·낚시·채집
+            </span>
+            <span>
+              <kbd>1</kbd>~<kbd>7</kbd> 감정 표현
+            </span>
+            <span>
+              <kbd>Enter</kbd> 채팅
+            </span>
+            <span>
+              <kbd>B</kbd> 가방
+            </span>
+            <span>
+              <kbd>Esc</kbd> 메뉴
+            </span>
+          </div>
+          </div>
+        </div>
+        <div className="hud-bottom-right">
+          <EmotePalette />
+          <InteractButton />
+        </div>
+      </div>
+
+      {menuOpen && (
+        <GameMenu
+          onClose={() => setMenuOpen(false)}
+          onEditCharacter={onEditCharacter}
+          onLogout={onLogout}
+          onExit={onExit}
+          // 관리 메뉴 버튼은 소유자에게만 보인다 (보안은 서버가 따로 검사 — 버튼을 숨기는 것만으로 막지 않음)
+          onOpenAdmin={village.role === 'owner' ? () => setAdminOpen(true) : undefined}
+        />
+      )}
+      {adminOpen && <AdminPanel village={{ ...village, name: villageName }} onClose={() => setAdminOpen(false)} />}
+      {bagOpen && <BagPanel onClose={() => setBagOpen(false)} />}
+    </div>
+  );
+}
+
+/** 오른쪽 아래 상호작용 영역: 가까운 대상이 있으면 버튼이 켜진다 */
+function InteractButton() {
+  const target = useUiStore((s) => s.interactTarget);
+  return (
+    <div className="interact-area">
+      <button
+        type="button"
+        className={target ? 'interact-button active' : 'interact-button'}
+        disabled={!target}
+        onClick={() => interactWithCurrentTarget()}
+        aria-label={target ? target.actionLabel : '상호작용할 대상 없음'}
+      >
+        <span className="interact-key">E</span>
+        <span className="interact-label">{target ? target.actionLabel : '···'}</span>
+      </button>
+      {!target && <div className="interact-hint">가까이 가면 할 수 있는 일이 나타나요</div>}
+    </div>
+  );
+}
+
+function MessageBubble() {
+  const message = useUiStore((s) => s.message);
+  const setMessage = useUiStore((s) => s.setMessage);
+  if (!message) return null;
+  return (
+    <div className="message-wrap">
+      <div className="hud-card message-bubble" role="status">
+        <div className="message-title">{message.title}</div>
+        <div className="message-text">{message.text}</div>
+        <button type="button" className="message-close" onClick={() => setMessage(null)} aria-label="닫기">
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}

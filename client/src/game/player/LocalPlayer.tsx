@@ -1,0 +1,175 @@
+import { useEffect, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type * as THREE from 'three';
+import { INPUT_DT, MovementPredictor, SPAWN_POINTS, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
+import { Avatar } from '../avatar/Avatar';
+import { useActivityStore } from '../../activity/activityStore';
+import { updateListener } from '../../sound/soundscape';
+import type { AvatarMotion } from '../avatar/types';
+import { cameraFocus, setCameraFollow } from '../camera/cameraFocus';
+import { keyboardInput } from '../../input/keyboardInput';
+import { useUiStore } from '../../store/uiStore';
+import { useNetworkStore } from '../../net/networkStore';
+import { useSocialStore } from '../../social/socialStore';
+import { getVillageConnection } from '../../net/villageConnection';
+import { findInteractable, localFacing, localPose } from '../interaction/interactables';
+
+const TURN_RATE = 14; // 이동 방향으로 몸을 돌리는 빠르기
+/** 서버 보정이 이보다 크면 부드럽게 끌지 않고 바로 옮긴다 */
+const SNAP_DISTANCE = 2;
+/** 작은 보정을 화면에서 녹여 없애는 빠르기 */
+const CORRECTION_DECAY = 12;
+
+/**
+ * 내 캐릭터 (서버 권위 + 예측 이동).
+ * 1/30초마다: 키 입력 → 카메라 기준 방향 → 바로 내 화면에서 이동(예측) + 같은 입력을 서버로 전송.
+ * 서버가 확정 위치를 보내면 MovementPredictor 가 아직 처리 안 된 입력만 다시 적용해 맞춘다.
+ * 서버와 같은 규칙(shared/stepMovement)이라 보통은 보정이 0 이다.
+ * 서버가 없으면(혼자 걷기 모드) 예측 이동만으로 3단계처럼 걸을 수 있다.
+ */
+export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
+  const group = useRef<THREE.Group>(null);
+  const motion = useRef<AvatarMotion>({ speed: 0 });
+  const sim = useRef({
+    predictor: new MovementPredictor(SPAWN_POINTS[0]),
+    /** 직전 이동 단계의 위치 (단계 사이를 부드럽게 그리기 위함) */
+    prev: { x: SPAWN_POINTS[0].x, z: SPAWN_POINTS[0].z },
+    accumulator: 0,
+    /** 서버 보정으로 생긴 화면상의 어긋남 (서서히 0 으로) */
+    offset: { x: 0, z: 0 },
+    rotY: 0,
+    lastInteractCheck: 0,
+    drawn: { x: SPAWN_POINTS[0].x, z: SPAWN_POINTS[0].z },
+    lastCorrection: 0,
+    sentInputs: 0,
+  });
+  const selfEmote = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.emote ?? '');
+  const selfAction = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.action ?? '');
+  const selfSessionId = useNetworkStore((s) => s.selfSessionId);
+  const chat = useSocialStore((s) => (selfSessionId ? s.bubbles[selfSessionId] : undefined) ?? null);
+
+  useEffect(() => {
+    const g = group.current;
+    if (!g) return;
+    g.position.set(sim.current.drawn.x, 0, sim.current.drawn.z);
+    setCameraFollow(g);
+    return () => setCameraFollow(null);
+  }, []);
+
+  useFrame(({ clock }, rawDt) => {
+    const g = group.current;
+    if (!g) return;
+    const dt = Math.min(rawDt, 0.1);
+    const s = sim.current;
+    const ui = useUiStore.getState();
+    const connection = getVillageConnection();
+
+    // 0) 서버 확정값 반영
+    const update = connection?.takeSelfUpdate();
+    if (update) {
+      if (update.fresh) {
+        // 새로 입장: 서버가 정한 자리(입장 지점 또는 마지막 위치)로 바로 이동
+        s.predictor.reset(update, update.lastInputSeq);
+        s.prev = { ...s.predictor.position };
+        s.offset = { x: 0, z: 0 };
+        s.accumulator = 0;
+      } else {
+        const before = { ...s.predictor.position };
+        s.lastCorrection = s.predictor.reconcile(update, update.lastInputSeq);
+        const dx = s.predictor.position.x - before.x;
+        const dz = s.predictor.position.z - before.z;
+        if (s.lastCorrection > SNAP_DISTANCE) {
+          s.offset = { x: 0, z: 0 };
+          s.prev = { ...s.predictor.position };
+        } else if (s.lastCorrection > 1e-6) {
+          // 보정만큼 화면 위치를 뒤로 물려 두었다가 서서히 따라가게 → 툭 튀지 않음
+          s.offset.x -= dx;
+          s.offset.z -= dz;
+          s.prev.x += dx;
+          s.prev.z += dz;
+        }
+      }
+    }
+
+    // 1) 입력 (메뉴가 열려 있거나 다른 창에 넘겨준 상태면 멈춤)
+    const status = useNetworkStore.getState().status;
+    // 주민과 대화하는 동안에도 멈춰 선다
+    const talking = Boolean(useActivityStore.getState().dialogue);
+    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || talking || status === 'replaced';
+    const input = frozen ? { x: 0, forward: 0 } : keyboardInput.getMove();
+    const yaw = cameraFocus.yaw;
+    // 카메라는 캐릭터에서 (sin yaw, cos yaw) 쪽에 있으므로 화면 안쪽(앞) = (-sin, -cos), 오른쪽 = (cos, -sin)
+    const dir = {
+      x: input.forward * -Math.sin(yaw) + input.x * Math.cos(yaw),
+      z: input.forward * -Math.cos(yaw) + input.x * -Math.sin(yaw),
+    };
+    const pressing = Math.hypot(dir.x, dir.z) > 0.01;
+
+    // 2) 고정 간격(1/30초)으로 이동 + 서버 전송
+    s.accumulator += dt;
+    let steps = 0;
+    while (s.accumulator >= INPUT_DT && steps < 6) {
+      s.accumulator -= INPUT_DT;
+      steps++;
+      s.prev = { ...s.predictor.position };
+      if (pressing) {
+        const sent = s.predictor.applyInput(dir.x, dir.z);
+        connection?.sendInput(sent);
+        s.sentInputs++;
+      }
+    }
+    if (steps === 6) s.accumulator = 0; // 너무 오래 멈췄던 프레임: 밀린 시간은 버림
+
+    // 3) 화면 위치 = 두 이동 단계 사이 보간 + 남은 보정
+    const k = Math.min(1, s.accumulator / INPUT_DT);
+    const decay = Math.exp(-CORRECTION_DECAY * dt);
+    s.offset.x *= decay;
+    s.offset.z *= decay;
+    const x = s.prev.x + (s.predictor.position.x - s.prev.x) * k + s.offset.x;
+    const z = s.prev.z + (s.predictor.position.z - s.prev.z) * k + s.offset.z;
+    motion.current.speed = dt > 0 ? Math.hypot(x - s.drawn.x, z - s.drawn.z) / dt : 0;
+    s.drawn = { x, z };
+
+    // 4) 회전: 누르고 있는 방향을 바라본다 (벽에 막혀도 방향은 바뀜)
+    //    인사할 때는 상대 쪽으로 돌아선다 (움직이기 시작하면 취소)
+    if (pressing) {
+      localFacing.target = null;
+      s.rotY = lerpAngle(s.rotY, Math.atan2(dir.x, dir.z), 1 - Math.exp(-TURN_RATE * dt));
+    } else if (localFacing.target) {
+      const want = Math.atan2(localFacing.target.x - x, localFacing.target.z - z);
+      s.rotY = lerpAngle(s.rotY, want, 1 - Math.exp(-TURN_RATE * dt));
+      if (Math.abs(Math.atan2(Math.sin(want - s.rotY), Math.cos(want - s.rotY))) < 0.02) localFacing.target = null;
+    }
+    g.position.set(x, 0, z);
+    g.rotation.y = s.rotY;
+    localPose.x = x;
+    localPose.z = z;
+    localPose.rotY = s.rotY;
+    updateListener(x, z);
+
+    // 5) 주변 상호작용 대상 (0.15초마다)
+    if (clock.elapsedTime - s.lastInteractCheck > 0.15) {
+      s.lastInteractCheck = clock.elapsedTime;
+      ui.setInteractTarget(findInteractable(x, z));
+    }
+
+    if (import.meta.env.DEV) {
+      (window as unknown as { __lfPlayer?: object }).__lfPlayer = {
+        x,
+        z,
+        rotY: s.rotY,
+        speed: motion.current.speed,
+        predicted: { ...s.predictor.position },
+        pendingInputs: s.predictor.pendingCount,
+        lastCorrection: s.lastCorrection,
+        sentInputs: s.sentInputs,
+      };
+    }
+  });
+
+  return (
+    <group ref={group}>
+      <Avatar appearance={appearance} motionRef={motion} isLocal emote={selfEmote} chat={chat} action={selfAction} />
+    </group>
+  );
+}

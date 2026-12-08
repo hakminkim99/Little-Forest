@@ -1,0 +1,25 @@
+# Render Blueprint — 게임 서버(Colyseus) 1대
+# Render 대시보드 → New → Blueprint → 이 저장소 선택.  비밀 값(sync: false)은 대시보드에서 직접 입력한다.
+services:
+  - type: web
+    name: little-forest-server
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # 방(마을) 상태가 서버 메모리에 있으므로 1대만 (여러 대로 늘리려면 Redis 프레즌스가 필요)
+    numInstances: 1
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: CLIENT_ORIGINS
+        sync: false
+      - key: PUBLIC_CLIENT_URL
+        sync: false
+      - key: VILLAGE_CREATOR_EMAILS
+        sync: false
