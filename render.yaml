@@ -1,7 +1,9 @@
 # Render Blueprint — 게임 서버(Colyseus) 1대
 # Render 대시보드 → New → Blueprint → 이 저장소 선택.  비밀 값(sync: false)은 대시보드에서 직접 입력한다.
+# 게임 화면 주소는 Vercel 프로젝트 이름 little-forest-village → https://little-forest-village.vercel.app
 services:
   - type: web
+    # 주소: https://little-forest-server.onrender.com (이름이 이미 쓰이고 있으면 Render 가 뒤에 글자를 붙인다)
     name: little-forest-server
     runtime: docker
     # 무료 요금제 (적지 않으면 Render 가 유료 Starter 로 만들려고 카드 등록을 요구한다)
@@ -22,8 +24,8 @@ services:
       - key: SUPABASE_SECRET_KEY
         sync: false
       - key: CLIENT_ORIGINS
-        sync: false
+        value: https://little-forest-village.vercel.app
       - key: PUBLIC_CLIENT_URL
-        sync: false
+        value: https://little-forest-village.vercel.app
       - key: VILLAGE_CREATOR_EMAILS
         sync: false

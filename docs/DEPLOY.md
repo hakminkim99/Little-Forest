@@ -5,6 +5,15 @@
 > 현재 상태(9단계 기준): 배포용 설정 파일(Dockerfile · render.yaml · client/vercel.json)과 운영 모드 검사는 준비·로컬 검증 완료.
 > **실제 클라우드에는 아직 배포하지 않았다** — 아래 1~5단계를 마치면 실제 주소가 생긴다.
 
+## 정해 둔 이름
+
+| 무엇 | 이름 | 주소 |
+|---|---|---|
+| 게임 화면 (Vercel 프로젝트 이름) | `little-forest-village` | https://little-forest-village.vercel.app |
+| 게임 서버 (Render 서비스 이름) | `little-forest-server` | https://little-forest-server.onrender.com |
+
+`render.yaml` 에 게임 화면 주소(`CLIENT_ORIGINS`·`PUBLIC_CLIENT_URL`)를 미리 넣어 두었다. Render 가 서버 주소 뒤에 글자를 붙였거나 Vercel 이름이 이미 쓰이고 있으면, 실제로 생긴 주소로 아래 값들을 바꾼다.
+
 ## 전체 구조
 
 ```
