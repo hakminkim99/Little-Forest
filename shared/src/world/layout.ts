@@ -90,6 +90,21 @@ export const BRIDGE = {
   rotY: Math.atan2(0.3, 4),
   length: 5,
   width: 2.0,
+  /**
+   * 발판 모양 (Bridge.tsx 그리기와 world/height.ts 발 높이 계산이 함께 쓴다).
+   * 발판 i 의 "중심" 높이 = baseY + arch × (1 − (s/(length/2))²)  (가운데가 솟은 아치)
+   */
+  deck: {
+    baseY: 0.12,
+    arch: 0.4,
+    planks: 11,
+    /** 발판 두께 — 캐릭터는 중심이 아니라 윗면(중심 + 두께/2)에 선다 */
+    plankThickness: 0.1,
+    /** 발판 한 장이 자기 칸에서 차지하는 비율 (나머지는 틈) */
+    plankFill: 0.92,
+  },
+  /** 다리 양 끝에서 땅으로 내려오는 나무 경사로의 길이 (발판 끝 높이 → 0) */
+  rampLength: 0.6,
 } as const;
 
 // ── 건물 ─────────────────────────────────────────────

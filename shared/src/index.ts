@@ -4,6 +4,7 @@ export * from './text';
 export * from './world/layout';
 export * from './world/props';
 export * from './world/colliders';
+export * from './world/height';
 export * from './world/spawn';
 export * from './movement/stepMovement';
 export * from './avatar/avatar';

@@ -174,6 +174,7 @@ npm run dev
 소셜: 채팅 규칙은 `shared/src/net/social.ts`, 서버 도배 방지·기록은 `server/src/rooms/systems/socialSystem.ts`, 채팅 상태는 `client/src/social/socialStore.ts`, 채팅창은 `client/src/ui/ChatWindow.tsx`, 감정 표현 메뉴는 `client/src/ui/EmotePalette.tsx`, 몸 동작은 `client/src/game/avatar/useAvatarAnimation.ts`, 인사는 `client/src/game/interaction/interactables.ts`.
 로그인·초대: DB 는 `supabase/migrations/`, 서버 로그인 확인은 `server/src/auth/tokenVerifier.ts`, 방 입장 검사는 `server/src/auth/accessVerifier.ts`, 초대·관리 API 는 `server/src/http/api.ts`, DB 호출은 `server/src/db/villageRepo.ts`, 화면은 `client/src/screens/`(로그인·가입·마을 선택), 관리 메뉴는 `client/src/admin/AdminPanel.tsx`.
 주민·활동(8단계): 주민 성격·대사는 `shared/src/data/villagers.ts`, 낚시·채집·꽃밭 규칙은 `shared/src/data/activities.ts`, 서버 처리는 `server/src/rooms/systems/villagerSystem.ts`(산책)·`activities.ts`(대화·낚시·채집·꽃밭), DB 호출은 `server/src/db/activityRepo.ts`, 화면은 `client/src/game/villagers/Villagers.tsx`·`client/src/ui/ActivityUi.tsx`·`client/src/game/world/places/Garden.tsx`·`client/src/game/world/props/GatherVisuals.tsx`, 소리는 `client/src/sound/soundscape.ts`.
+발 높이(나무다리 발판·양 끝 경사로)는 `shared/src/world/height.ts` 의 `groundHeightAt` 한 곳에서 정하고, 다리 모양(`client/src/game/world/places/Bridge.tsx`)도 같은 값을 그린다.
 마을 배치를 바꾸려면 `shared/src/world/layout.ts`, 색감을 바꾸려면 `client/src/game/theme/palette.ts` 를 고치면 된다.
 의존성과 환경변수 목록은 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)의 10·11장에 있다.
 

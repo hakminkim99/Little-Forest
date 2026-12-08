@@ -1,7 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { INPUT_DT, MovementPredictor, SPAWN_POINTS, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
+import {
+  INPUT_DT,
+  MovementPredictor,
+  SPAWN_POINTS,
+  approachHeight,
+  groundHeightAt,
+  lerpAngle,
+  type AvatarAppearance,
+} from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import { useActivityStore } from '../../activity/activityStore';
 import { updateListener } from '../../sound/soundscape';
@@ -40,6 +48,10 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     rotY: 0,
     lastInteractCheck: 0,
     drawn: { x: SPAWN_POINTS[0].x, z: SPAWN_POINTS[0].z },
+    /** 그리는 발 높이 (나무다리 위에서는 발판 윗면, shared/world/height.ts) */
+    drawnY: 0,
+    /** 다음 프레임에 발 높이를 부드럽게 잇지 않고 바로 맞춘다 (입장·큰 보정) */
+    snapY: true,
     lastCorrection: 0,
     sentInputs: 0,
   });
@@ -73,6 +85,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
         s.prev = { ...s.predictor.position };
         s.offset = { x: 0, z: 0 };
         s.accumulator = 0;
+        s.snapY = true;
       } else {
         const before = { ...s.predictor.position };
         s.lastCorrection = s.predictor.reconcile(update, update.lastInputSeq);
@@ -81,6 +94,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
         if (s.lastCorrection > SNAP_DISTANCE) {
           s.offset = { x: 0, z: 0 };
           s.prev = { ...s.predictor.position };
+          s.snapY = true;
         } else if (s.lastCorrection > 1e-6) {
           // 보정만큼 화면 위치를 뒤로 물려 두었다가 서서히 따라가게 → 툭 튀지 않음
           s.offset.x -= dx;
@@ -140,7 +154,11 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
       s.rotY = lerpAngle(s.rotY, want, 1 - Math.exp(-TURN_RATE * dt));
       if (Math.abs(Math.atan2(Math.sin(want - s.rotY), Math.cos(want - s.rotY))) < 0.02) localFacing.target = null;
     }
-    g.position.set(x, 0, z);
+    // 발 높이: 땅은 0, 다리·경사로 위는 발판 윗면. 걷기 애니메이션의 몸 흔들림은 아바타 안쪽(root)에서 따로 더해진다
+    const groundY = groundHeightAt(x, z);
+    s.drawnY = s.snapY ? groundY : approachHeight(s.drawnY, groundY, dt);
+    s.snapY = false;
+    g.position.set(x, s.drawnY, z);
     g.rotation.y = s.rotY;
     localPose.x = x;
     localPose.z = z;
@@ -157,6 +175,8 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
       (window as unknown as { __lfPlayer?: object }).__lfPlayer = {
         x,
         z,
+        y: s.drawnY,
+        groundY,
         rotY: s.rotY,
         speed: motion.current.speed,
         predicted: { ...s.predictor.position },

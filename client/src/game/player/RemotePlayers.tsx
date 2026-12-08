@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { lerpAngle, type AvatarAppearance } from '@little-forest/shared';
+import { approachHeight, groundHeightAt, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import type { AvatarMotion } from '../avatar/types';
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
@@ -34,7 +34,7 @@ const SPEED_SMOOTHING = 10;
 function RemotePlayer({ player }: { player: NetPlayer }) {
   const group = useRef<THREE.Group>(null);
   const motion = useRef<AvatarMotion>({ speed: 0 });
-  const view = useRef<{ x: number; z: number; rotY: number } | null>(null);
+  const view = useRef<{ x: number; z: number; y: number; rotY: number } | null>(null);
   const chat = useSocialStore((s) => s.bubbles[player.sessionId] ?? null);
   const appearance = useMemo<AvatarAppearance>(
     () => ({ species: player.species, colorId: player.colorId, name: player.name }),
@@ -61,7 +61,7 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     const v = view.current;
     if (!v) {
       // 처음 나타남: 바로 그 자리
-      view.current = { x: sample.x, z: sample.z, rotY: sample.rotY };
+      view.current = { x: sample.x, z: sample.z, y: groundHeightAt(sample.x, sample.z), rotY: sample.rotY };
       g.visible = true;
     } else {
       const moved = Math.hypot(sample.x - v.x, sample.z - v.z);
@@ -71,8 +71,10 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
       v.x = sample.x;
       v.z = sample.z;
       v.rotY = lerpAngle(v.rotY, sample.rotY, 1 - Math.exp(-TURN_RATE * dt));
+      // 발 높이: 보간된 (x, z) 로 내 캐릭터와 같은 규칙을 계산 (서버는 높이를 보내지 않는다)
+      v.y = approachHeight(v.y, groundHeightAt(v.x, v.z), dt);
     }
-    g.position.set(view.current!.x, 0, view.current!.z);
+    g.position.set(view.current!.x, view.current!.y, view.current!.z);
     g.rotation.y = view.current!.rotY;
 
     if (import.meta.env.DEV) {
