@@ -23,6 +23,13 @@ export interface NetPlayer {
   emote: Emote | '';
   /** 낚시·채집 등 지금 하는 활동 (모두에게 보임) */
   action: string;
+  /** 지금 있는 공간 ('' = 마을, 'house-sky' 등 = 그 집 안) */
+  space: string;
+  /** 가구 사용 (서버가 정한 값): '' = 안 씀, 'sit' = 앉음, 'lie' = 누움 */
+  furnitureAction: '' | 'sit' | 'lie';
+  /** 쓰고 있는 가구 id 와 자리 번호 */
+  furnitureId: string;
+  furnitureSpot: number;
   isSelf: boolean;
 }
 
@@ -34,6 +41,8 @@ interface NetworkState {
   retryAt: number | null;
   players: NetPlayer[];
   selfSessionId: string | null;
+  /** 내 캐릭터가 있는 공간 (서버가 정한 값, '' = 마을). 연결이 끊겨도 마지막 값을 유지한다 */
+  selfSpace: string;
   /** 서버까지 왕복 시간 (ms, 모르면 null) */
   pingMs: number | null;
 }
@@ -44,5 +53,6 @@ export const useNetworkStore = create<NetworkState>()(() => ({
   retryAt: null,
   players: [],
   selfSessionId: null,
+  selfSpace: '',
   pingMs: null,
 }));

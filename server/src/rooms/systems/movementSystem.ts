@@ -11,6 +11,7 @@ import {
   sanitizeDirection,
   stepMovement,
   type InputMessage,
+  type MovementOptions,
   type Vec2,
 } from '@little-forest/shared';
 
@@ -72,7 +73,8 @@ export class MovementSystem {
   }
 
   /** 서버 틱마다: 흐른 시간만큼 예산을 채우고, 예산 안에서 입력을 처리한다 */
-  step(id: string, body: MovableBody, elapsed: number): void {
+  /** options: 공간별 이동 규칙 (마을 = 기본값, 집 안 = 실내 벽·범위 — shared/world/interior.ts 의 movementOptionsFor) */
+  step(id: string, body: MovableBody, elapsed: number, options: MovementOptions = {}): void {
     const q = this.queues.get(id);
     if (!q) return;
     q.budget = Math.min(INPUT_TIME_BUDGET_MAX, q.budget + elapsed);
@@ -83,7 +85,7 @@ export class MovementSystem {
       const input = q.inputs.shift()!;
       q.budget -= INPUT_DT;
       const dir = sanitizeDirection(input.dx, input.dz);
-      const next: Vec2 = stepMovement({ x: body.x, z: body.z }, dir, INPUT_DT);
+      const next: Vec2 = stepMovement({ x: body.x, z: body.z }, dir, INPUT_DT, options);
       body.x = next.x;
       body.z = next.z;
       if (dir.x !== 0 || dir.z !== 0) {

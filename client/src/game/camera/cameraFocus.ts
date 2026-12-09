@@ -12,6 +12,8 @@ export const cameraFocus = {
   yaw: 0,
   /** 메뉴의 "카메라 시점 초기화" 요청 */
   resetRequested: false,
+  /** 집 입장·퇴장 직후: 부드럽게 따라가지 않고 새 자리로 바로 옮긴다 (화면이 어두운 동안) */
+  snapRequested: false,
 };
 
 export function setCameraFollow(target: THREE.Object3D | null) {
@@ -21,4 +23,8 @@ export function setCameraFollow(target: THREE.Object3D | null) {
 
 export function requestCameraReset() {
   cameraFocus.resetRequested = true;
+}
+
+export function requestCameraSnap() {
+  cameraFocus.snapRequested = true;
 }

@@ -12,10 +12,24 @@ const MAX_SUBSTEP = 0.2;
 const MAX_DT = 0.25;
 const PUSH_ITERATIONS = 4;
 
+/**
+ * 걸어 다닐 수 있는 범위.
+ * - 마을: 섬 가운데를 중심으로 한 원 (VILLAGE_BOUNDS, 기존 규칙 그대로)
+ * - 집 안: 방 안쪽 벽면으로 둘러싼 사각형 (shared/world/interior.ts)
+ */
+export type MovementBounds =
+  | { type: 'circle'; x: number; z: number; r: number }
+  | { type: 'rect'; minX: number; maxX: number; minZ: number; maxZ: number };
+
+/** 마을의 이동 범위 (옵션을 주지 않으면 이것) */
+export const VILLAGE_BOUNDS: MovementBounds = { type: 'circle', x: 0, z: 0, r: WORLD.WALKABLE_RADIUS };
+
 export interface MovementOptions {
   speed?: number;
   radius?: number;
   colliders?: readonly Collider[];
+  /** 이동 범위 (기본: 마을) */
+  bounds?: MovementBounds;
 }
 
 /** 방향 입력을 안전하게: 숫자가 아니면 0, 길이는 최대 1 */
@@ -31,6 +45,7 @@ export function resolveCollisions(
   pos: Vec2,
   radius: number = PLAYER_RADIUS,
   colliders: readonly Collider[] = WORLD_COLLIDERS,
+  bounds: MovementBounds = VILLAGE_BOUNDS,
 ): Vec2 {
   let x = pos.x;
   let z = pos.z;
@@ -81,12 +96,26 @@ export function resolveCollisions(
       }
     }
 
-    const r = Math.hypot(x, z);
-    const max = WORLD.WALKABLE_RADIUS - radius;
-    if (r > max) {
-      x *= max / r;
-      z *= max / r;
-      pushed = true;
+    if (bounds.type === 'circle') {
+      // 마을: 중심에서 반지름 밖으로 나가면 원 안으로 (마을은 중심이 0,0 이라 기존 계산과 같다)
+      const dx = x - bounds.x;
+      const dz = z - bounds.z;
+      const r = Math.hypot(dx, dz);
+      const max = bounds.r - radius;
+      if (r > max) {
+        x = bounds.x + dx * (max / r);
+        z = bounds.z + dz * (max / r);
+        pushed = true;
+      }
+    } else {
+      // 집 안: 몸이 벽면을 넘지 않도록 사각형 안으로
+      const cx = Math.max(bounds.minX + radius, Math.min(bounds.maxX - radius, x));
+      const cz = Math.max(bounds.minZ + radius, Math.min(bounds.maxZ - radius, z));
+      if (cx !== x || cz !== z) {
+        x = cx;
+        z = cz;
+        pushed = true;
+      }
     }
     if (!pushed) break;
   }
@@ -98,18 +127,18 @@ export function resolveCollisions(
  * direction 은 월드 좌표 방향(길이 ≤ 1). 잘못된 값은 "멈춤"으로 처리한다.
  */
 export function stepMovement(pos: Vec2, direction: Vec2, dt: number, options: MovementOptions = {}): Vec2 {
-  const { speed = MOVE_SPEED, radius = PLAYER_RADIUS, colliders = WORLD_COLLIDERS } = options;
+  const { speed = MOVE_SPEED, radius = PLAYER_RADIUS, colliders = WORLD_COLLIDERS, bounds = VILLAGE_BOUNDS } = options;
   const dir = sanitizeDirection(direction.x, direction.z);
   const time = Number.isFinite(dt) ? Math.max(0, Math.min(MAX_DT, dt)) : 0;
   const distance = speed * time * Math.hypot(dir.x, dir.z);
-  if (distance === 0) return resolveCollisions(pos, radius, colliders);
+  if (distance === 0) return resolveCollisions(pos, radius, colliders, bounds);
 
   const steps = Math.max(1, Math.ceil(distance / MAX_SUBSTEP));
   const stepX = (dir.x * speed * time) / steps;
   const stepZ = (dir.z * speed * time) / steps;
   let p = { x: pos.x, z: pos.z };
   for (let i = 0; i < steps; i++) {
-    p = resolveCollisions({ x: p.x + stepX, z: p.z + stepZ }, radius, colliders);
+    p = resolveCollisions({ x: p.x + stepX, z: p.z + stepZ }, radius, colliders, bounds);
   }
   return p;
 }

@@ -23,7 +23,7 @@ export class MovementPredictor {
 
   constructor(
     start: Vec2,
-    private readonly options: MovementOptions = {},
+    private options: MovementOptions = {},
   ) {
     this.position = { x: start.x, z: start.z };
   }
@@ -57,6 +57,11 @@ export class MovementPredictor {
     this.position = { x: position.x, z: position.z };
     this.pending = [];
     this.nextSeq = Math.max(this.nextSeq, lastProcessedSeq + 1);
+  }
+
+  /** 이동 규칙(충돌체·이동 범위) 바꾸기 — 마을 ↔ 집 안처럼 공간이 바뀔 때 */
+  setOptions(options: MovementOptions): void {
+    this.options = options;
   }
 
   get pendingCount(): number {

@@ -7,14 +7,16 @@ import type { AvatarMotion } from '../avatar/types';
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
 import { useSocialStore } from '../../social/socialStore';
 import { getVillageConnection } from '../../net/villageConnection';
+import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
 
-/** 같은 마을에 있는 다른 플레이어들 */
+/** 같은 마을에 있는 다른 플레이어들 — 나와 같은 공간(마을 / 같은 집 안)에 있는 사람만 그린다 */
 export function RemotePlayers() {
   const players = useNetworkStore((s) => s.players);
+  const selfSpace = useNetworkStore((s) => s.selfSpace);
   return (
     <>
       {players
-        .filter((p) => !p.isSelf)
+        .filter((p) => !p.isSelf && p.space === selfSpace)
         .map((p) => (
           <RemotePlayer key={p.sessionId} player={p} />
         ))}
@@ -25,6 +27,8 @@ export function RemotePlayers() {
 const TURN_RATE = 12;
 /** 걷기 애니메이션 속도를 부드럽게 (위치 보간이 계단처럼 보이지 않도록) */
 const SPEED_SMOOTHING = 10;
+/** 앉거나 누울 때 그 자리로 미끄러져 가는 빠르기 */
+const SEAT_EASE = 10;
 
 /**
  * 다른 플레이어 한 명.
@@ -40,6 +44,9 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     () => ({ species: player.species, colorId: player.colorId, name: player.name }),
     [player.species, player.colorId, player.name],
   );
+  // 앉기·눕기: 서버가 정한 가구 자리 (같은 집 사람만 여기까지 온다 — RemotePlayers 가 공간으로 거른다)
+  const seatKey = seatKeyOf(player);
+  const furniture = useMemo(() => furniturePoseFromKey(seatKey), [seatKey]);
 
   useEffect(
     () => () => {
@@ -60,7 +67,19 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     if (!sample) return;
 
     const v = view.current;
-    if (!v) {
+    if (furniture) {
+      // 앉거나 누워 있으면 보간 버퍼 대신 공용 가구 데이터의 자리로 (모든 화면에서 같은 자리·같은 방향)
+      if (!v) view.current = { x: furniture.x, z: furniture.z, y: 0, rotY: furniture.rotY };
+      else {
+        const k = 1 - Math.exp(-SEAT_EASE * dt);
+        v.x += (furniture.x - v.x) * k;
+        v.z += (furniture.z - v.z) * k;
+        v.y += (0 - v.y) * k;
+        v.rotY = lerpAngle(v.rotY, furniture.rotY, k);
+      }
+      motion.current.speed = 0;
+      g.visible = true;
+    } else if (!v) {
       // 처음 나타남: 바로 그 자리
       view.current = { x: sample.x, z: sample.z, y: groundHeightAt(sample.x, sample.z), rotY: sample.rotY };
       g.visible = true;
@@ -88,13 +107,13 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
       // 브라우저 테스트용: 다른 플레이어가 "화면에 그려진" 위치
       const w = window as unknown as { __lfRemote?: Record<string, object> };
       w.__lfRemote ??= {};
-      w.__lfRemote[player.name] = { ...view.current!, jumpY: motion.current.jumpY, speed: motion.current.speed, connected: player.connected };
+      w.__lfRemote[player.name] = { ...view.current!, jumpY: motion.current.jumpY, speed: motion.current.speed, connected: player.connected, furniture: player.furnitureAction };
     }
   });
 
   return (
     <group ref={group} visible={false}>
-      <Avatar appearance={appearance} motionRef={motion} emote={player.emote} away={!player.connected} chat={chat} action={player.action} />
+      <Avatar appearance={appearance} motionRef={motion} emote={player.emote} away={!player.connected} chat={chat} action={player.action} furniture={furniture} />
     </group>
   );
 }

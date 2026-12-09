@@ -30,6 +30,20 @@ export const PlayerState = schema(
      * 높이·시간은 공용 상수(shared/movement/jump.ts)로 정해지고 클라가 보낸 값은 쓰지 않는다.
      */
     jumpSeq: t.uint32(),
+    /**
+     * 지금 있는 공간 (집 입장·퇴장 업데이트). '' = 마을, 'house-sky' 등 = 그 집의 실내.
+     * 서버만 바꾼다. 클라는 같은 공간에 있는 사람만 그린다.
+     */
+    space: t.string().default(''),
+    /**
+     * 가구 사용 (업데이트 4단계, 낚시 등의 action 과 따로 둔다): '' = 안 씀, 'sit' = 앉음, 'lie' = 누움.
+     * 서버만 바꾼다. 앉거나 누운 동안 x·z 는 그 자리의 기준점이고, 보이는 높이·자세는 공용 가구 데이터로 그린다.
+     */
+    furnitureAction: t.string().default(''),
+    /** 쓰고 있는 가구 id ('house-sky:sofa' 등, '' = 없음) */
+    furnitureId: t.string().default(''),
+    /** 그 가구의 몇 번 자리인지 (furnitureAction 이 '' 이면 의미 없음) */
+    furnitureSpot: t.uint8().default(0),
   },
   'PlayerState',
 );
@@ -84,8 +98,16 @@ export type GardenPlotState = SchemaType<typeof GardenPlotState>;
 
 export const VillageState = schema(
   {
-    /** sessionId → 플레이어 */
-    players: t.map(PlayerState),
+    /**
+     * sessionId → 플레이어.
+     * 개인 집 시스템 3단계: 받는 사람마다 보이는 플레이어가 다르다 (.view() = Colyseus StateView).
+     * 서버(VillageRoom.refreshViews)가 사람마다 "보여도 되는 플레이어"만 그 사람의 view 에 넣는다:
+     *  - 나 자신은 언제나
+     *  - 마을·공용 집에 있는 사람은 모두에게
+     *  - 개인 집 안에 있는 사람은 같은 개인 집 안에 있는 사람에게만 (지금은 주인 혼자)
+     * view 에 없는 플레이어는 공간·좌표를 포함해 어떤 값도 그 사람에게 전송되지 않는다.
+     */
+    players: t.map(PlayerState).view(),
     /** 장식물 id → 장식물 */
     decorations: t.map(DecorationState),
     /** 주민 id → 주민 */

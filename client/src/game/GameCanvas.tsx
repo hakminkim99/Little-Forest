@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { palette } from './theme/palette';
 import { Lighting } from './environment/Lighting';
 import { Clouds, SkyDome } from './environment/Sky';
-import { World } from './world/World';
+import { HOUSE_STYLES, World } from './world/World';
+import { HouseInterior, INTERIOR_BACKDROP } from './world/interior/HouseInterior';
+import { HomeEditPreview } from './homeEdit/HomeEditPreview';
+import { useHiddenFurnitureId } from './homeEdit/homeEditStore';
 import { PlacedDecorations } from './world/props/PlacedDecorations';
 import { CameraRig } from './camera/CameraRig';
 import { LocalPlayer } from './player/LocalPlayer';
@@ -14,7 +17,9 @@ import { PerfProbe } from './debug/PerfProbe';
 import { AdaptiveQuality } from './quality/AdaptiveQuality';
 import { SceneReady } from './SceneReady';
 import { useUiStore } from '../store/uiStore';
-import type { AvatarAppearance } from '@little-forest/shared';
+import { useCurrentInterior } from './space/useCurrentInterior';
+import { HomeGate } from './world/places/HomeGate';
+import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
 
 /**
  * 3D 장면 조립. 부모 요소 크기를 그대로 채우며, 창 크기가 바뀌면 R3F 가 자동으로 캔버스·카메라 비율을 맞춘다.
@@ -22,6 +27,11 @@ import type { AvatarAppearance } from '@little-forest/shared';
  */
 export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const showColliders = useUiStore((s) => s.showColliders);
+  // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
+  // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
+  const { interior, indoors } = useCurrentInterior();
+  const editingId = useHiddenFurnitureId();
+  const hiddenFurnitureId = interior && isHomeSpace(interior.id) ? editingId : null;
 
   return (
     <Canvas
@@ -31,16 +41,33 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }}
       onCreated={({ gl }) => gl.setClearColor(palette.skyHorizon)}
     >
-      <fog attach="fog" args={[palette.fog, 70, 170]} />
-      <SkyDome />
-      <Clouds />
-      <Lighting />
-      <World />
-      <PlacedDecorations />
+      {indoors ? <color attach="background" args={[INTERIOR_BACKDROP]} /> : <fog attach="fog" args={[palette.fog, 70, 170]} />}
+      <group visible={!indoors}>
+        <SkyDome />
+        <Clouds />
+        <World />
+        <HomeGate />
+      </group>
+      {!indoors && <Lighting />}
+      {!indoors && <PlacedDecorations />}
+      {/* key 에 revision: 개인 집 배치가 바뀌면 새로 그린다 (StaticMerge 는 처음 그릴 때 한 번만 합치므로) */}
+      {interior && (
+        <HouseInterior
+          key={`${interior.id}:${interior.revision ?? 0}`}
+          interior={interior}
+          style={HOUSE_STYLES[interior.styleId ?? interior.id] ?? HOUSE_STYLES['house-sky']}
+          hiddenFurnitureId={hiddenFurnitureId}
+        />
+      )}
+      {/* 개인 집 4-4단계: 꾸미기 미리 보기 (내 집 안에서 편집 중일 때만) */}
+      {interior && isHomeSpace(interior.id) && <HomeEditPreview interior={interior} />}
       {/* 순서 중요: 캐릭터가 먼저 움직이고 카메라가 같은 프레임에 따라간다 */}
       <LocalPlayer appearance={appearance} />
       <RemotePlayers />
-      <Villagers />
+      {/* 주민은 마을에만 (숨기기만 해서 나왔을 때 그 자리 그대로) */}
+      <group visible={!indoors}>
+        <Villagers />
+      </group>
       <CameraRig />
       {showColliders && <ColliderDebug />}
       <AdaptiveQuality />

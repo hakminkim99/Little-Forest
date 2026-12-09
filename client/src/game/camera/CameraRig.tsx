@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { findPlaceAt } from '@little-forest/shared';
+import { findPlaceAt, getHouseInterior } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
+import { useNetworkStore } from '../../net/networkStore';
+import { interiorPlaceName } from '../../net/guestHomeStore';
 import { cameraFocus } from './cameraFocus';
 import { unobstructedDistance } from './occlusion';
 
@@ -15,6 +17,15 @@ const LOOK_HEIGHT = 1.0; // 캐릭터의 어디를 바라볼지 (발바닥 기�
 
 const DEFAULT_VIEW = { yaw: 0.2, pitch: 0.6, distance: 9 };
 const PORTRAIT_DISTANCE = 12;
+
+/**
+ * 집 안 카메라: 더 가깝고 더 높이서 내려다본다 (천장이 없어서 위에서 방 전체가 보이고,
+ * 벽 너머로 나간 카메라 쪽 벽은 HouseInterior 가 반투명하게 만든다).
+ */
+const INDOOR_VIEW = { pitch: 0.72, distance: 8.5 };
+const INDOOR_PORTRAIT_DISTANCE = 10;
+const VILLAGE_LIMITS = { pitchMin: PITCH_MIN, pitchMax: PITCH_MAX, distMin: DIST_MIN, distMax: DIST_MAX };
+const INDOOR_LIMITS = { pitchMin: 0.5, pitchMax: 1.25, distMin: 3.5, distMax: 11.5 };
 
 /**
  * 3인칭 추적 카메라.
@@ -39,11 +50,17 @@ export function CameraRig() {
     actualDistance: DEFAULT_VIEW.distance,
   });
   const smoothFocus = useRef(cameraFocus.position.clone());
+  /** 지금 카메라 모드 (집 안인지). 바뀌는 순간 각 모드의 시점으로 바로 옮긴다 */
+  const indoorMode = useRef(false);
+  const limits = useRef(VILLAGE_LIMITS);
+  /** 집에 들어가기 직전 마을 시점 — 나올 때 그대로 되돌린다 */
+  const savedVillageView = useRef<{ yaw: number; pitch: number; distance: number } | null>(null);
   const lastPlaceCheck = useRef(0);
   const tmp = useRef({ head: new THREE.Vector3(), desired: new THREE.Vector3() });
 
   useEffect(() => {
-    view.current.goalDistance = isPortrait ? PORTRAIT_DISTANCE : DEFAULT_VIEW.distance;
+    if (indoorMode.current) view.current.goalDistance = isPortrait ? INDOOR_PORTRAIT_DISTANCE : INDOOR_VIEW.distance;
+    else view.current.goalDistance = isPortrait ? PORTRAIT_DISTANCE : DEFAULT_VIEW.distance;
   }, [isPortrait]);
 
   // 마우스·터치 조작
@@ -67,7 +84,8 @@ export function CameraRig() {
       if (e.pointerId !== dragging) return;
       const v = view.current;
       v.goalYaw -= (e.clientX - lastX) * ROTATE_SPEED;
-      v.goalPitch = THREE.MathUtils.clamp(v.goalPitch + (e.clientY - lastY) * ROTATE_SPEED * 0.7, PITCH_MIN, PITCH_MAX);
+      const l = limits.current;
+      v.goalPitch = THREE.MathUtils.clamp(v.goalPitch + (e.clientY - lastY) * ROTATE_SPEED * 0.7, l.pitchMin, l.pitchMax);
       lastX = e.clientX;
       lastY = e.clientY;
     };
@@ -79,7 +97,8 @@ export function CameraRig() {
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const v = view.current;
-      v.goalDistance = THREE.MathUtils.clamp(v.goalDistance * (1 + Math.sign(e.deltaY) * 0.1), DIST_MIN, DIST_MAX);
+      const l = limits.current;
+      v.goalDistance = THREE.MathUtils.clamp(v.goalDistance * (1 + Math.sign(e.deltaY) * 0.1), l.distMin, l.distMax);
     };
     const noMenu = (e: Event) => e.preventDefault();
 
@@ -108,13 +127,48 @@ export function CameraRig() {
     const focus = cameraFocus.position;
     if (cameraFocus.follow) focus.copy(cameraFocus.follow.position);
 
+    // 마을 ↔ 집 안: 모드마다 시점을 따로 둔다. 들어갈 때 마을 시점을 기억했다가 나올 때 그대로 되돌린다
+    const interior = getHouseInterior(useNetworkStore.getState().selfSpace);
+    const indoor = interior !== null;
+    let snap = cameraFocus.snapRequested;
+    cameraFocus.snapRequested = false;
+    if (indoor !== indoorMode.current) {
+      indoorMode.current = indoor;
+      limits.current = indoor ? INDOOR_LIMITS : VILLAGE_LIMITS;
+      if (indoor) {
+        savedVillageView.current = { yaw: v.goalYaw, pitch: v.goalPitch, distance: v.goalDistance };
+        // 캐릭터 등 뒤 (들어오면 방 안쪽을 바라보므로 카메라는 현관 쪽)
+        v.goalYaw = (cameraFocus.follow?.rotation.y ?? 0) + Math.PI;
+        v.goalPitch = INDOOR_VIEW.pitch;
+        v.goalDistance = isPortrait ? INDOOR_PORTRAIT_DISTANCE : INDOOR_VIEW.distance;
+      } else {
+        const saved = savedVillageView.current;
+        savedVillageView.current = null;
+        v.goalYaw = saved?.yaw ?? v.goalYaw;
+        v.goalPitch = saved?.pitch ?? DEFAULT_VIEW.pitch;
+        v.goalDistance = saved?.distance ?? (isPortrait ? PORTRAIT_DISTANCE : DEFAULT_VIEW.distance);
+      }
+      snap = true;
+    }
+
     if (cameraFocus.resetRequested) {
       cameraFocus.resetRequested = false;
       // 캐릭터 등 뒤로. 각도를 현재 yaw 근처로 맞춰 한 바퀴 휙 도는 것을 막는다
       const behind = (cameraFocus.follow?.rotation.y ?? 0) + Math.PI;
       v.goalYaw = v.yaw + Math.atan2(Math.sin(behind - v.yaw), Math.cos(behind - v.yaw));
-      v.goalPitch = DEFAULT_VIEW.pitch;
-      v.goalDistance = isPortrait ? PORTRAIT_DISTANCE : DEFAULT_VIEW.distance;
+      v.goalPitch = indoor ? INDOOR_VIEW.pitch : DEFAULT_VIEW.pitch;
+      v.goalDistance = indoor
+        ? isPortrait ? INDOOR_PORTRAIT_DISTANCE : INDOOR_VIEW.distance
+        : isPortrait ? PORTRAIT_DISTANCE : DEFAULT_VIEW.distance;
+    }
+
+    if (snap) {
+      // 화면이 어두운 동안 새 자리·시점으로 곧장 (부드럽게 따라가면 마을과 집 사이를 휙 지나가는 장면이 보임)
+      v.yaw = v.goalYaw;
+      v.pitch = v.goalPitch;
+      v.distance = v.goalDistance;
+      v.actualDistance = v.goalDistance;
+      smoothFocus.current.copy(focus);
     }
 
     // 부드럽게 (프레임레이트와 무관한 감쇠)
@@ -150,7 +204,7 @@ export function CameraRig() {
     // 현재 장소 이름 (UI 리렌더를 줄이려고 0.25초마다)
     if (clock.elapsedTime - lastPlaceCheck.current > 0.25) {
       lastPlaceCheck.current = clock.elapsedTime;
-      setPlaceName(findPlaceAt(focus.x, focus.z)?.name ?? null);
+      setPlaceName(interior ? interiorPlaceName(interior.id, interior.building.name) : (findPlaceAt(focus.x, focus.z)?.name ?? null));
     }
 
     if (import.meta.env.DEV) {
@@ -159,6 +213,7 @@ export function CameraRig() {
         pitch: v.pitch,
         goalDistance: v.goalDistance,
         actualDistance: v.actualDistance,
+        indoor,
       };
     }
   });

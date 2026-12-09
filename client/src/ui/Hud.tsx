@@ -8,6 +8,8 @@ import { NetworkBanner, VillagePlayers } from './VillageStatus';
 import { ChatWindow } from './ChatWindow';
 import { EmotePalette, SocialToasts } from './EmotePalette';
 import { BagPanel } from './BagPanel';
+import { HomeEditController, HomeEditPanel } from './HomeEditUi';
+import { GuestVisitBanner, HomeGuestButton, HomeGuestPanel, HomeInviteController, InvitePopup } from './HomeInviteUi';
 import { ActivityUi } from './ActivityUi';
 import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
@@ -55,6 +57,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           <div className="hud-card hud-place" aria-live="polite">
             <span aria-hidden>📍</span> {placeName ?? '숲속 마을'}
           </div>
+          {/* 개인 집 4-8단계: 내 집 안에서만 "손님 초대" */}
+          <HomeGuestButton />
           <button type="button" className="hud-card bag-button" aria-label="가방 열기 (B)" onClick={() => setBagOpen(true)}>
             🎒 <span className="bag-button-coins">{CURRENCY.emoji} {currency ?? '–'}</span>
           </button>
@@ -65,8 +69,18 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       </div>
 
       <MobileControls />
+      {/* 개인 집 4-4단계: 내 집 꾸미기 (편집 중일 때만 조작판이 보인다) */}
+      <HomeEditController />
+      <HomeEditPanel />
+      {/* 개인 집 4-8단계: 초대·손님 관리, 받은 초대, 손님일 때 안내 */}
+      <HomeInviteController />
       <NetworkBanner />
-      <SocialToasts />
+      {/* 위쪽 가운데: 손님 안내 → 받은 초대 → 알림을 위에서부터 차례로 (서로 겹치지 않게) */}
+      <div className="hud-top-center">
+        <GuestVisitBanner />
+        <InvitePopup />
+        <SocialToasts />
+      </div>
       <MessageBubble />
       <ActivityUi />
 
@@ -125,6 +139,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       )}
       {adminOpen && <AdminPanel village={{ ...village, name: villageName }} onClose={() => setAdminOpen(false)} />}
       {bagOpen && <BagPanel onClose={() => setBagOpen(false)} />}
+      <HomeGuestPanel />
     </div>
   );
 }
@@ -132,6 +147,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
 /** 오른쪽 아래 상호작용 영역: 가까운 대상이 있으면 버튼이 켜진다 */
 function InteractButton() {
   const target = useUiStore((s) => s.interactTarget);
+  // 키보드(PC)는 "E 키를 눌러 …", 터치 기기는 짧은 이름만
+  const touch = useTouchControls();
   return (
     <div className="interact-area">
       <button
@@ -142,7 +159,7 @@ function InteractButton() {
         aria-label={target ? target.actionLabel : '상호작용할 대상 없음'}
       >
         <span className="interact-key">E</span>
-        <span className="interact-label">{target ? target.actionLabel : '···'}</span>
+        <span className="interact-label">{target ? (touch ? target.actionLabel : target.keyboardLabel ?? target.actionLabel) : '···'}</span>
       </button>
       {!target && <div className="interact-hint">가까이 가면 할 수 있는 일이 나타나요</div>}
     </div>

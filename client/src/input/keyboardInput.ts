@@ -10,22 +10,46 @@ let attachCount = 0;
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
+/**
+ * 키 가로채기 (개인 집 꾸미기 4-4단계): 켜져 있으면 키를 먼저 받아, 처리했다고 하면(true)
+ * 캐릭터 이동·다른 단축키로 보내지 않는다. 글자 입력 중에는 부르지 않는다.
+ */
+export type KeyCapture = (code: string, info: { shift: boolean; repeat: boolean }) => boolean;
+let capture: KeyCapture | null = null;
+
+/** 가로채기 켜기 (null = 끄기). 켤 때 눌려 있던 방향키는 놓은 것으로 → 캐릭터가 계속 걷지 않게 */
+export function setKeyCapture(fn: KeyCapture | null): void {
+  capture = fn;
+  if (fn) for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) pressed.delete(code);
+}
+
 function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
 }
 
-function onKeyDown(e: KeyboardEvent) {
+type KeyDown = Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'target' | 'preventDefault'>;
+
+/** keydown 처리 (테스트에서도 직접 부른다) */
+export function handleKeyDown(e: KeyDown) {
   if (isTyping(e.target)) return;
+  if (capture && capture(e.code, { shift: e.shiftKey, repeat: e.repeat })) {
+    e.preventDefault();
+    return;
+  }
   // 방향키로 페이지가 스크롤되지 않게, Space 가 마지막에 누른 버튼을 다시 누르지 않게
   if (MOVE_KEYS.has(e.code) || e.code === 'Space') e.preventDefault();
   if (!e.repeat) keyListeners.forEach((fn) => fn(e.code));
   pressed.add(e.code);
 }
 
-function onKeyUp(e: KeyboardEvent) {
+const onKeyDown = (e: KeyboardEvent) => handleKeyDown(e);
+
+/** keyup 처리 (테스트에서도 직접 부른다) */
+export function handleKeyUp(e: Pick<KeyboardEvent, 'code'>) {
   pressed.delete(e.code);
 }
+const onKeyUp = (e: KeyboardEvent) => handleKeyUp(e);
 
 function clearAll() {
   pressed.clear();

@@ -6,6 +6,7 @@ import { sendEmote } from '../ui/EmotePalette';
 import { GameCanvas } from './GameCanvas';
 import { Hud } from '../ui/Hud';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
+import { ScreenFade } from '../ui/ScreenFade';
 import { attachKeyboard, onKeyPress } from '../input/keyboardInput';
 import { useUiStore } from '../store/uiStore';
 import { interactWithCurrentTarget } from './interaction/interactables';
@@ -16,6 +17,7 @@ import { tryLocalJump } from './player/localJump';
 import { currentSpaceContext } from './player/jumpControls';
 import { setSoundEnabled, startSoundscape, stopSoundscape } from '../sound/soundscape';
 import { applyMusicSettings, startMusic, stopMusic } from '../sound/music';
+import { escapeGuestPanel } from '../net/homeInviteSync';
 
 interface GameScreenProps {
   userId: string;
@@ -94,6 +96,11 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           if (code === 'Escape' || code === 'KeyB') ui.setBagOpen(false);
           return;
         }
+        // 손님 관리 창: Esc 는 한 겹씩 (내보내기 확인 → 관리 창). 가구 편집 중에는 이 창이 열리지 않는다 — 편집의 Esc 는 편집이 먼저 가로챈다
+        if (ui.guestPanelOpen) {
+          if (code === 'Escape') escapeGuestPanel();
+          return;
+        }
         if (code === 'KeyB' && !ui.menuOpen) {
           ui.setBagOpen(true);
           return;
@@ -120,6 +127,7 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
     () => () => {
       const ui = useUiStore.getState();
       ui.setMenuOpen(false);
+      ui.setGuestPanelOpen(false);
       ui.setMessage(null);
       ui.setInteractTarget(null);
       ui.setAdminOpen(false);
@@ -134,6 +142,7 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       <CanvasErrorBoundary>
         <GameCanvas appearance={appearance} />
       </CanvasErrorBoundary>
+      <ScreenFade />
       <Hud appearance={appearance} village={village} onEditCharacter={onEditCharacter} onLogout={onLogout} onExit={onExit} />
       <LoadingOverlay onLeave={onExit} />
     </div>

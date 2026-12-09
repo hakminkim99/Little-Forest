@@ -2,6 +2,7 @@ import { decideSpaceAction, type SpaceKeyContext } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
 import { useActivityStore } from '../../activity/activityStore';
 import { tryLocalJump } from './localJump';
+import { useNetworkStore } from '../../net/networkStore';
 
 /**
  * 점프 입력의 공통 입구 (업데이트 4단계).
@@ -38,5 +39,8 @@ export function useJumpAllowed(): boolean {
   const fishingActive = useActivityStore((s) => s.fishing !== 'idle');
   const fishingTarget = useUiStore((s) => Boolean(s.interactTarget?.id.startsWith('fish:')));
   const uiBlocking = useUiStore((s) => s.menuOpen || s.adminOpen || s.bagOpen);
+  // 가구에 앉거나 누워 있는 동안에는 점프 버튼을 끈다
+  const seated = useNetworkStore((s) => Boolean(s.players.find((p) => p.isSelf)?.furnitureAction));
+  if (seated) return false;
   return decideSpaceAction({ typing: false, dialogueOpen, fishingActive, fishingTarget, uiBlocking }) === 'jump';
 }

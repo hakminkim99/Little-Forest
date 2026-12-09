@@ -5,6 +5,8 @@ export interface InteractTarget {
   id: string;
   /** 버튼에 표시할 행동 이름 (예: "표지판 읽기") */
   actionLabel: string;
+  /** 키보드(PC)에서 대신 보여 줄 안내 (예: "E 키를 눌러 집에 들어가기"). 없으면 actionLabel */
+  keyboardLabel?: string;
 }
 
 /** 화면 가운데 아래에 뜨는 말풍선 (표지판 글 등) */
@@ -28,6 +30,10 @@ interface UiState {
   /** 가방 창 (가방·도감·장식물·설정) */
   bagOpen: boolean;
   setBagOpen: (open: boolean) => void;
+
+  /** 내 집 손님 관리 창 (초대·보낸 초대·놀러 온 손님) — 내 집 안에서만 */
+  guestPanelOpen: boolean;
+  setGuestPanelOpen: (open: boolean) => void;
 
   /** 마을 관리 창 (관리자만) */
   adminOpen: boolean;
@@ -59,6 +65,9 @@ export const useUiStore = create<UiState>()((set) => ({
 
   bagOpen: false,
   setBagOpen: (bagOpen) => set({ bagOpen }),
+
+  guestPanelOpen: false,
+  setGuestPanelOpen: (guestPanelOpen) => set((s) => (s.guestPanelOpen === guestPanelOpen ? s : { guestPanelOpen })),
 
   adminOpen: false,
   setAdminOpen: (adminOpen) => set({ adminOpen }),

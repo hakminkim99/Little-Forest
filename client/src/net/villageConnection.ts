@@ -31,6 +31,18 @@ import {
   type RejectedEvent,
   type SaveStatusEvent,
   type SocialEvent,
+  type SpaceResultEvent,
+  type MyHomeEvent,
+  type HomeEditResultEvent,
+  type HomeInviteEvent,
+  type HomeInviteResultEvent,
+  type HomeInviteUpdateEvent,
+  type HomeLayoutUpdateEvent,
+  type HomeVisitEndedEvent,
+  type HomeVisitorsEvent,
+  type HomeInvitesSyncEvent,
+  type HomeVisitResultEvent,
+  type VisitHomeEvent,
   type VillageInfoEvent,
 } from '@little-forest/shared';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
@@ -40,6 +52,12 @@ import { getAccessToken } from '../auth/supabaseClient';
 import { useNetworkStore, type NetPlayer } from './networkStore';
 import { localJump } from '../game/player/localJump';
 import { useActivityStore, villagerTargets, type VillagerView } from '../activity/activityStore';
+import { isSpaceTransitioning, receiveSpaceResult, runSpaceTransition } from '../game/space/spaceTransition';
+import { clearFurniturePending } from '../game/interaction/furniturePending';
+import { HOME_REQUEST_TIMEOUT_MS, useHomeStore } from './homeStore';
+import { useGuestHomeStore } from './guestHomeStore';
+import { inviteFailText, useHomeInviteStore } from './homeInviteStore';
+import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
 
 /** 서버의 PlayerState 를 클라에서 읽는 모양 */
 interface PlayerView {
@@ -55,8 +73,14 @@ interface PlayerView {
   action?: string;
   lastInputSeq: number;
   connected: boolean;
+  /** 지금 있는 공간 ('' = 마을) */
+  space?: string;
   /** 서버가 승인한 점프 횟수 (바뀌면 새 점프) */
   jumpSeq?: number;
+  /** 가구 사용 ('' | 'sit' | 'lie') 과 그 가구·자리 */
+  furnitureAction?: string;
+  furnitureId?: string;
+  furnitureSpot?: number;
 }
 interface VillagerStateView {
   id: string;
@@ -90,6 +114,15 @@ export interface SelfUpdate {
   lastInputSeq: number;
   /** 새로 입장해서 받은 첫 값 → 예측 위치를 통째로 맞춰야 함 */
   fresh: boolean;
+  /** 내 공간 ('' = 마을). 바뀌면(집 입장·퇴장) 예측 위치를 통째로 맞추고 이동 규칙도 바꾼다 */
+  space: string;
+  /** 서버가 정한 방향 (공간이 바뀔 때 캐릭터가 바라볼 쪽) */
+  rotY: number;
+  /**
+   * 가구 사용 상태 ('' = 서 있음, 아니면 "sit|가구 id|자리"). 바뀌면(앉기·일어나기) 서버가 정한 자리로
+   * 예측 위치를 통째로 맞춘다 — 클라가 위치를 정하지 않는다.
+   */
+  seat: string;
 }
 
 const RETRY_DELAY_MS = 4000;
@@ -105,6 +138,8 @@ export class VillageConnection {
   private room: Room<any, VillageView> | null = null;
   private disposed = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 내 개인 집 요청: 답을 기다리다 다시 확인할 타이머 */
+  private homeTimer: ReturnType<typeof setTimeout> | null = null;
   private freshJoin = false;
   private pendingSelf: SelfUpdate | null = null;
   private playersKey = '';
@@ -116,6 +151,8 @@ export class VillageConnection {
   private seenJumpSeq = new Map<string, number>();
   /** 다른 플레이어의 가장 최근 점프가 도착한 시각 (performance.now, 위치 스냅샷과 같은 시계) */
   private remoteJumpAt = new Map<string, number>();
+  /** 플레이어별로 마지막으로 본 공간 — 바뀌면 보간 버퍼를 비워 마을 ↔ 집 안 사이를 미끄러지듯 지나가지 않게 */
+  private seenSpace = new Map<string, string>();
   /** 상태 도착 간격의 흔들림 → 다른 플레이어를 얼마나 과거로 그릴지 (네트워크가 들쭉날쭉하면 늘어남) */
   readonly jitter = new JitterTracker(PATCH_INTERVAL_MS);
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -177,6 +214,7 @@ export class VillageConnection {
   private clearJumps(): void {
     this.seenJumpSeq.clear();
     this.remoteJumpAt.clear();
+    this.seenSpace.clear();
   }
 
   sendEmote(emote: Emote): void {
@@ -244,6 +282,96 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.GARDEN, { plotId, action });
   }
 
+  /** 집에 들어가기 요청 (문 앞인지·어떤 건물인지는 서버가 확인하고 SPACE_RESULT 로 답한다) */
+  enterHouse(buildingId: string): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_HOUSE, { buildingId });
+  }
+
+  /**
+   * 내 개인 집에 들어가기 요청 (개인 집 시스템 3단계). 집 id·사용자 id 는 보내지 않는다:
+   * 서버가 인증된 사용자로 내 집을 찾고, 입구 앞인지 확인한 뒤 SPACE_RESULT 로 답한다.
+   */
+  enterHome(): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_HOME);
+  }
+
+  /** 집에서 마을로 나가기 요청 (공용 집·개인 집 모두) */
+  exitHouse(): boolean {
+    return this.sendIfConnected(MESSAGE.EXIT_HOUSE);
+  }
+
+  /** 가구의 몇 번 자리에 앉기·눕기 요청 (위치·방향·높이는 서버가 공용 가구 데이터로 정한다) */
+  useFurniture(furnitureId: string, spot: number): boolean {
+    return this.sendIfConnected(MESSAGE.USE_FURNITURE, { furnitureId, spot });
+  }
+
+  // ── 개인 집 초대·방문 (4-6~4-8단계). 화면 상태는 homeInviteStore — 여기서는 보내기만. 누가·어느 집인지는 서버가 정한다 ──
+
+  /** 같은 마을 사람 초대 (내 집 안에서). targetSessionId = 방 상태의 그 사람 연결 id */
+  inviteToHome(targetSessionId: string): boolean {
+    return this.sendIfConnected(MESSAGE.INVITE_TO_HOME, { targetSessionId });
+  }
+
+  /** 받은 초대 수락 = 그 집에 놀러 가기 (화면 전환과 함께. 서버가 SPACE_RESULT 로 답하고, 실패면 HOME_INVITE_RESULT) */
+  acceptHomeInvite(inviteId: string): Promise<boolean> {
+    return runSpaceTransition(() => this.sendIfConnected(MESSAGE.ACCEPT_HOME_INVITE, { inviteId }));
+  }
+
+  /** 받은 초대 거절 (팝업은 서버 답이 오면 닫힌다) */
+  declineHomeInvite(inviteId: string): boolean {
+    return this.sendIfConnected(MESSAGE.DECLINE_HOME_INVITE, { inviteId });
+  }
+
+  cancelHomeInvite(inviteId: string): boolean {
+    return this.sendIfConnected(MESSAGE.CANCEL_HOME_INVITE, { inviteId });
+  }
+
+  /** 내 집 손님 내보내기 (visitorId = HOME_VISITORS 의 방문 식별자) */
+  kickHomeVisitor(visitorId: string): boolean {
+    return this.sendIfConnected(MESSAGE.KICK_HOME_VISITOR, { visitorId });
+  }
+
+  /** 내 집 꾸미기 요청 보내기 (개인 집 4-4단계 — homeEditStore 가 부른다. 결과는 HOME_EDIT_RESULT) */
+  sendHomeEdit(type: string, payload: unknown): boolean {
+    return this.sendIfConnected(type, payload);
+  }
+
+  /** 내 집 정보·보관함 다시 받기 (보관함을 못 읽었을 때 "다시 불러오기") */
+  refreshMyHome(): boolean {
+    if (!useHomeStore.getState().beginRefresh(performance.now())) return false;
+    return this.sendIfConnected(MESSAGE.GET_MY_HOME);
+  }
+
+  /** 가구에서 일어나기 요청 (설 자리는 서버가 정한다) */
+  leaveFurniture(): boolean {
+    return this.sendIfConnected(MESSAGE.LEAVE_FURNITURE);
+  }
+
+  /**
+   * 내 개인 집 정보 요청 (개인 집 시스템 2단계). 내용 없이 보낸다 — 소유자는 서버가 인증한 나.
+   * 이미 받았거나 기다리는 중이면 보내지 않는다 (homeStore 가 정함). 답이 없으면 시간이 지난 뒤 다시 보낸다.
+   */
+  requestMyHome(): boolean {
+    const store = useHomeStore.getState();
+    if (!store.beginRequest(performance.now())) return false;
+    if (!this.sendIfConnected(MESSAGE.GET_MY_HOME)) {
+      store.cancelRequest();
+      return false;
+    }
+    this.scheduleHomeCheck(HOME_REQUEST_TIMEOUT_MS + 50);
+    return true;
+  }
+
+  private scheduleHomeCheck(ms: number): void {
+    if (this.homeTimer) clearTimeout(this.homeTimer);
+    this.homeTimer = setTimeout(() => {
+      this.homeTimer = null;
+      if (this.disposed) return;
+      useHomeStore.getState().checkTimeout(performance.now());
+      if (useHomeStore.getState().status === 'idle') this.requestMyHome();
+    }, ms);
+  }
+
   /** 내 캐릭터 보정값 — 새 값이 왔을 때 한 번만 돌려준다 */
   takeSelfUpdate(): SelfUpdate | null {
     const u = this.pendingSelf;
@@ -263,6 +391,8 @@ export class VillageConnection {
     this.disposed = true;
     window.removeEventListener('pagehide', this.onPageHide);
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.homeTimer) clearTimeout(this.homeTimer);
+    this.homeTimer = null;
     const room = this.room;
     this.room = null;
     if (room) {
@@ -272,10 +402,14 @@ export class VillageConnection {
     this.buffers.clear();
     this.clearJumps();
     this.stopPing();
-    useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, pingMs: null });
+    useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, selfSpace: '', pingMs: null });
     useSocialStore.getState().clear();
     useProgressStore.getState().reset();
     useActivityStore.getState().reset();
+    useHomeStore.getState().reset();
+    useGuestHomeStore.getState().reset();
+    useHomeInviteStore.getState().reset();
+    useHomeEditStore.getState().reset();
   }
 
   // ───────────── 내부 ─────────────
@@ -343,11 +477,64 @@ export class VillageConnection {
         localJump.cancel(performance.now());
         return;
       }
+      if (event.action === 'furniture') clearFurniturePending();
       useSocialStore.getState().toast(event.reason, 'warn');
     });
     // 저장 데이터: 서버(DB)가 기준. 입장·재접속·변경 때마다 최신 값이 온다
     room.onMessage(EVENT.PLAYER_DATA, (event: PlayerDataEvent) => {
       useProgressStore.getState().receive(event.progress, event.isNew);
+      // 내 캐릭터가 서버에 자리 잡은 뒤 → 내 개인 집 정보를 (아직 없으면) 한 번 요청
+      this.requestMyHome();
+    });
+    // 내 개인 집 (나에게만 오는 답). 실패면 잠시 뒤 다시 시도 (횟수 제한은 homeStore)
+    room.onMessage(EVENT.MY_HOME, (event: MyHomeEvent) => {
+      useHomeStore.getState().receive(event);
+      useHomeEditStore.getState().sync();
+      if (this.homeTimer) clearTimeout(this.homeTimer);
+      this.homeTimer = null;
+      if (useHomeStore.getState().status === 'idle') this.scheduleHomeCheck(3000);
+    });
+    // 내 집 꾸미기 결과 (나에게만). 새 배치·보관함은 MY_HOME 으로 먼저 온다
+    room.onMessage(EVENT.HOME_EDIT_RESULT, (event: HomeEditResultEvent) => {
+      useHomeEditStore.getState().receiveResult(event);
+    });
+    // ── 개인 집 초대·방문 (4-6~4-8단계, 모두 나에게만 오는 메시지). 화면 상태는 homeInviteStore ──
+    room.onMessage(EVENT.HOME_INVITE, (event: HomeInviteEvent) => {
+      if (useHomeInviteStore.getState().receiveInvite(event)) useSocialStore.getState().toast(`💌 ${event.fromName} 님에게 초대를 받았어요.`, 'info');
+    });
+    room.onMessage(EVENT.HOME_INVITE_RESULT, (event: HomeInviteResultEvent) => {
+      if (!event.ok && event.action === 'accept' && isSpaceTransitioning()) {
+        // 놀러 가기 실패: 기다리던 화면 전환을 끝내고 이유를 보여 준다 (서버는 이때 SPACE_RESULT 를 보내지 않는다)
+        receiveSpaceResult({ ok: false, space: useNetworkStore.getState().selfSpace, reason: inviteFailText(event.code) });
+      }
+      useHomeInviteStore.getState().receiveResult(event);
+    });
+    room.onMessage(EVENT.HOME_INVITE_UPDATE, (event: HomeInviteUpdateEvent) => {
+      useHomeInviteStore.getState().receiveUpdate(event);
+    });
+    room.onMessage(EVENT.VISIT_HOME, (event: VisitHomeEvent) => {
+      // 팝업이 닫혀 있어도(다른 창에서 수락 등) 방문은 그대로 처리한다
+      if (useGuestHomeStore.getState().receiveVisit(event)) useHomeInviteStore.getState().onVisitStarted();
+    });
+    room.onMessage(EVENT.HOME_LAYOUT_UPDATE, (event: HomeLayoutUpdateEvent) => {
+      useGuestHomeStore.getState().receiveLayout(event);
+    });
+    room.onMessage(EVENT.HOME_VISIT_ENDED, (event: HomeVisitEndedEvent) => {
+      // 실내 등록은 내 공간이 마을로 바뀐 뒤 onSpaceChange 가 푼다 (그 전에 풀면 한 프레임 동안 실내 규칙이 사라진다).
+      // 이미 바뀌었으면 여기서 바로 정리
+      if (useNetworkStore.getState().selfSpace !== event.space) useGuestHomeStore.getState().end(event.space);
+      if (event.reason !== 'left' && event.message) useSocialStore.getState().toast(event.message, 'info');
+    });
+    room.onMessage(EVENT.HOME_VISITORS, (event: HomeVisitorsEvent) => {
+      const prev = useHomeStore.getState().visitors;
+      useHomeStore.getState().receiveVisitors(event);
+      useHomeInviteStore.getState().onVisitorsChanged(prev, useHomeStore.getState().visitors);
+    });
+    room.onMessage(EVENT.HOME_VISIT_RESULT, (event: HomeVisitResultEvent) => {
+      useHomeInviteStore.getState().receiveVisitResult(event);
+    });
+    room.onMessage(EVENT.HOME_INVITES_SYNC, (event: HomeInvitesSyncEvent) => {
+      useHomeInviteStore.getState().receiveSentSync(event);
     });
     room.onMessage(EVENT.VILLAGE_INFO, (info: VillageInfoEvent) => {
       useProgressStore.getState().setVillage(info);
@@ -367,6 +554,10 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.GATHER_STATE, (event: GatherStateEvent) => {
       useActivityStore.getState().receiveGatherState(event.cooldowns ?? {}, event.serverNow);
+    });
+    // 집 입장·퇴장 결과 (화면 전환이 기다리고 있다)
+    room.onMessage(EVENT.SPACE_RESULT, (event: SpaceResultEvent) => {
+      receiveSpaceResult(event);
     });
     room.onDrop(() => {
       useNetworkStore.setState({ status: 'reconnecting', detail: '연결이 잠깐 끊겼어요. 다시 연결하는 중…' });
@@ -488,10 +679,25 @@ export class VillageConnection {
         (w.__lfJumps ??= []).push({ name: p.name, isSelf, jumpSeq, t: Math.round(now), played: !isSelf && seen !== undefined });
         if (w.__lfJumps.length > 200) w.__lfJumps.shift();
       }
+      const space = p.space ?? '';
+      const furnitureAction = p.furnitureAction === 'sit' || p.furnitureAction === 'lie' ? p.furnitureAction : '';
+      const furnitureId = furnitureAction ? p.furnitureId ?? '' : '';
+      const furnitureSpot = furnitureAction ? p.furnitureSpot ?? 0 : 0;
+      const prevSpace = this.seenSpace.get(sessionId);
+      this.seenSpace.set(sessionId, space);
       if (isSelf) {
-        this.pendingSelf = { x: p.x, z: p.z, lastInputSeq: p.lastInputSeq, fresh: this.freshJoin || !!this.pendingSelf?.fresh };
+        const seat = furnitureAction ? `${furnitureAction}|${furnitureId}|${furnitureSpot}` : '';
+        this.pendingSelf = { x: p.x, z: p.z, lastInputSeq: p.lastInputSeq, fresh: this.freshJoin || !!this.pendingSelf?.fresh, space, rotY: p.rotY, seat };
         this.freshJoin = false;
+        const prevSpace = useNetworkStore.getState().selfSpace;
+        if (prevSpace !== space) {
+          useNetworkStore.setState({ selfSpace: space });
+          // 손님으로 있던 집에서 벗어났으면 방문 상태 정리 (방문 끝 알림이 오지 못한 경우도)
+          useGuestHomeStore.getState().onSpaceChange(prevSpace, space);
+        }
       } else {
+        // 다른 공간으로 옮겨 간 사람: 예전 공간의 위치 기록은 버린다
+        if (prevSpace !== undefined && prevSpace !== space) this.buffers.delete(sessionId);
         let buffer = this.buffers.get(sessionId);
         if (!buffer) {
           buffer = new SnapshotBuffer();
@@ -508,6 +714,10 @@ export class VillageConnection {
         connected: p.connected,
         emote: isEmote(p.emote) ? p.emote : '',
         action: p.action && isPlayerAction(p.action) ? p.action : '',
+        space,
+        furnitureAction,
+        furnitureId,
+        furnitureSpot,
         isSelf,
       });
     });
@@ -532,12 +742,13 @@ export class VillageConnection {
       if (!state.players.has(id)) {
         this.seenJumpSeq.delete(id);
         this.remoteJumpAt.delete(id);
+        this.seenSpace.delete(id);
       }
     }
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });

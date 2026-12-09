@@ -41,6 +41,7 @@ export function createGameServer(env: ServerEnv, services: Services) {
   VillageRoom.verifier = services.verifyAccess;
   VillageRoom.playerRepo = services.players;
   VillageRoom.activityRepo = services.activities;
+  VillageRoom.homeRepo = services.homes;
   restrictCors(env.CLIENT_ORIGINS);
 
   /** 권한이 해제된 사용자가 지금 마을에 있으면 바로 내보낸다 */
