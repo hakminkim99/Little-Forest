@@ -2176,8 +2176,17 @@ button {
     padding-left: calc(var(--joy-size) + var(--controls-gap));
     padding-right: calc(var(--jump-size) + var(--controls-gap));
   }
+  /* 채팅창이 화면 가운데(내 캐릭터가 서는 곳)까지 넓어지거나 위로 커지면 캐릭터를 가린다
+     → 왼쪽 아래 구석에만 작게: 너비는 화면 가운데에서 200px 앞까지, 목록은 두 줄 정도 */
+  .hud.touch .chat-window {
+    width: clamp(170px, calc(50vw - 200px), 230px);
+  }
   .hud.touch .chat-list {
-    max-height: 72px;
+    max-height: 44px;
+  }
+  /* 좁아진 입력칸에 자리를 주려고 글자 수는 넘쳤을 때만 보여 준다 (넘치면 보내기 버튼도 꺼짐) */
+  .hud.touch .chat-count:not(.over) {
+    display: none;
   }
   /* 위쪽 제목·친구 목록을 세로로 쌓으면 아래 HUD(채팅 + 캐릭터 카드·감정 버튼)가 화면 밖으로 밀려난다
      (812×375 에서 감정 버튼이 아래로 잘림) → 가로로 나란히 두고, 친구가 많아도 목록은 스크롤 */
