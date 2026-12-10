@@ -865,13 +865,23 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 인사하는 쪽이 상대를 바라보며 손을 흔든다
     from.rotY = Math.atan2(to.x - from.x, to.z - from.z);
     this.setEmote(client.sessionId, 'wave');
-    this.publish({
-      kind: 'greet',
+    const event = {
+      kind: 'greet' as const,
       ...this.who(client.sessionId, from),
       targetUserId: to.userId,
       targetSessionId,
       targetName: to.name,
-    });
+    };
+    // 개인 집 안의 인사는 같은 집 안 사람에게만 (서버가 가진 공간 기준). 방 전체 방송·최근 기록에는 남기지 않는다
+    // → 마을·다른 집 사람은 누가 누구 집에 함께 있는지 알 수 없다. 마을·공용 집 인사는 지금처럼 모두에게
+    if (isHomeSpace(from.space)) {
+      const stamped = this.history.stamp(event);
+      for (const c of this.clients) {
+        if (this.state.players.get(c.sessionId)?.space === from.space) c.send(EVENT.SOCIAL, stamped);
+      }
+      return;
+    }
+    this.publish(event);
   }
 
   /** 같은 방(=같은 마을) 모두에게 보내고 최근 기록에 남긴다 */

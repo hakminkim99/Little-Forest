@@ -512,14 +512,18 @@ export class VillageConnection {
     room.onMessage(EVENT.HOME_INVITE_UPDATE, (event: HomeInviteUpdateEvent) => {
       useHomeInviteStore.getState().receiveUpdate(event);
     });
+    // 손님 방문 메시지는 지금 연결된 방의 것만 받는다 (끝난 예전 방의 늦은 메시지가 새 연결의 손님 상태를 바꾸지 않게)
     room.onMessage(EVENT.VISIT_HOME, (event: VisitHomeEvent) => {
+      if (this.room !== room) return;
       // 팝업이 닫혀 있어도(다른 창에서 수락 등) 방문은 그대로 처리한다
       if (useGuestHomeStore.getState().receiveVisit(event)) useHomeInviteStore.getState().onVisitStarted();
     });
     room.onMessage(EVENT.HOME_LAYOUT_UPDATE, (event: HomeLayoutUpdateEvent) => {
+      if (this.room !== room) return;
       useGuestHomeStore.getState().receiveLayout(event);
     });
     room.onMessage(EVENT.HOME_VISIT_ENDED, (event: HomeVisitEndedEvent) => {
+      if (this.room !== room) return;
       // 실내 등록은 내 공간이 마을로 바뀐 뒤 onSpaceChange 가 푼다 (그 전에 풀면 한 프레임 동안 실내 규칙이 사라진다).
       // 이미 바뀌었으면 여기서 바로 정리
       if (useNetworkStore.getState().selfSpace !== event.space) useGuestHomeStore.getState().end(event.space);
@@ -574,6 +578,10 @@ export class VillageConnection {
       this.buffers.clear();
     this.clearJumps();
       useNetworkStore.setState({ players: [], selfSessionId: null, pingMs: null });
+      // 연결이 완전히 끝났다 (잠깐 끊김은 onDrop → onReconnect 로 오고 여기로 오지 않는다).
+      // 손님 방문은 그 연결과 함께 끝난다: 남의 집 배치·주인 이름·실내 등록을 지운다.
+      // 새 연결에서 서버가 방문을 이어 주는 경우(다른 창 인계 등)에는 VISIT_HOME 이 다시 와서 새로 만든다
+      useGuestHomeStore.getState().reset();
       if (this.disposed) return;
       if (code === CLOSE_CODES.ACCESS_REVOKED) {
         useNetworkStore.setState({ status: 'rejected', detail: '마을 관리자가 이 계정의 마을 접근 권한을 해제했어요.' });

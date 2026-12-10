@@ -74,6 +74,11 @@ export class SocialHistory {
     return full;
   }
 
+  /** 번호·시각만 붙이고 기록에는 남기지 않는다 (개인 집 안 인사처럼 일부에게만 보내는 이벤트용 — 번호는 add 와 같은 순서를 쓴다) */
+  stamp(event: Omit<SocialEvent, 'id' | 'at'>, at = Date.now()): SocialEvent {
+    return { ...event, id: this.nextId++, at };
+  }
+
   recent(): SocialEvent[] {
     return [...this.events];
   }

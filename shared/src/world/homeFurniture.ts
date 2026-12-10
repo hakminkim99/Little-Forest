@@ -105,10 +105,22 @@ export function parseHomeFurniture(raw: unknown): HomeFurniture | null {
     kind: r.kind as HomeFurnitureKind,
     x: Number(r.x),
     z: Number(r.z),
-    rotY: Number(r.rotY),
+    rotY: exactRotY(Number(r.rotY)),
     variant: r.variant === null || r.variant === undefined ? null : (r.variant as string),
   };
   return checkHomeFurniture(row).ok ? row : null;
+}
+
+/**
+ * DB 에서 읽은 회전값이 90° 단계에 아주 가까우면 정확한 값으로 맞춘다.
+ * rot_y 는 real(float4) 이고, 실제 Supabase(PostgREST)는 real 을 유효숫자 6자리로 돌려준다 (−π/2 → −1.5708, π → 3.14159).
+ * 그 오차를 그대로 쓰면 벽에 딱 붙은 가구가 방 밖으로 0.000002 튀어나온 것으로 계산되어 배치에서 빠진다.
+ * 회전은 90° 단계로만 저장되므로 정보가 바뀌지 않는다. π 와 −π 는 원래 부호를 지킨다. 단계가 아니면 그대로 둔다.
+ */
+function exactRotY(rotY: number): number {
+  const step = homeRotStepOf(rotY);
+  if (step === null) return rotY;
+  return step === 2 && rotY < 0 ? -Math.PI : HOME_ROT_STEPS[step];
 }
 
 /** 가구 한 줄 → 크기까지 정해진 가구 (크기·모양은 FURNITURE_SPECS 에서만) */

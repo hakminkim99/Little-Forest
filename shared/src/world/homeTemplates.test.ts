@@ -142,4 +142,37 @@ describe('개인 집 가구 한 줄 규칙', () => {
     const piece = homeFurniturePiece({ ...ok, kind: 'sofa' });
     expect([piece.width, piece.depth, piece.solid]).toEqual([FURNITURE_SPECS.sofa.width, FURNITURE_SPECS.sofa.depth, true]);
   });
+
+  it('실제 Supabase 처럼 real 값이 유효숫자 6자리로 와도 기본 가구가 하나도 빠지지 않고, 회전은 정확한 90° 값이 된다', () => {
+    // Supabase(PostgREST)는 real(float4) 을 6자리로 돌려준다: −π/2 → −1.5708, π → 3.14159 (로컬 PGlite 는 −1.5707964)
+    const six = (v: number) => Number(Math.fround(v).toPrecision(6));
+    const raw = template.furniture.map((f, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      kind: f.kind,
+      x: six(f.x),
+      z: six(f.z),
+      rotY: six(f.rotY),
+      variant: null,
+    }));
+    // 반올림된 회전으로는 벽에 붙은 가구(책상·주방 선반)가 방 밖으로 계산된다 — 이 테스트가 지키는 상황
+    expect(raw.filter((r) => !checkHomeFurniture(r).ok).map((r) => r.kind).sort()).toEqual(['desk', 'kitchenShelf']);
+    const parsed = raw.map(parseHomeFurniture);
+    expect(parsed.every((p) => p !== null)).toBe(true);
+    expect(parsed).toHaveLength(template.furniture.length);
+    // 템플릿과 똑같은 회전값으로 돌아온다
+    expect(parsed.map((p) => p!.rotY)).toEqual(template.furniture.map((f) => f.rotY));
+    expect(checkHomeLayout(parsed as HomeFurniture[]).ok).toBe(true);
+  });
+
+  it('DB 회전값 맞추기: π 와 −π 는 부호를 지키고, 90° 단계가 아닌 값은 그대로 둔다', () => {
+    const at = (rotY: number) => parseHomeFurniture({ ...ok, x: 0, z: 0, rotY })?.rotY;
+    expect(at(3.14159)).toBe(Math.PI);
+    expect(at(-3.14159)).toBe(-Math.PI);
+    expect(at(1.5708)).toBe(Math.PI / 2);
+    expect(at(-1.5708)).toBe(-Math.PI / 2);
+    expect(at(0.000001)).toBe(0);
+    expect(at(0.3)).toBe(0.3);
+    // 범위 밖은 여전히 버린다
+    expect(at(3.2)).toBeUndefined();
+  });
 });

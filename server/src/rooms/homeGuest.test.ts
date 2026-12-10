@@ -39,6 +39,7 @@ import {
   type MyHomeEvent,
   type PlayerDataEvent,
   type RejectedEvent,
+  type SocialEvent,
   type SpaceResultEvent,
   type VisitHomeEvent,
 } from '@little-forest/shared';
@@ -114,6 +115,8 @@ interface Joined {
   ended: HomeVisitEndedEvent[];
   visitors: HomeVisitorsEvent[];
   kicks: HomeVisitResultEvent[];
+  social: SocialEvent[];
+  history: SocialEvent[][];
 }
 
 /** 이 테스트에서 연 연결 (실패해도 다음 테스트가 가득 찬 방을 만나지 않게 끝나면 모두 닫는다) */
@@ -135,6 +138,8 @@ function listen(room: ClientRoom<any, any>, member: Member): Joined {
     ended: [],
     visitors: [],
     kicks: [],
+    social: [],
+    history: [],
   };
   opened.push(j);
   room.onMessage(EVENT.REJECTED, (e: RejectedEvent) => j.rejected.push(e));
@@ -149,7 +154,9 @@ function listen(room: ClientRoom<any, any>, member: Member): Joined {
   room.onMessage(EVENT.HOME_VISIT_ENDED, (e: HomeVisitEndedEvent) => j.ended.push(e));
   room.onMessage(EVENT.HOME_VISITORS, (e: HomeVisitorsEvent) => j.visitors.push(e));
   room.onMessage(EVENT.HOME_VISIT_RESULT, (e: HomeVisitResultEvent) => j.kicks.push(e));
-  for (const t of [EVENT.VILLAGE_INFO, EVENT.SOCIAL_HISTORY, EVENT.SOCIAL, EVENT.GATHER_STATE, EVENT.SAVE_STATUS]) room.onMessage(t, () => undefined);
+  room.onMessage(EVENT.SOCIAL, (e: SocialEvent) => j.social.push(e));
+  room.onMessage(EVENT.SOCIAL_HISTORY, (e: SocialEvent[]) => j.history.push(e));
+  for (const t of [EVENT.VILLAGE_INFO, EVENT.GATHER_STATE, EVENT.SAVE_STATUS]) room.onMessage(t, () => undefined);
   return j;
 }
 
@@ -571,6 +578,76 @@ describe('StateView', () => {
     await until(() => sees(c, d) && !sees(d, a));
     expect(sees(c, a)).toBe(false);
     await leaveAll(a, b, d, c);
+  });
+});
+
+describe('인사 이벤트 범위 (4-11단계)', () => {
+  /** 서버가 가진 위치를 옮긴다 (인사 거리 맞추기용) */
+  function standBeside(j: Joined, other: Joined, dx: number) {
+    const p = serverPlayer(j);
+    const o = serverPlayer(other);
+    p.x = o.x + dx;
+    p.z = o.z;
+  }
+  const greets = (j: Joined) => j.social.filter((e) => e.kind === 'greet');
+
+  it('개인 집 안 인사는 같은 집 사람(주인·손님)에게만, 마을·다른 집 사람과 최근 기록에는 없다. 마을 인사는 지금처럼 모두에게', async () => {
+    const { j: a } = await inHome('인사주인');
+    const { j: e } = await inHome('인사옆집');
+    const b = await join(await newMember('인사손님1'));
+    const d = await join(await newMember('인사손님2'));
+    const c = await join(await newMember('인사마을1'));
+    const f = await join(await newMember('인사마을2'));
+    await visit(a, b);
+    await visit(a, d);
+    const homeSpace = serverPlayer(a).space;
+    expect(serverPlayer(e).space).not.toBe(homeSpace);
+    const cMark = receivedCount(c);
+    const fMark = receivedCount(f);
+    const eMark = receivedCount(e);
+
+    // 1) 주인 → 손님1: 주인·손님1·손님2 가 받는다
+    standBeside(a, b, 0.6);
+    a.room.send(MESSAGE.GREET, { targetSessionId: b.room.sessionId });
+    await until(() => [a, b, d].every((j) => greets(j).some((g) => g.sessionId === a.room.sessionId)));
+    const g1 = greets(b).find((g) => g.sessionId === a.room.sessionId)!;
+    // 받는 형식은 마을 인사와 같다
+    expect(g1).toMatchObject({ kind: 'greet', name: '인사주인', targetName: '인사손님1', targetSessionId: b.room.sessionId, targetUserId: b.member.userId });
+    expect(typeof g1.id).toBe('number');
+    expect(typeof g1.at).toBe('number');
+
+    // 2) 손님1 → 주인 (메시지에 공간·집·사용자 id 를 위조해 넣어도 범위는 서버가 가진 공간으로 정해진다)
+    standBeside(b, a, 0.6);
+    b.room.send(MESSAGE.GREET, { targetSessionId: a.room.sessionId, space: '', homeId: 'x', userId: c.member.userId, ownerId: c.member.userId });
+    await until(() => [a, d].every((j) => greets(j).some((g) => g.sessionId === b.room.sessionId)));
+    expect(greets(b).some((g) => g.sessionId === b.room.sessionId)).toBe(true);
+
+    // 3) 마을 사람이 집 안 사람에게 인사하려 해도 (공간을 위조해도) 거절된다
+    c.room.send(MESSAGE.GREET, { targetSessionId: a.room.sessionId, space: homeSpace });
+    await until(() => c.rejected.some((r) => r.action === 'greet'));
+
+    // 4) 마을 인사: 마을 사람·집 안 사람 모두에게 (기존 동작 그대로) + 최근 기록에 남는다
+    standBeside(c, f, 0.6);
+    c.room.send(MESSAGE.GREET, { targetSessionId: f.room.sessionId });
+    await until(() => [a, b, d, e, f, c].every((j) => greets(j).some((g) => g.sessionId === c.room.sessionId)));
+
+    // 마을(C·F)·다른 집(E) 사람은 집 안 인사를 받지 않았다 — 메시지에도, 날것의 바이트에도 집 안 사람 이름이 없다
+    for (const j of [c, f, e]) {
+      expect(greets(j).filter((g) => g.sessionId === a.room.sessionId || g.sessionId === b.room.sessionId)).toEqual([]);
+    }
+    for (const [j, mark] of [[c, cMark], [f, fMark], [e, eMark]] as const) {
+      const raw = received(j, mark);
+      expect(raw.includes(Buffer.from('인사주인'))).toBe(false);
+      expect(raw.includes(Buffer.from('인사손님1'))).toBe(false);
+    }
+
+    // 나중에 들어온 사람이 받는 최근 기록에도 집 안 인사는 없고 마을 인사는 있다
+    const late = await join(await newMember('인사늦게'));
+    await until(() => late.history.length > 0);
+    const hist = late.history.at(-1)!.filter((h) => h.kind === 'greet');
+    expect(hist.some((h) => h.sessionId === c.room.sessionId)).toBe(true);
+    expect(hist.some((h) => h.sessionId === a.room.sessionId || h.sessionId === b.room.sessionId)).toBe(false);
+    await leaveAll(a, e, b, d, c, f, late);
   });
 });
 

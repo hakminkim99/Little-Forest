@@ -9,6 +9,7 @@ import {
   FURNITURE_SPECS,
   HOME_FURNITURE_KINDS,
   HOME_MAX_FURNITURE,
+  checkHomeLayout,
   furnitureFor,
   getHomeTemplate,
   type FurnitureKind,
@@ -104,6 +105,33 @@ describe('개인 집 만들기', () => {
     expect(await homeCount(a)).toBe(0);
     expect(await furnitureCount(r.home.homeId)).toBe(0);
     expect((await pg.query('select 1 from public.owned_furniture where user_id = $1', [a])).rows).toHaveLength(0);
+  });
+});
+
+describe('실제 Supabase 의 숫자 형식', () => {
+  it('real 값을 유효숫자 6자리로 돌려줘도(−π/2 → −1.5708) 기본 가구 17개가 모두 오고 회전은 템플릿과 같다', async () => {
+    // 실제 Supabase(PostgREST)는 real(float4) 을 6자리로 돌려준다. 로컬 PGlite 는 그렇지 않아 같은 모양으로 바꿔 흉내 낸다
+    const six = (v: unknown) => (typeof v === 'number' ? Number(v.toPrecision(6)) : v);
+    const round = (home: any) =>
+      home && Array.isArray(home.furniture)
+        ? { ...home, furniture: home.furniture.map((f: any) => ({ ...f, x: six(f.x), z: six(f.z), rotY: six(f.rotY) })) }
+        : home;
+    const supabaseLike: Db = {
+      rpc: async <T,>(fn: string, args: Record<string, unknown>) => {
+        const r: any = await db.rpc(fn, args);
+        return (r && r.home ? { ...r, home: round(r.home) } : r) as T;
+      },
+    };
+    const userId = await newUser();
+    const r = await homeRepo(supabaseLike).getOrCreateHome(userId);
+    if (!r.ok) throw new Error('생성 실패');
+    expect(r.home.furniture.map((f) => f.kind)).toEqual(template.furniture.map((f) => f.kind));
+    expect(r.home.furniture.map((f) => f.rotY)).toEqual(template.furniture.map((f) => f.rotY));
+    expect(checkHomeLayout(r.home.furniture).ok).toBe(true);
+    // 편집 결과(같은 반올림)에서도 빠지지 않는다
+    const moved = await homeRepo(supabaseLike).moveFurniture(userId, 0, r.home.furniture[0].id, r.home.furniture[0].x, r.home.furniture[0].z, 0);
+    if (!moved.ok) throw new Error(`편집 실패: ${moved.code}`);
+    expect(moved.home.furniture).toHaveLength(template.furniture.length);
   });
 });
 
