@@ -114,6 +114,12 @@ export const VillageState = schema(
     villagers: t.map(VillagerState),
     /** 텃밭 칸 id → 칸 */
     garden: t.map(GardenPlotState),
+    /**
+     * 지금 사라져 있는 채집 장소 (Stage 5-1): spotId → true. 없는 장소는 나와 있는 것이다.
+     * 장소 목록·위치는 공용 정의(GATHER_SPOTS)에만 있고, 다시 나타나는 시각은 서버 메모리(GatherSystem)에만 있다.
+     * 마을 전체가 같은 값을 받는다 (공용 장소 id 뿐이라 개인 정보가 없다).
+     */
+    gatherDepleted: t.map('boolean'),
   },
   'VillageState',
 );

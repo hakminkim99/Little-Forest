@@ -54,8 +54,8 @@ interface ActivityState {
   talkPending: VillagerId | null;
   fishing: FishingPhase;
   biteUntil: number;
-  /** spotId → 다시 딸 수 있는 시각 (내 시계 기준 ms) */
-  cooldowns: Record<string, number>;
+  /** 지금 사라져 있는 채집 장소 (마을 공유, 방 상태 gatherDepleted 그대로) */
+  gatherDepleted: ReadonlySet<string>;
   rewards: RewardToast[];
   /** 내 시계 - 서버 시계 (텃밭 자라는 시간 계산용) */
   clockOffset: number;
@@ -67,7 +67,8 @@ interface ActivityState {
   advanceDialogue: () => void;
   closeDialogue: () => void;
   setFishing: (phase: FishingPhase, biteWindowMs?: number) => void;
-  receiveGatherState: (cooldowns: Record<string, number>, serverNow: number) => void;
+  setGatherDepleted: (ids: ReadonlySet<string>) => void;
+  receiveGatherState: (serverNow: number) => void;
   receiveResult: (e: ActivityResultEvent) => void;
   dismissReward: (id: number) => void;
   reset: () => void;
@@ -90,7 +91,7 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
   talkPending: null,
   fishing: 'idle',
   biteUntil: 0,
-  cooldowns: {},
+  gatherDepleted: new Set(),
   rewards: [],
   clockOffset: 0,
 
@@ -134,19 +135,14 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
     set({ fishing: phase, biteUntil: phase === 'bite' ? Date.now() + biteWindowMs : 0 });
   },
 
-  receiveGatherState: (cooldowns, serverNow) => {
-    // 서버 시각 → 내 시계로 옮겨 적는다 (두 시계가 달라도 남은 시간은 같게)
-    const offset = Date.now() - serverNow;
-    const mine: Record<string, number> = {};
-    for (const [id, at] of Object.entries(cooldowns)) mine[id] = at + offset;
-    set({ cooldowns: mine, clockOffset: offset });
+  setGatherDepleted: (gatherDepleted) => set({ gatherDepleted }),
+
+  receiveGatherState: (serverNow) => {
+    // 내 시계 - 서버 시계 (텃밭이 자라는 시간을 내 시계로 계산할 때 쓴다)
+    set({ clockOffset: Date.now() - serverNow });
   },
 
   receiveResult: (e) => {
-    if (e.cooldown) {
-      const offset = Date.now() - e.cooldown.serverNow;
-      set((s) => ({ cooldowns: { ...s.cooldowns, [e.cooldown!.spotId]: e.cooldown!.readyAt + offset } }));
-    }
     if (e.kind === 'fish') set({ fishing: 'idle', biteUntil: 0 });
     if (e.ok && e.reward && (e.reward.items.length || e.reward.currency)) {
       playSfx(e.kind === 'fish' ? 'splash' : 'pickup');
@@ -162,7 +158,7 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
   reset: () => {
     villagerTargets.clear();
     villagerShown.clear();
-    set({ villagers: [], garden: [], dialogue: null, talkPending: null, fishing: 'idle', biteUntil: 0, cooldowns: {}, rewards: [], clockOffset: 0 });
+    set({ villagers: [], garden: [], dialogue: null, talkPending: null, fishing: 'idle', biteUntil: 0, gatherDepleted: new Set(), rewards: [], clockOffset: 0 });
   },
 }));
 

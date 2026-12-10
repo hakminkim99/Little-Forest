@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { distanceToPolyline } from '../math';
 import { isCircleBlocked } from '../world/colliders';
-import { GARDEN, POND } from '../world/layout';
+import { BRIDGE, BUILDINGS, DECOR, GARDEN, HOME_GATE, PATHS, PLAZA, POND, RIVER, doorstep } from '../world/layout';
+import { WORLD_PROPS } from '../world/props';
+import { SPAWN_POINTS } from '../world/spawn';
 import {
   FISHING,
   GARDEN_GROW_MS,
   GARDEN_PLOTS,
   GATHER_SPOTS,
+  GROUND_GATHER_ITEMS,
   canFishFrom,
+  flowerItemFor,
+  isGroundGatherKind,
   gatherReward,
   getGatherSpot,
   harvestReward,
@@ -105,8 +111,8 @@ describe('텃밭', () => {
 describe('주민 대화', () => {
   const base: DialogueContext = { visits: 1, sinceLastTalkMs: null, hour: 14, playerName: '숲지기', progress: { inventory: [] }, gotRefill: false };
 
-  it('주민 셋은 종과 성격이 다르다', () => {
-    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'fox', 'rabbit']);
+  it('주민 다섯은 종과 성격이 다르다', () => {
+    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'cat', 'fox', 'rabbit', 'squirrel']);
     for (const v of VILLAGERS) expect(isCircleBlocked(v.home.x, v.home.z), v.id).toBe(false);
   });
   it('처음 만나면 자기소개 + 내 이름', () => {
@@ -135,5 +141,145 @@ describe('주민 대화', () => {
   });
   it('첫 선물은 정의된 아이템', () => {
     for (const gift of Object.values(FIRST_GIFTS)) for (const it of gift.items) expect(getCollectible(it.itemId)).toBeDefined();
+  });
+});
+
+describe('채집 장소 다시 나타나기 (Stage 5-1)', () => {
+  it('60~300초 사이에서 고르게 정한다 (양 끝 포함, 범위 밖 난수도 범위 안으로)', async () => {
+    const { rollGatherRespawnMs, GATHER_RESPAWN_MIN_MS, GATHER_RESPAWN_MAX_MS } = await import('./activities');
+    expect(GATHER_RESPAWN_MIN_MS).toBe(60_000);
+    expect(GATHER_RESPAWN_MAX_MS).toBe(300_000);
+    expect(rollGatherRespawnMs(() => 0)).toBe(60_000);
+    expect(rollGatherRespawnMs(() => 0.999_999_999)).toBe(300_000);
+    expect(rollGatherRespawnMs(() => -1)).toBe(60_000);
+    expect(rollGatherRespawnMs(() => 1)).toBe(300_000);
+    // 고른 분포: 4등분한 구간에 비슷한 수가 들어간다
+    const buckets = [0, 0, 0, 0];
+    const N = 4000;
+    for (let i = 0; i < N; i++) {
+      const ms = rollGatherRespawnMs(() => (i + 0.5) / N);
+      expect(ms).toBeGreaterThanOrEqual(60_000);
+      expect(ms).toBeLessThanOrEqual(300_000);
+      buckets[Math.min(3, Math.floor(((ms - 60_000) / 240_001) * 4))]++;
+    }
+    for (const b of buckets) expect(b).toBe(N / 4);
+  });
+});
+
+describe('땅 채집물 (Stage 5-2)', () => {
+  const ground = GATHER_SPOTS.filter((s) => isGroundGatherKind(s.kind));
+  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind));
+  const d = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  it('들꽃·버섯·나뭇가지가 8곳씩, id 는 겹치지 않고 종류 이름으로 시작한다', () => {
+    for (const kind of ['wildflower', 'mushroom', 'branch'] as const) {
+      const list = ground.filter((s) => s.kind === kind);
+      expect(list.map((s) => s.id)).toEqual(Array.from({ length: 8 }, (_, i) => `${kind}-${i}`));
+    }
+    expect(ground).toHaveLength(24);
+    expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
+    expect(GATHER_SPOTS).toHaveLength(178 + 24);
+  });
+
+  it('기존 178곳은 id·자리·손 닿는 거리가 그대로다 (main 과 같은 값)', () => {
+    expect(old).toHaveLength(178);
+    expect(old[0].id).toBe('flower-0');
+    expect(old.at(-1)!.id).toBe('bush-130');
+    const checksum = old.reduce((a, s) => a + s.x * 1.7 + s.z * 0.3 + s.reach, 0);
+    expect(checksum.toFixed(3)).toBe('2045.879');
+    // 새 장소가 기존 장소 순서 뒤에 붙는다 (기존 id 의 순서·뜻이 바뀌지 않음)
+    expect(GATHER_SPOTS.slice(0, 178)).toEqual(old);
+  });
+
+  it('길·강·다리·건물 입구·개인 집 문·연못·텃밭·소품·다른 채집 자리·입장 자리를 막지 않는다', () => {
+    for (const s of ground) {
+      expect(isCircleBlocked(s.x, s.z, 0.45), s.id).toBe(false);
+      expect(d(s, PLAZA), s.id).toBeGreaterThan(PLAZA.radius + 0.9);
+      for (const path of PATHS) expect(distanceToPolyline(s, path.points, path.closed), `${s.id} ${path.id}`).toBeGreaterThan(path.width / 2 + 0.5);
+      expect(distanceToPolyline(s, RIVER.points), s.id).toBeGreaterThan(RIVER.width / 2 + 1);
+      expect(d(s, BRIDGE), s.id).toBeGreaterThan(BRIDGE.length / 2 + 1);
+      expect(d(s, POND), s.id).toBeGreaterThan(POND.bankRadius + 0.9);
+      expect(d(s, GARDEN), s.id).toBeGreaterThan(3);
+      for (const b of BUILDINGS) expect(d(s, doorstep(b)), `${s.id} ${b.id}`).toBeGreaterThan(2.9);
+      expect(d(s, HOME_GATE), s.id).toBeGreaterThan(3.4);
+      expect(d(s, doorstep(HOME_GATE)), s.id).toBeGreaterThan(3.4);
+      for (const x of DECOR) expect(d(s, x), `${s.id} ${x.id}`).toBeGreaterThan(1.5);
+      for (const p of SPAWN_POINTS) expect(d(s, p), s.id).toBeGreaterThan(1.4);
+      for (const v of VILLAGERS) expect(d(s, v.home), `${s.id} ${v.id}`).toBeGreaterThan(1.4);
+      for (const f of WORLD_PROPS.flowers) expect(d(s, f), `${s.id} ${f.id}`).toBeGreaterThan(0.5);
+      for (const o of GATHER_SPOTS) if (o !== s) expect(d(s, o), `${s.id} ${o.id}`).toBeGreaterThan(Math.min(o.reach, s.reach) + 1);
+    }
+  });
+
+  it('자리마다 어울리는 곳: 버섯은 숲 나무 그늘, 들꽃은 꽃밭 밖 외곽', () => {
+    const trees = WORLD_PROPS.props.filter((p) => p.kind === 'roundTree' || p.kind === 'pineTree');
+    for (const s of ground.filter((g) => g.kind === 'mushroom')) {
+      expect(s.z, s.id).toBeLessThan(-11.5);
+      expect(trees.some((t) => d(s, t) < 0.45 * t.scale + 2), s.id).toBe(true);
+    }
+    for (const s of ground.filter((g) => g.kind === 'wildflower')) expect(Math.hypot(s.x, s.z), s.id).toBeGreaterThan(11);
+  });
+
+  it('한 번에 해당 아이템 1개를 준다. 아이템은 공용 정의(이름·설명·이모지·분류·판매 가능)가 있다', () => {
+    for (const s of ground) {
+      const r = gatherReward(s, Math.random);
+      expect(r).toEqual({ items: [{ itemId: GROUND_GATHER_ITEMS[s.kind as keyof typeof GROUND_GATHER_ITEMS], quantity: 1 }], currency: 0 });
+    }
+    expect(gatherReward(ground.find((s) => s.kind === 'wildflower')!, () => 0).items[0].itemId).toBe('wildflower');
+    expect(gatherReward(ground.find((s) => s.kind === 'mushroom')!, () => 0).items[0].itemId).toBe('mushroom');
+    expect(gatherReward(ground.find((s) => s.kind === 'branch')!, () => 0).items[0].itemId).toBe('branch');
+    for (const id of ['wildflower', 'mushroom', 'branch'] as const) {
+      const item = getCollectible(id)!;
+      expect(item.name.length).toBeGreaterThan(0);
+      expect(item.description.length).toBeGreaterThan(0);
+      expect(item.emoji.length).toBeGreaterThan(0);
+      expect(item.sellable).toBe(true);
+      expect(id).toMatch(/^[a-z0-9_]{1,40}$/); // DB 의 아이템 id 규칙
+    }
+    expect([getCollectible('wildflower')!.name, getCollectible('mushroom')!.name, getCollectible('branch')!.name]).toEqual(['들꽃', '버섯', '나뭇가지']);
+  });
+
+  it('기존 채집 장소의 보상은 그대로다', () => {
+    const one = (kind: string) => old.find((s) => s.kind === kind)!;
+    expect(gatherReward(one('fruitTree'), () => 0).items[0].itemId).toBe('apple');
+    expect(gatherReward(one('fruitTree'), () => 0).items[0].quantity).toBe(1);
+    expect(gatherReward(one('berryBush'), () => 0).items[0]).toEqual({ itemId: 'raspberry', quantity: 2 });
+    expect(gatherReward(one('pineTree'), () => 0).items[0].itemId).toBe('pinecone');
+    expect(gatherReward(one('oakTree'), () => 0)).toEqual({ items: [], currency: 2 });
+    const flower = one('flower');
+    expect(gatherReward(flower, () => 0.9).items).toEqual([{ itemId: flowerItemFor(flower.color ?? 0), quantity: 1 }]);
+  });
+});
+
+describe('새 주민 나루·보리 (Stage 5-2)', () => {
+  const base: DialogueContext = { visits: 0, sinceLastTalkMs: null, hour: 13, playerName: '숲지기', progress: null, gotRefill: false };
+  it('나루는 고양이, 보리는 다람쥐. 집은 걸을 수 있는 곳이고 다른 주민과 산책 구역이 겹치지 않는다', () => {
+    const naru = VILLAGERS.find((v) => v.id === 'naru')!;
+    const bori = VILLAGERS.find((v) => v.id === 'bori')!;
+    expect([naru.name, naru.species]).toEqual(['나루', 'cat']);
+    expect([bori.name, bori.species]).toEqual(['보리', 'squirrel']);
+    for (const v of [naru, bori]) {
+      expect(isCircleBlocked(v.home.x, v.home.z, 0.5), v.id).toBe(false);
+      expect(v.id).toMatch(/^[a-z0-9_]{1,20}$/); // DB 의 주민 id 규칙
+      for (const o of VILLAGERS) if (o !== v) expect(Math.hypot(v.home.x - o.home.x, v.home.z - o.home.z)).toBeGreaterThan(v.wanderRadius + o.wanderRadius);
+      expect(Math.hypot(v.home.x - HOME_GATE.x, v.home.z - HOME_GATE.z)).toBeGreaterThan(v.wanderRadius + 3);
+    }
+  });
+  it('처음 만나면 정해진 첫 대사, 선물은 없다', () => {
+    expect(pickDialogue('naru', base)).toEqual(['안녕! 나는 나루야. 숲에는 신기한 것들이 정말 많아. 천천히 둘러봐!']);
+    expect(pickDialogue('bori', base)).toEqual(['안녕! 나는 보리야. 숲을 돌아다니면서 이것저것 모아보는 걸 좋아해!']);
+    expect(FIRST_GIFTS.naru).toBeUndefined();
+    expect(FIRST_GIFTS.bori).toBeUndefined();
+  });
+  it('다시 만나면 기본 대화가 이어지고 이름이 들어간다', () => {
+    for (const id of ['naru', 'bori'] as const) {
+      expect(topicCount(id)).toBeGreaterThan(0);
+      for (let visits = 1; visits <= 4; visits++) {
+        const lines = pickDialogue(id, { ...base, visits, sinceLastTalkMs: 3_600_000 });
+        expect(lines.length).toBeGreaterThan(1);
+        expect(lines.join(' ')).not.toContain('{name}');
+      }
+      expect(pickDialogue(id, { ...base, visits: 2, sinceLastTalkMs: 1000 }).join(' ')).toContain('숲지기');
+    }
   });
 });

@@ -180,13 +180,12 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
   }
 
   if (online) {
-    // 꽃·열매 (내가 딴 곳은 다시 자랄 때까지 제외)
-    const { cooldowns } = useActivityStore.getState();
-    const now = Date.now();
+    // 꽃·열매 (누가 따서 사라진 곳은 다시 나타날 때까지 제외 — 마을 공유)
+    const { gatherDepleted } = useActivityStore.getState();
     for (const spot of GATHER_SPOTS) {
       if (Math.abs(spot.x - x) > 3 || Math.abs(spot.z - z) > 3) continue;
       const d = Math.hypot(x - spot.x, z - spot.z);
-      if (d > spot.reach || d >= bestDist || cooldowns[spot.id] > now) continue;
+      if (d > spot.reach || d >= bestDist || gatherDepleted.has(spot.id)) continue;
       const label =
         spot.kind === 'flower'
           ? `${getCollectible(flowerItemFor(spot.color ?? 0))?.name ?? '꽃'} 따기`

@@ -6,6 +6,7 @@
  *  - 얻는 것은 서버가 정하고, DB 함수가 저장에 성공해야만 "얻었어요" 알림과 가방이 바뀐다
  *  - 한 사람의 DB 작업은 한 번에 하나만 (연타해도 두 번 처리되지 않음)
  *  - 캐릭터 동작(낚싯대·손 뻗기·물뿌리개)은 방 상태(PlayerState.action)로 모두에게 보인다
+ *  - 채집 장소는 마을 공유 (Stage 5-1, GatherSystem): 한 번 나와 있을 때 한 사람만 딸 수 있다
  */
 import type { Client } from '@colyseus/core';
 import {
@@ -17,7 +18,6 @@ import {
   GARDEN_PLOTS,
   GARDEN_REACH,
   GATHER_ACTION_MS,
-  GATHER_INFO,
   SEED_ITEM,
   SEED_REFILL,
   SEED_REFILL_COOLDOWN_S,
@@ -34,6 +34,7 @@ import {
   plotNeedsWater,
   plotStage,
   rollFish,
+  rollGatherRespawnMs,
   withJosa,
   type ActivityResultEvent,
   type FishBiteEvent,
@@ -41,6 +42,7 @@ import {
   type GatherStateEvent,
   type PlayerAction,
   type PlayerProgress,
+  type Random,
   type RejectedEvent,
   type Reward,
   type SaveStatusEvent,
@@ -50,6 +52,7 @@ import {
 } from '@little-forest/shared';
 import type { ActivityRepo } from '../../db/activityRepo';
 import { GardenPlotState, type PlayerState, type VillageState } from '../schema/VillageState';
+import { GatherSystem } from './gatherSystem';
 import type { VillagerSystem } from './villagerSystem';
 
 /** 테스트에서 기다리는 시간을 줄일 수 있도록 (운영 값은 shared 의 상수) */
@@ -57,13 +60,22 @@ export interface ActivityTiming {
   fishBiteDelayMs: (random: () => number) => number;
   reelWindowMs: number;
   gardenGrowMs: number;
+  /** 채집 장소가 다시 나타나기까지 (운영 = 60~300초 무작위) */
+  gatherRespawnMs: (random: Random) => number;
 }
 
 export const DEFAULT_TIMING: ActivityTiming = {
   fishBiteDelayMs: fishBiteDelay,
   reelWindowMs: FISHING.reelWindowMs,
   gardenGrowMs: GARDEN_GROW_MS,
+  gatherRespawnMs: rollGatherRespawnMs,
 };
+
+/**
+ * 채집 보상 저장(lf_gather)에 넘기는 사람별 쿨타임 (초).
+ * 다시 나타나는 시각은 GatherSystem(마을 공유)이 정한다. DB 쪽은 같은 요청이 겹쳐 두 번 저장되는 것만 막는 마지막 안전장치다.
+ */
+const GATHER_DB_GUARD_S = 1;
 
 export interface ActivityHost {
   villageId: string;
@@ -83,7 +95,7 @@ interface FishingSession {
   timers: { clear(): void }[];
 }
 
-const VILLAGER_GREETING: Record<string, VillagerAction> = { rabbit: 'hop', bear: 'wave', fox: 'happy' };
+const VILLAGER_GREETING: Record<string, VillagerAction> = { rabbit: 'hop', bear: 'wave', fox: 'happy', cat: 'wave', squirrel: 'hop' };
 
 const GARDEN_ERRORS: Record<string, string> = {
   not_member: '이 마을 구성원만 할 수 있어요.',
@@ -100,8 +112,16 @@ export class Activities {
   /** DB 작업 중인 사람 (sessionId) */
   private busy = new Set<string>();
   private actionTimers = new Map<string, { clear(): void }>();
+  /** 마을 공유 채집 장소 (Stage 5-1) */
+  readonly gatherNodes: GatherSystem;
 
-  constructor(private host: ActivityHost) {}
+  constructor(private host: ActivityHost) {
+    this.gatherNodes = new GatherSystem(host.state.gatherDepleted, {
+      now: () => host.now(),
+      random: () => host.random(),
+      respawnMs: (random) => host.timing.gatherRespawnMs(random),
+    });
+  }
 
   // ───────────── 방 수명주기 ─────────────
 
@@ -112,14 +132,19 @@ export class Activities {
     for (const p of r.plots) this.putPlot(p);
   }
 
-  /** 입장할 때: 내 채집 쿨타임 */
-  async sendGatherState(client: Client, userId: string): Promise<void> {
-    try {
-      const r = await this.host.repo.getGatherState(userId, this.host.villageId);
-      if (r.ok) client.send(EVENT.GATHER_STATE, { cooldowns: r.cooldowns, serverNow: r.now } satisfies GatherStateEvent);
-    } catch (e) {
-      console.error(`[village ${this.host.villageId}] 채집 상태 불러오기 실패:`, e);
-    }
+  /** 입장할 때: 서버 시각 (채집 장소 상태는 방 상태 gatherDepleted 로 따로 간다) */
+  sendGatherState(client: Client): void {
+    client.send(EVENT.GATHER_STATE, { serverNow: this.host.now() } satisfies GatherStateEvent);
+  }
+
+  /** 서버 틱마다 한 번: 시각이 지난 채집 장소를 다시 나타나게 한다 */
+  stepWorld(): void {
+    this.gatherNodes.step(this.host.now());
+  }
+
+  /** 방을 닫을 때 */
+  dispose(): void {
+    this.gatherNodes.dispose();
   }
 
   /** 서버 틱마다: 걷기 시작하면 하던 활동을 멈춘다 */
@@ -158,7 +183,7 @@ export class Activities {
       const refill = villagerId === 'gomdol' ? { reward: SEED_REFILL, item: SEED_ITEM, cooldownS: SEED_REFILL_COOLDOWN_S } : null;
       let r;
       try {
-        r = await this.host.repo.talkVillager(player.userId, this.host.villageId, villagerId, FIRST_GIFTS[villagerId], refill);
+        r = await this.host.repo.talkVillager(player.userId, this.host.villageId, villagerId, FIRST_GIFTS[villagerId] ?? null, refill);
       } catch (e) {
         console.error(`[village ${this.host.villageId}] 주민 대화 저장 실패:`, e);
         client.send(EVENT.SAVE_STATUS, { ok: false, what: 'activity', message: '대화 기록을 저장하지 못했어요. 잠시 후 다시 말을 걸어 주세요.' } satisfies SaveStatusEvent);
@@ -252,33 +277,50 @@ export class Activities {
 
   // ───────────── 채집 ─────────────
 
+  /**
+   * 채집 요청 (Stage 5-1). 클라가 보내는 것은 장소 id 뿐이고, 나머지는 모두 서버가 확인·결정한다.
+   * 확인: 공용 정의에 있는 장소인가 → 앉거나 누워 있지 않은가 → 서버 위치로 손이 닿는가
+   *      → 하던 활동(낚시·다른 저장)이 없는가 → 지금 나와 있는가(마을 공유).
+   * 마을 안인지는 VillageRoom 이 먼저 확인한다 (집 안이면 여기까지 오지 않는다).
+   */
   async gather(client: Client, player: PlayerState, spotId: string): Promise<void> {
     const spot = getGatherSpot(spotId);
     if (!spot) return reject(client, { action: 'gather', reason: '여기에서는 딸 수 있는 게 없어요.' });
+    if (player.furnitureAction) return reject(client, { action: 'gather', reason: '앉거나 누운 채로는 딸 수 없어요.' });
     if (Math.hypot(player.x - spot.x, player.z - spot.z) > spot.reach + 0.5) {
       return reject(client, { action: 'gather', reason: '조금 더 가까이 가 주세요.' });
     }
     if (this.fishing.has(client.sessionId) || !this.begin(client.sessionId)) return;
+    // 같은 장소를 여럿이 동시에 요청해도 claim 은 동기라서 한 명만 통과한다
+    if (!this.gatherNodes.claim(spot.id)) {
+      this.end(client.sessionId);
+      client.send(EVENT.ACTIVITY_RESULT, {
+        kind: 'gather',
+        ok: false,
+        message: '누군가 먼저 따 갔어요. 조금 지나면 다시 자라요.',
+      } satisfies ActivityResultEvent);
+      return;
+    }
+    let confirmed = false;
     try {
       player.rotY = Math.atan2(spot.x - player.x, spot.z - player.z);
       this.setAction(client.sessionId, player, 'gather', GATHER_ACTION_MS);
       const reward = gatherReward(spot, () => this.host.random());
-      const info = GATHER_INFO[spot.kind];
-      const r = await this.host.repo.gather(player.userId, this.host.villageId, spot.id, reward, Math.round(info.cooldownMs / 1000));
-      const serverNow = this.host.now();
+      const r = await this.host.repo.gather(player.userId, this.host.villageId, spot.id, reward, GATHER_DB_GUARD_S);
       if (!r.ok) {
-        if (r.code === 'cooldown' && 'readyAt' in r) {
-          const minutes = Math.max(1, Math.ceil((r.readyAt - serverNow) / 60_000));
+        if (r.code === 'cooldown') {
           client.send(EVENT.ACTIVITY_RESULT, {
             kind: 'gather',
             ok: false,
-            message: `아직 다시 자라는 중이에요. (${minutes}분쯤 뒤)`,
-            cooldown: { spotId: spot.id, readyAt: r.readyAt, serverNow },
+            message: '아직 다시 자라는 중이에요. 조금 뒤에 다시 와 주세요.',
           } satisfies ActivityResultEvent);
           return;
         }
         return reject(client, { action: 'gather', reason: '이 마을 구성원만 채집할 수 있어요.' });
       }
+      // 저장에 성공한 뒤에만 확정: 다시 나타날 시각은 서버가 정하고 클라에는 보내지 않는다
+      this.gatherNodes.confirm(spot.id);
+      confirmed = true;
       this.host.sendProgress(player.userId, r.progress);
       client.send(EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
@@ -286,11 +328,12 @@ export class Activities {
         message: describeReward(reward),
         reward,
         newEntries: r.newEntries,
-        cooldown: { spotId: spot.id, readyAt: r.readyAt, serverNow },
       } satisfies ActivityResultEvent);
     } catch (e) {
       this.saveFailed(client, '채집한 것을 저장하지 못했어요. 잠시 후 다시 해 주세요.', e);
     } finally {
+      // 저장하지 못했으면 장소를 바로 되돌린다 (아무도 얻지 못했으니 모두에게 다시 보인다)
+      if (!confirmed) this.gatherNodes.release(spot.id);
       this.end(client.sessionId);
     }
   }

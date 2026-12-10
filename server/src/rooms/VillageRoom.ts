@@ -493,6 +493,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         this.activities.onTick(sessionId, player, this.clients.find((c) => c.sessionId === sessionId));
       });
       this.villagers.step(ctx.dt, Date.now());
+      // 채집 장소: 다시 나타날 시각이 지난 곳을 되돌린다 (장소마다 타이머를 만들지 않는다)
+      this.activities.stepWorld();
     }, SERVER_TICK_HZ);
     console.log(`[village ${this.villageId}] 방 생성 (${this.roomId})`);
   }
@@ -554,7 +556,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     client.send(EVENT.PLAYER_DATA, { progress: entered.progress, isNew: entered.isNew } satisfies PlayerDataEvent);
     if (this.villageInfo) client.send(EVENT.VILLAGE_INFO, this.villageInfo);
     client.send(EVENT.SOCIAL_HISTORY, this.history.recent());
-    await this.activities.sendGatherState(client, userId);
+    this.activities.sendGatherState(client);
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });
   }
 
@@ -632,6 +634,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.homeInvites.dispose();
     for (const userId of [...this.homeSpaces.keys()]) this.releaseHome(userId);
     this.homeVisits.clear();
+    // 채집 장소 상태는 메모리에만 있다 (다음에 방이 열리면 모두 다시 나와 있다)
+    this.activities?.dispose();
     console.log(`[village ${this.villageId}] 방 닫힘 (${this.roomId})`);
   }
 

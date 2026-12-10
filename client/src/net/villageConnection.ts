@@ -104,6 +104,8 @@ interface VillageView {
   players: Map<string, PlayerView> & { forEach(cb: (p: PlayerView, key: string) => void): void };
   villagers?: MapView<VillagerStateView>;
   garden?: MapView<GardenPlotStateView>;
+  /** 지금 사라져 있는 채집 장소 (spotId → true, 마을 공유) */
+  gatherDepleted?: MapView<boolean>;
   decorations?: Map<string, PlacedDecoration> & { forEach(cb: (d: PlacedDecoration, key: string) => void): void };
 }
 
@@ -146,6 +148,7 @@ export class VillageConnection {
   private decorationsKey = '';
   private villagersKey = '';
   private gardenKey = '';
+  private gatherKey = '';
   readonly buffers = new Map<string, SnapshotBuffer>();
   /** 플레이어별로 마지막으로 본 jumpSeq (처음 본 값은 기록만 하고 점프로 치지 않는다) */
   private seenJumpSeq = new Map<string, number>();
@@ -453,6 +456,7 @@ export class VillageConnection {
     this.decorationsKey = '';
     this.villagersKey = '';
     this.gardenKey = '';
+    this.gatherKey = '';
     this.buffers.clear();
     this.clearJumps();
     useActivityStore.getState().setFishing('idle');
@@ -557,7 +561,7 @@ export class VillageConnection {
       useActivityStore.getState().receiveResult(event);
     });
     room.onMessage(EVENT.GATHER_STATE, (event: GatherStateEvent) => {
-      useActivityStore.getState().receiveGatherState(event.cooldowns ?? {}, event.serverNow);
+      useActivityStore.getState().receiveGatherState(event.serverNow);
     });
     // 집 입장·퇴장 결과 (화면 전환이 기다리고 있다)
     room.onMessage(EVENT.SPACE_RESULT, (event: SpaceResultEvent) => {
@@ -631,6 +635,20 @@ export class VillageConnection {
     if (key !== this.gardenKey) {
       this.gardenKey = key;
       useActivityStore.getState().setGarden(plots);
+    }
+  }
+
+  /** 채집 장소: 누가 따서 사라진 곳 (서버가 정하고, 마을 모두가 같은 값을 받는다) */
+  private readGatherDepleted(state: VillageView): void {
+    if (!state.gatherDepleted) return;
+    const ids: string[] = [];
+    state.gatherDepleted.forEach((gone, id) => {
+      if (gone) ids.push(id);
+    });
+    const key = ids.sort().join(',');
+    if (key !== this.gatherKey) {
+      this.gatherKey = key;
+      useActivityStore.getState().setGatherDepleted(new Set(ids));
     }
   }
 
@@ -743,6 +761,7 @@ export class VillageConnection {
 
     this.readVillagers(state);
     this.readGarden(state);
+    this.readGatherDepleted(state);
 
     // 나간 사람의 보간 버퍼 정리
     for (const id of this.buffers.keys()) if (!state.players.has(id)) this.buffers.delete(id);

@@ -85,9 +85,9 @@ interface Joined {
   saves: SaveStatusEvent[];
 }
 
-async function join(token: string): Promise<Joined> {
+async function join(token: string, village = villageId): Promise<Joined> {
   colyseus.sdk.auth.token = token;
-  const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId })) as ClientRoom<any, any>;
+  const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId: village })) as ClientRoom<any, any>;
   const j: Joined = { room, data: [], talks: [], results: [], bites: 0, gather: [], rejected: [], saves: [] };
   room.onMessage(EVENT.PLAYER_DATA, (e: PlayerDataEvent) => j.data.push(e));
   room.onMessage(EVENT.VILLAGER_TALK, (e: VillagerTalkEvent) => j.talks.push(e));
@@ -155,13 +155,13 @@ async function talkTo(j: Joined, villagerId: string) {
 }
 
 beforeAll(async () => {
-  VillageRoom.timing = { fishBiteDelayMs: () => 300, reelWindowMs: 700, gardenGrowMs: GROW_MS };
+  VillageRoom.timing = { fishBiteDelayMs: () => 300, reelWindowMs: 700, gardenGrowMs: GROW_MS, gatherRespawnMs: () => 60_000 };
   const local = await openLocalDatabase();
   pg = local.pg;
   repo = activityRepo(local.db);
   auth = await createLocalAuth({ pg, publicUrl: 'http://test.local' });
   const services = withDb(createTokenVerifier({ issuer: auth.issuer, keys: auth.keys }), local.db, 'local', auth);
-  colyseus = await boot(createGameServer(loadEnv({ NODE_ENV: 'test', LOCAL_SUPABASE: 'true', INVITE_RATE_LIMIT_PER_MINUTE: '1000' }), services));
+  colyseus = await boot(createGameServer(loadEnv({ NODE_ENV: 'test', LOCAL_SUPABASE: 'true', INVITE_RATE_LIMIT_PER_MINUTE: '1000', VILLAGE_CREATOR_EMAILS: 'neighbor-owner@test.local,neighbor2-owner@test.local' }), services));
   const o = await auth.createUser('owner8@test.local', 'password-1234', '촌장');
   owner = { token: o.accessToken, userId: o.userId };
   villageId = (await api('POST', '/villages', owner.token, { name: '활동 마을' })).body.villageId;
@@ -173,7 +173,7 @@ afterAll(async () => {
 });
 
 describe('동물 주민', () => {
-  it('주민 셋이 방에 있고, 모두에게 같은 자리로 보인다', async () => {
+  it('주민 다섯이 방에 있고, 모두에게 같은 자리로 보인다', async () => {
     const a = await join(owner.token);
     const m = await newMember('구경꾼');
     const b = await join(m.token);
@@ -356,34 +356,169 @@ describe('낚시', () => {
   });
 });
 
-describe('채집', () => {
-  const flower = GATHER_SPOTS.find((s) => s.kind === 'flower')!;
+describe('채집 (Stage 5-1: 마을 공유 장소)', () => {
+  const flowers = GATHER_SPOTS.filter((s) => s.kind === 'flower');
+  const flower = flowers[0];
   const oak = GATHER_SPOTS.find((s) => s.kind === 'oakTree')!;
+  const depleted = (j: Joined) => [...(j.room.state.gatherDepleted?.keys?.() ?? [])] as string[];
+  const gatherResults = (j: Joined) => j.results.filter((r) => r.kind === 'gather');
 
-  it('꽃을 따면 저장되고, 다시 자랄 때까지는 못 딴다 (다시 접속해도 유지)', async () => {
-    const m = await newMember('꽃순이');
-    const j = await join(m.token);
-    const spot = standableNear(flower.x, flower.z, 0, 0.8);
-    await teleport(j, spot.x, spot.z);
-    j.room.send(MESSAGE.GATHER, { spotId: flower.id });
-    await until(() => j.results.length === 1);
-    const r = j.results[0];
-    expect(r).toMatchObject({ kind: 'gather', ok: true });
-    expect(r.cooldown?.spotId).toBe(flower.id);
-    expect(r.cooldown!.readyAt - r.cooldown!.serverNow).toBeGreaterThan(2 * 60_000);
-    const item = r.reward!.items[0].itemId;
-    await until(() => qty(j, item) >= 1);
+  async function standAt(j: Joined, spot: (typeof GATHER_SPOTS)[number]) {
+    const p = standableNear(spot.x, spot.z, 0, Math.min(0.8, spot.reach));
+    await teleport(j, p.x, p.z);
+  }
 
-    await sleep(1300); // 동작 시간
-    j.room.send(MESSAGE.GATHER, { spotId: flower.id });
-    await until(() => j.results.length === 2);
-    expect(j.results[1]).toMatchObject({ ok: false });
-    expect(j.results[1].message).toContain('자라는 중');
+  it('마을이 열리면 정해진 채집 장소가 모두 나와 있다', async () => {
+    const j = await join((await newMember('첫손님')).token);
+    await until(() => j.room.state.gatherDepleted !== undefined);
+    expect(depleted(j)).toEqual([]);
+    const nodes = serverRoom(j)['activities'].gatherNodes;
+    for (const s of GATHER_SPOTS) expect(nodes.availability(s.id)).toBe('available');
     await leaveAll(j);
+  });
+
+  it('한 사람이 따면 같은 마을 모두에게서 사라지고, 다른 사람은 딸 수 없다 (얻는 것은 딴 사람만)', async () => {
+    const a = await join((await newMember('꽃순이')).token);
+    const bm = await newMember('늦은손');
+    const b = await join(bm.token);
+    await standAt(a, flower);
+    a.room.send(MESSAGE.GATHER, { spotId: flower.id });
+    await until(() => gatherResults(a).length === 1);
+    const r = gatherResults(a)[0];
+    expect(r).toMatchObject({ kind: 'gather', ok: true });
+    // 다시 나타나는 시각은 클라에 보내지 않는다
+    expect(JSON.stringify(r)).not.toMatch(/readyAt|cooldown|respawn/);
+    const item = r.reward!.items[0].itemId;
+    await until(() => qty(a, item) >= 1);
+
+    // 두 사람 모두의 방 상태에서 사라짐
+    await until(() => depleted(a).includes(flower.id) && depleted(b).includes(flower.id));
+
+    const bItemBefore = await dbQty(bm.userId, item);
+    await standAt(b, flower);
+    b.room.send(MESSAGE.GATHER, { spotId: flower.id });
+    await until(() => gatherResults(b).length === 1);
+    expect(gatherResults(b)[0]).toMatchObject({ ok: false });
+    expect(gatherResults(b)[0].message).toContain('먼저 따 갔어요');
+    expect(gatherResults(b)[0].reward).toBeUndefined();
+    expect(await dbQty(bm.userId, item)).toBe(bItemBefore);
+    await leaveAll(a, b);
+  });
+
+  it('시간이 되기 전에는 다시 나타나지 않고, 서버가 정한 시간이 지나면 모두에게 다시 나타난다 (클라가 보낸 시각은 무시)', async () => {
+    VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: () => 900 };
+    try {
+      const a = await join((await newMember('기다림이')).token);
+      const b = await join((await newMember('구경꾼')).token);
+      const spot = flowers[1];
+      await standAt(a, spot);
+      await standAt(b, spot);
+      a.room.send(MESSAGE.GATHER, { spotId: spot.id });
+      await until(() => depleted(a).includes(spot.id) && depleted(b).includes(spot.id));
+      const nodes = serverRoom(a)['activities'].gatherNodes;
+      const at = nodes.respawnTimeOf(spot.id)!;
+      expect(at).toBeGreaterThan(Date.now());
+
+      // 클라가 시각·재생성 값을 지어내 보내도 (스키마가 장소 id 만 받는다) 일찍 나타나지 않는다
+      b.room.send(MESSAGE.GATHER, { spotId: spot.id, readyAt: 0, respawnMs: 0, now: Date.now() + 3_600_000 });
+      await until(() => gatherResults(b).length === 1);
+      expect(gatherResults(b)[0].ok).toBe(false);
+      expect(nodes.respawnTimeOf(spot.id)).toBe(at);
+      await sleep(Math.max(0, at - Date.now() - 400));
+      expect(depleted(a)).toContain(spot.id);
+      expect(depleted(b)).toContain(spot.id);
+
+      // 시간이 지나면 두 사람 모두에게 다시 나타나고, 다시 딸 수 있다
+      await until(() => !depleted(a).includes(spot.id) && !depleted(b).includes(spot.id), 3000);
+      expect(Date.now()).toBeGreaterThanOrEqual(at);
+      await sleep(1300); // b 의 앞 요청 동작 시간
+      b.room.send(MESSAGE.GATHER, { spotId: spot.id });
+      await until(() => gatherResults(b).length === 2);
+      expect(gatherResults(b)[1].ok).toBe(true);
+      await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: () => 60_000 };
+    }
+  });
+
+  it('여러 사람이 같은 장소를 동시에 요청해도 한 명만 얻는다. 한 사람이 연타해도 한 번만 얻는다', async () => {
+    const members = await Promise.all(['동시1', '동시2', '동시3'].map((n) => newMember(n)));
+    const js: Joined[] = [];
+    for (const m of members) js.push(await join(m.token));
+    const spot = flowers[2];
+    for (const j of js) await standAt(j, spot);
+    for (const j of js) for (let k = 0; k < 3; k++) j.room.send(MESSAGE.GATHER, { spotId: spot.id });
+    await until(() => js.every((j) => gatherResults(j).length >= 1));
+    await sleep(300);
+    const oks = js.flatMap((j) => gatherResults(j).filter((r) => r.ok));
+    expect(oks).toHaveLength(1);
+    const item = oks[0].reward!.items[0].itemId;
+    const got = await Promise.all(members.map((m) => dbQty(m.userId, item)));
+    expect(got.filter((q) => q > 0)).toHaveLength(1);
+    expect(got.reduce((a, b) => a + b, 0)).toBe(oks[0].reward!.items.filter((i) => i.itemId === item).reduce((a, i) => a + i.quantity, 0));
+    await leaveAll(...js);
+  });
+
+  it('공용 집·개인 집 안에서는 딸 수 없고, 앉거나 누운 채로도 딸 수 없다', async () => {
+    const j = await join((await newMember('집순이')).token);
+    const spot = flowers[3];
+    await standAt(j, spot);
+    const p = serverRoom(j).state.players.get(j.room.sessionId)!;
+    for (const space of ['house-sky', 'home:00000000-0000-4000-8000-000000000000']) {
+      p.space = space;
+      const before = j.rejected.length;
+      j.room.send(MESSAGE.GATHER, { spotId: spot.id });
+      await until(() => j.rejected.length > before);
+      expect(j.rejected[j.rejected.length - 1].action).toBe('gather');
+    }
+    p.space = '';
+    p.furnitureAction = 'sit';
+    const before = j.rejected.length;
+    j.room.send(MESSAGE.GATHER, { spotId: spot.id });
+    await until(() => j.rejected.length > before);
+    expect(j.rejected[j.rejected.length - 1].reason).toContain('앉거나 누운');
+    p.furnitureAction = '';
+    expect(gatherResults(j)).toHaveLength(0);
+    expect(serverRoom(j)['activities'].gatherNodes.availability(spot.id)).toBe('available');
+    await leaveAll(j);
+  });
+
+  it('다른 마을의 채집 상태에는 영향이 없다', async () => {
+    const o2 = await auth.createUser('neighbor-owner@test.local', 'password-1234', '이웃촌장');
+    const created = await api('POST', '/villages', o2.accessToken, { name: '이웃 마을' });
+    expect(created.status).toBe(201);
+    expect((await api('PUT', '/me/character', o2.accessToken, { name: '이웃촌장', species: 'cat', colorId: 'cheese' })).status).toBe(200);
+    const other = await join(o2.accessToken, created.body.villageId);
+    const here = await join((await newMember('이쪽')).token);
+    expect(other.room.roomId).not.toBe(here.room.roomId);
+    const spot = flowers[4];
+    await standAt(here, spot);
+    here.room.send(MESSAGE.GATHER, { spotId: spot.id });
+    await until(() => depleted(here).includes(spot.id));
+    await sleep(200);
+    expect(depleted(other)).toEqual([]);
+    expect(serverRoom(other)['activities'].gatherNodes.availability(spot.id)).toBe('available');
+    await leaveAll(other, here);
+  });
+
+  it('서버 재시작(방이 새로 열림)하면 모든 장소가 다시 나와 있고, 닫힌 방에는 남는 상태가 없다', async () => {
+    const m = await newMember('재시작');
+    const j = await join(m.token);
+    const spot = flowers[6];
+    await standAt(j, spot);
+    j.room.send(MESSAGE.GATHER, { spotId: spot.id });
+    await until(() => depleted(j).includes(spot.id));
+    const oldRoom = serverRoom(j);
+    const oldNodes = oldRoom['activities'].gatherNodes;
+    expect(oldNodes.depletedCount).toBe(1);
+    await leaveAll(j);
+    await until(() => colyseus.getRoomById(oldRoom.roomId) === undefined);
+    expect(oldNodes.depletedCount).toBe(0);
 
     const back = await join(m.token);
-    expect(Object.keys(back.gather[0].cooldowns)).toContain(flower.id);
-    expect(await dbQty(m.userId, item)).toBeGreaterThanOrEqual(1);
+    expect(back.room.roomId).not.toBe(oldRoom.roomId);
+    expect(depleted(back)).toEqual([]);
+    expect(serverRoom(back)['activities'].gatherNodes.availability(spot.id)).toBe('available');
     await leaveAll(back);
   });
 
@@ -423,7 +558,156 @@ describe('채집', () => {
     j.room.send(MESSAGE.GATHER, { spotId: other.id });
     await until(() => j.saves.some((s) => s.what === 'activity'));
     expect(j.results).toHaveLength(0);
+    // 아무도 얻지 못했으니 장소는 바로 다시 나와 있다
+    expect(serverRoom(j)['activities'].gatherNodes.availability(other.id)).toBe('available');
+    expect(depleted(j)).not.toContain(other.id);
     spy.mockRestore();
+    await leaveAll(j);
+  });
+});
+
+describe('땅 채집물 (Stage 5-2: 들꽃·버섯·나뭇가지)', () => {
+  const ground = (kind: string) => GATHER_SPOTS.filter((s) => s.kind === kind);
+  const depleted = (j: Joined) => [...(j.room.state.gatherDepleted?.keys?.() ?? [])] as string[];
+  const gatherResults = (j: Joined) => j.results.filter((r) => r.kind === 'gather');
+  async function standAt(j: Joined, spot: (typeof GATHER_SPOTS)[number]) {
+    const p = standableNear(spot.x, spot.z, 0, Math.min(0.8, spot.reach));
+    await teleport(j, p.x, p.z);
+  }
+
+  it('세 종류 모두 딸 수 있고, 아이템 1개는 딴 사람 가방에만 들어간다', async () => {
+    const am = await newMember('줍줍이');
+    const bm = await newMember('옆사람');
+    const a = await join(am.token);
+    const b = await join(bm.token);
+    const kinds = ['wildflower', 'mushroom', 'branch'] as const;
+    for (const [i, kind] of kinds.entries()) {
+      const spot = ground(kind)[0];
+      await standAt(a, spot);
+      a.room.send(MESSAGE.GATHER, { spotId: spot.id });
+      await until(() => gatherResults(a).length === i + 1);
+      const r = gatherResults(a)[i];
+      expect(r).toMatchObject({ ok: true, reward: { items: [{ itemId: kind, quantity: 1 }], currency: 0 } });
+      await until(() => qty(a, kind) === 1);
+      expect(await dbQty(am.userId, kind)).toBe(1);
+      expect(await dbQty(bm.userId, kind)).toBe(0);
+      await until(() => depleted(b).includes(spot.id));
+      await sleep(1300); // 앞 동작이 끝나야 다음 채집
+    }
+    await leaveAll(a, b);
+  });
+
+  it('딴 장소는 다른 사람에게서 사라지고 딸 수 없다. 서버가 정한 시간이 지나면 다시 나타나 딸 수 있다', async () => {
+    VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: () => 900 };
+    try {
+      const a = await join((await newMember('버섯따기')).token);
+      const bm = await newMember('버섯구경');
+      const b = await join(bm.token);
+      const spot = ground('mushroom')[1];
+      await standAt(a, spot);
+      await standAt(b, spot);
+      a.room.send(MESSAGE.GATHER, { spotId: spot.id });
+      await until(() => depleted(a).includes(spot.id) && depleted(b).includes(spot.id));
+      b.room.send(MESSAGE.GATHER, { spotId: spot.id });
+      await until(() => gatherResults(b).length === 1);
+      expect(gatherResults(b)[0]).toMatchObject({ ok: false });
+      expect(await dbQty(bm.userId, 'mushroom')).toBe(0);
+      await until(() => !depleted(a).includes(spot.id) && !depleted(b).includes(spot.id), 3000);
+      await sleep(1300);
+      b.room.send(MESSAGE.GATHER, { spotId: spot.id });
+      await until(() => gatherResults(b).length === 2);
+      expect(gatherResults(b)[1]).toMatchObject({ ok: true, reward: { items: [{ itemId: 'mushroom', quantity: 1 }] } });
+      expect(await dbQty(bm.userId, 'mushroom')).toBe(1);
+      await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: () => 60_000 };
+    }
+  });
+
+  it('멀리서·집 안에서·없는 id 는 거절, 다른 마을에는 영향 없음', async () => {
+    const j = await join((await newMember('규칙지킴')).token);
+    const flowerSpot = ground('wildflower')[2];
+    // 멀리서
+    await teleport(j, 0, 3);
+    j.room.send(MESSAGE.GATHER, { spotId: flowerSpot.id });
+    await until(() => j.rejected.filter((x) => x.action === 'gather').length === 1);
+    // 없는 id (비슷한 이름)
+    j.room.send(MESSAGE.GATHER, { spotId: 'wildflower-99' });
+    await until(() => j.rejected.filter((x) => x.action === 'gather').length === 2);
+    // 집 안
+    await standAt(j, flowerSpot);
+    const p = serverRoom(j).state.players.get(j.room.sessionId)!;
+    p.space = 'house-sky';
+    j.room.send(MESSAGE.GATHER, { spotId: flowerSpot.id });
+    await until(() => j.rejected.filter((x) => x.action === 'gather').length === 3);
+    p.space = '';
+    expect(gatherResults(j)).toHaveLength(0);
+    expect(serverRoom(j)['activities'].gatherNodes.availability(flowerSpot.id)).toBe('available');
+
+    // 다른 마을
+    const o2 = await auth.createUser('neighbor2-owner@test.local', 'password-1234', '둘째촌장');
+    const created = await api('POST', '/villages', o2.accessToken, { name: '둘째 이웃 마을' });
+    expect(created.status).toBe(201);
+    expect((await api('PUT', '/me/character', o2.accessToken, { name: '둘째촌장', species: 'cat', colorId: 'cheese' })).status).toBe(200);
+    const other = await join(o2.accessToken, created.body.villageId);
+    expect(other.room.roomId).not.toBe(j.room.roomId);
+    await sleep(1300);
+    j.room.send(MESSAGE.GATHER, { spotId: flowerSpot.id });
+    await until(() => depleted(j).includes(flowerSpot.id));
+    expect(gatherResults(j)[0]).toMatchObject({ ok: true });
+    await sleep(200);
+    expect(depleted(other)).toEqual([]);
+    expect(serverRoom(other)['activities'].gatherNodes.availability(flowerSpot.id)).toBe('available');
+    await leaveAll(other, j);
+  });
+});
+
+describe('새 주민 나루·보리 (Stage 5-2)', () => {
+  it('방에 나루·보리가 있고, 가까이 가면 정해진 첫 대사(선물 없음)·친밀도 저장. 멀거나 없는 주민은 거절', async () => {
+    const m = await newMember('새친구');
+    const j = await join(m.token);
+    for (const id of ['naru', 'bori']) expect(j.room.state.villagers.get(id)).toBeDefined();
+    const before = { currency: latest(j).currency, items: latest(j).inventory.length };
+
+    const naru = await talkTo(j, 'naru');
+    expect(naru.lines).toEqual(['안녕! 나는 나루야. 숲에는 신기한 것들이 정말 많아. 천천히 둘러봐!']);
+    expect(naru.gift).toBeUndefined();
+    await sleep(1300);
+    const bori = await talkTo(j, 'bori');
+    expect(bori.lines).toEqual(['안녕! 나는 보리야. 숲을 돌아다니면서 이것저것 모아보는 걸 좋아해!']);
+    expect(bori.gift).toBeUndefined();
+    await sleep(1300);
+    const again = await talkTo(j, 'naru');
+    expect(again.visits).toBe(2);
+    expect(again.lines.join(' ')).toContain('새친구');
+    expect(latest(j).currency).toBe(before.currency);
+    expect(latest(j).inventory.length).toBe(before.items);
+
+    // 멀리서
+    await sleep(1300);
+    await teleport(j, -20, 8);
+    j.room.send(MESSAGE.TALK, { villagerId: 'bori', hour: 10 });
+    await until(() => j.rejected.some((r) => r.action === 'talk'));
+    const talks = j.talks.length;
+    // 집 안에서는 대화할 수 없다
+    const v = serverRoom(j).state.villagers.get('naru')!;
+    const near = standableNear(v.x, v.z, 0.9, 2);
+    await teleport(j, near.x, near.z);
+    const p = serverRoom(j).state.players.get(j.room.sessionId)!;
+    p.space = 'house-sky';
+    const rej = j.rejected.length;
+    j.room.send(MESSAGE.TALK, { villagerId: 'naru', hour: 10 });
+    await until(() => j.rejected.length > rej);
+    p.space = '';
+    // 없는 주민 id 는 메시지 검사(VILLAGER_IDS 목록)에서 막힌다 → 대화도 저장도 없음 (잘못된 메시지라 연결도 끊긴다: 기존 동작)
+    j.room.send(MESSAGE.TALK, { villagerId: 'neoguri', hour: 10 });
+    await sleep(300);
+    expect(j.talks.length).toBe(talks);
+    const rows = await pg.query<{ villager_id: string; visits: number }>('select villager_id, visits from public.villager_friendship where user_id = $1 order by villager_id', [m.userId]);
+    expect(rows.rows).toEqual([
+      { villager_id: 'bori', visits: 1 },
+      { villager_id: 'naru', visits: 2 },
+    ]);
     await leaveAll(j);
   });
 });
