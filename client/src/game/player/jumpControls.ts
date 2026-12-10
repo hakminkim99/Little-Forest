@@ -1,6 +1,7 @@
 import { decideSpaceAction, type SpaceKeyContext } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
 import { useActivityStore } from '../../activity/activityStore';
+import { useQuestStore } from '../../quest/questStore';
 import { tryLocalJump } from './localJump';
 import { useNetworkStore } from '../../net/networkStore';
 
@@ -16,10 +17,10 @@ export function currentSpaceContext(): SpaceKeyContext {
   const activity = useActivityStore.getState();
   return {
     typing: false,
-    dialogueOpen: Boolean(activity.dialogue),
+    dialogueOpen: Boolean(activity.dialogue) || Boolean(useQuestStore.getState().panel),
     fishingTarget: Boolean(ui.interactTarget?.id.startsWith('fish:')),
     fishingActive: activity.fishing !== 'idle',
-    uiBlocking: ui.menuOpen || ui.adminOpen || ui.bagOpen,
+    uiBlocking: ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.shopOpen,
   };
 }
 
@@ -35,10 +36,12 @@ export function pressJumpButton(): boolean {
 
 /** 점프 버튼을 켜 둘지 (React 화면용 — 상태가 바뀔 때만 다시 그린다) */
 export function useJumpAllowed(): boolean {
-  const dialogueOpen = useActivityStore((s) => Boolean(s.dialogue));
+  const talking = useActivityStore((s) => Boolean(s.dialogue));
+  const questOpen = useQuestStore((s) => Boolean(s.panel));
+  const dialogueOpen = talking || questOpen;
   const fishingActive = useActivityStore((s) => s.fishing !== 'idle');
   const fishingTarget = useUiStore((s) => Boolean(s.interactTarget?.id.startsWith('fish:')));
-  const uiBlocking = useUiStore((s) => s.menuOpen || s.adminOpen || s.bagOpen);
+  const uiBlocking = useUiStore((s) => s.menuOpen || s.adminOpen || s.bagOpen || s.shopOpen);
   // 가구에 앉거나 누워 있는 동안에는 점프 버튼을 끈다
   const seated = useNetworkStore((s) => Boolean(s.players.find((p) => p.isSelf)?.furnitureAction));
   if (seated) return false;

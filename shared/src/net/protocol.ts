@@ -12,6 +12,8 @@ import type { Reward } from '../data/items';
 import type { PlayerProgress, VillageSettings } from '../data/progress';
 import type { VillagerId } from '../data/villagers';
 import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/homeFurniture';
+import type { ShopTradeType } from '../data/shop';
+import type { QuestId, QuestState } from '../data/quests';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -284,7 +286,40 @@ export const MESSAGE = {
    * visitorId = HOME_VISITORS 로 받은 방문 식별자 (사용자 id 가 아니다). 주인이 자기 집 안에 있을 때만.
    */
   KICK_HOME_VISITOR: 'kickHomeVisitor',
+  /**
+   * Stage 5-3: 포근이의 도토리 상점 열기 (내용 없음). 서버가 내 위치·공간·포근이와의 거리를 확인하고
+   * 내 가구 보관함을 SHOP_STATE 로 보내 준다 (가방·도토리는 이미 PLAYER_DATA 로 받는다).
+   */
+  SHOP_OPEN: 'shopOpen',
+  /**
+   * Stage 5-3: 상점 거래 (ShopTradeMessage). 상품 id·거래 종류·수량·요청 id 만 읽는다.
+   * 가격·합계·잔액·보유 수량·userId·homeId 를 보내도 읽지 않는다 — 가격은 서버·DB 의 상품표로 정한다.
+   * 결과는 보낸 사람에게만 SHOP_RESULT 로.
+   */
+  SHOP_TRADE: 'shopTrade',
+  /**
+   * Stage 5-4: 퀘스트 수락 (QuestNpcMessage). 주민 id 만 보낸다 — 어떤 퀘스트인지·순서·보상은 서버·DB 가 정한다.
+   * 결과는 보낸 사람에게만 QUEST_RESULT (+ QUEST_STATE).
+   */
+  QUEST_START: 'questStart',
+  /** Stage 5-4: 퀘스트 보상 받기 (QuestNpcMessage). 목표를 다 채웠는지는 DB 가 다시 확인한다 */
+  QUEST_CLAIM: 'questClaim',
 } as const;
+
+/** C→S 퀘스트 수락·보상 받기: 누구에게 말했는지만 (questId·progress·reward·userId 는 보내도 읽지 않는다) */
+export interface QuestNpcMessage {
+  villagerId: string;
+}
+
+/** C→S 상점 거래 */
+export interface ShopTradeMessage {
+  /** 같은 거래를 두 번 보내도 한 번만 처리되게 하는 요청 id (UUID, 클라가 거래 버튼을 누를 때 한 번 만든다) */
+  requestId: string;
+  type: ShopTradeType;
+  /** 판매: 아이템 id (wildflower 등), 구매: 가구 종류 (bed 등) */
+  productId: string;
+  quantity: number;
+}
 
 /** C→S 손님 내보내기 */
 export interface KickHomeVisitorMessage {
@@ -515,7 +550,48 @@ export const EVENT = {
   HOME_VISIT_RESULT: 'homeVisitResult',
   /** 4-9단계: 재접속한 주인에게 아직 대기 중인 보낸 초대 (HomeInvitesSyncEvent) — 그 주인 한 사람에게만 */
   HOME_INVITES_SYNC: 'homeInvitesSync',
+  /** Stage 5-3: 상점 열기 결과 (ShopStateEvent) — 연 사람에게만 */
+  SHOP_STATE: 'shopState',
+  /** Stage 5-3: 거래 결과 (ShopResultEvent) — 거래한 사람에게만 */
+  SHOP_RESULT: 'shopResult',
+  /** Stage 5-4: 내 퀘스트 상태 (QuestStateEvent) — 그 사람에게만. 입장할 때·진행도가 바뀔 때 */
+  QUEST_STATE: 'questState',
+  /** Stage 5-4: 퀘스트 수락·보상 결과 (QuestResultEvent) — 요청한 사람에게만 */
+  QUEST_RESULT: 'questResult',
 } as const;
+
+/** S→C 내 퀘스트 상태 (DB 에서 읽은 값 그대로) */
+export interface QuestStateEvent {
+  state: QuestState;
+}
+
+/** S→C 퀘스트 수락·보상 결과. 보상 도토리는 DB 가 지급한 값 (바뀐 잔액은 PLAYER_DATA 로) */
+export type QuestResultEvent =
+  | { ok: true; action: 'start' | 'claim'; questId: QuestId; reward?: number; message: string }
+  | { ok: false; action: 'start' | 'claim'; code: string; message: string };
+
+/** S→C 상점 열기 결과. 열 수 없으면 ok:false + 이유 */
+export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | { ok: false; reason: string };
+
+/**
+ * S→C 거래 결과. 금액·수량은 모두 DB 가 계산한 값.
+ * 성공하면 바뀐 가방·도토리는 PLAYER_DATA 로 함께 오고, 구매면 새 보관함(storage)이 여기 담긴다.
+ * duplicate = 같은 요청 id 가 이미 처리되어 있었음 (두 번째로 바뀐 것은 없음).
+ */
+export type ShopResultEvent =
+  | {
+      ok: true;
+      requestId: string;
+      type: ShopTradeType;
+      productId: string;
+      quantity: number;
+      unitPrice: number;
+      total: number;
+      duplicate: boolean;
+      message: string;
+      storage?: HomeStorageItem[];
+    }
+  | { ok: false; requestId: string; code: string; message: string };
 
 /** 채팅창에 쌓이는 한 줄 */
 export interface SocialEvent {
@@ -539,7 +615,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

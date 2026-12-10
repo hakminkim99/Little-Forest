@@ -68,6 +68,9 @@ import {
   type RejectedEvent,
   type SaveStatusEvent,
   type SocialEvent,
+  type QuestResultEvent,
+  type ShopResultEvent,
+  type ShopStateEvent,
   type SpaceResultEvent,
   type MyHomeEvent,
   type MyHome,
@@ -94,12 +97,16 @@ import {
 import { AccessDeniedError, type AccessVerifier, type VerifiedAccess } from '../auth/accessVerifier';
 import type { ActivityRepo } from '../db/activityRepo';
 import type { HomeRepo } from '../db/homeRepo';
+import type { ShopRepo } from '../db/shopRepo';
+import type { QuestRepo } from '../db/questRepo';
 import type { PlacedDecorationRow, PlayerRepo } from '../db/playerRepo';
 import { DecorationState, PlayerState, VillageState } from './schema/VillageState';
 import { MovementSystem } from './systems/movementSystem';
 import { JumpSystem } from './systems/jumpSystem';
 import { Activities, DEFAULT_TIMING, type ActivityTiming } from './systems/activities';
 import { PositionSaver } from './systems/positionSaver';
+import { ShopSystem } from './systems/shopSystem';
+import { QuestSystem } from './systems/questSystem';
 import { HouseSystem } from './systems/houseSystem';
 import { FurnitureSystem, isSeated } from './systems/furnitureSystem';
 import { VillagerSystem } from './systems/villagerSystem';
@@ -125,6 +132,15 @@ const PlaceDecorationSchema = z.object({
 const RemoveDecorationSchema = z.object({ id: z.string().uuid() });
 const TalkSchema = z.object({ villagerId: z.enum(VILLAGER_IDS), hour: z.number().int().min(0).max(23) });
 const GatherSchema = z.object({ spotId: z.string().min(1).max(40) });
+// 상점 거래: 이 네 가지만 읽는다 (가격·합계·잔액·userId 등 다른 칸은 버려진다)
+// 퀘스트 수락·보상: 주민 id 만 읽는다 (questId·progress·reward·userId 등은 버려진다)
+const QuestNpcSchema = z.object({ villagerId: z.string().min(1).max(40) });
+const ShopTradeSchema = z.object({
+  requestId: z.string().uuid(),
+  type: z.enum(['sell', 'buy']),
+  productId: z.string().min(1).max(40),
+  quantity: z.number().int().min(1).max(99),
+});
 const GardenSchema = z.object({ plotId: z.string().min(1).max(12), action: z.enum(['plant', 'water', 'harvest']) });
 const EmptySchema = z.object({}).passthrough();
 /** 내 개인 집 요청 사이 최소 간격 (같은 사용자) */
@@ -226,6 +242,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static activityRepo: ActivityRepo | null = null;
   /** 개인 집 시스템 2단계 */
   static homeRepo: HomeRepo | null = null;
+  /** Stage 5-3: 도토리 상점 */
+  static shopRepo: ShopRepo | null = null;
+  /** Stage 5-4: 주민 연속 퀘스트 */
+  static questRepo: QuestRepo | null = null;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
   static timing: ActivityTiming = DEFAULT_TIMING;
 
@@ -280,6 +300,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private decorationQueue: Promise<void> = Promise.resolve();
   private villagers!: VillagerSystem;
   private activities!: Activities;
+  /** Stage 5-3: 포근이의 도토리 상점 (shopRepo 가 없으면 null — 상점을 열 수 없다) */
+  private shop: ShopSystem | null = null;
+  /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
+  private quests: QuestSystem | null = null;
   /** 내 개인 집 요청: 처리 중인 사용자 (같은 요청이 겹쳐 DB 를 여러 번 부르지 않게) + 마지막 요청 시각 */
   private homeRequestsInFlight = new Set<string>();
   /** 개인 집에 들어가는 중인 사용자 (DB 를 기다리는 동안 겹친 요청 무시) */
@@ -363,6 +387,32 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     [MESSAGE.TALK]: validate(TalkSchema, (client: Client, { villagerId, hour }) => {
       const player = this.villagePlayer(client, 'talk');
       if (player) void this.activities.talk(client, player, villagerId, hour).catch((e) => console.error('[talk]', e));
+    }),
+    [MESSAGE.SHOP_OPEN]: validate(EmptySchema, (client: Client) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.shop) return client.send(EVENT.SHOP_STATE, { ok: false, reason: '지금은 상점을 열 수 없어요.' } satisfies ShopStateEvent);
+      void this.shop.open(client, player).catch((e) => console.error('[shopOpen]', e));
+    }),
+    [MESSAGE.SHOP_TRADE]: validate(ShopTradeSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.shop) {
+        return client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 거래할 수 없어요.' } satisfies ShopResultEvent);
+      }
+      void this.shop.trade(client, player, msg).catch((e) => console.error('[shopTrade]', e));
+    }),
+    [MESSAGE.QUEST_START]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.quests) return client.send(EVENT.QUEST_RESULT, { ok: false, action: 'start', code: 'unavailable', message: '지금은 부탁을 받을 수 없어요.' } satisfies QuestResultEvent);
+      void this.quests.start(client, player, villagerId).catch((e) => console.error('[questStart]', e));
+    }),
+    [MESSAGE.QUEST_CLAIM]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.quests) return client.send(EVENT.QUEST_RESULT, { ok: false, action: 'claim', code: 'unavailable', message: '지금은 보상을 받을 수 없어요.' } satisfies QuestResultEvent);
+      void this.quests.claim(client, player, villagerId).catch((e) => console.error('[questClaim]', e));
     }),
     [MESSAGE.FISH_CAST]: validate(EmptySchema, (client: Client) => {
       const player = this.villagePlayer(client, 'fish');
@@ -464,6 +514,23 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
       sendProgress: (userId, progress) => this.sendProgress(userId, progress),
     });
+    if (VillageRoom.questRepo) {
+      this.quests = new QuestSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.questRepo,
+        villagerPosition: (id) => this.villagers.position(id),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+      });
+    }
+    if (VillageRoom.shopRepo) {
+      this.shop = new ShopSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.shopRepo,
+        readStorage: (userId) => (VillageRoom.homeRepo ? this.readStorage(VillageRoom.homeRepo, userId) : Promise.resolve(null)),
+        villagerPosition: (id) => this.villagers.position(id),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+      });
+    }
     try {
       await this.activities.loadGarden();
     } catch (e) {
@@ -557,6 +624,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (this.villageInfo) client.send(EVENT.VILLAGE_INFO, this.villageInfo);
     client.send(EVENT.SOCIAL_HISTORY, this.history.recent());
     this.activities.sendGatherState(client);
+    // Stage 5-4: 내 퀘스트 진행 (DB 에서 읽은 최신 값, 나에게만)
+    if (this.quests) void this.quests.sendState(client, userId);
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });
   }
 

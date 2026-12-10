@@ -1,0 +1,348 @@
+/**
+ * Stage 5-3 통합 테스트 — 포근이의 도토리 상점 (서버 권한 거래).
+ * 실제 서버 + 실제 마이그레이션 SQL(PGlite) + 실제 WebSocket 클라이언트.
+ */
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { boot, type ColyseusTestServer } from '@colyseus/testing';
+import type { Room as ClientRoom } from '@colyseus/sdk';
+import type { PGlite } from '@electric-sql/pglite';
+import {
+  EVENT,
+  MESSAGE,
+  ROOM_NAME,
+  SHOP_KEEPER_ID,
+  SHOP_RANGE,
+  isCircleBlocked,
+  type PlayerDataEvent,
+  type ShopResultEvent,
+  type ShopStateEvent,
+} from '@little-forest/shared';
+import { createGameServer } from '../app';
+import { createTokenVerifier } from '../auth/tokenVerifier';
+import { loadEnv } from '../config/env';
+import { openLocalDatabase } from '../db/pgliteDb';
+import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
+import { withDb } from '../services';
+import { VillageRoom } from './VillageRoom';
+import type { ShopSystem, ShopTradeCompleted } from './systems/shopSystem';
+
+const BASE = 'http://localhost:2568';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let colyseus: ColyseusTestServer;
+let pg: PGlite;
+let auth: LocalAuth;
+let villageId = '';
+let owner = { token: '', userId: '' };
+let userCount = 0;
+
+async function api(method: string, path: string, token?: string, body?: unknown) {
+  const res = await fetch(`${BASE}/api${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, any> };
+}
+
+async function until(check: () => boolean, timeout = 4000) {
+  const start = Date.now();
+  while (!check()) {
+    if (Date.now() - start > timeout) throw new Error('시간 초과');
+    await sleep(20);
+  }
+}
+
+/** 마을 구성원 + 도토리·가방 */
+async function newMember(name: string, currency = 0, items: Record<string, number> = {}) {
+  const u = await auth.createUser(`shop${++userCount}@test.local`, 'password-1234', name);
+  await pg.query('insert into public.village_members (village_id, user_id) values ($1, $2)', [villageId, u.userId]);
+  expect((await api('PUT', '/me/character', u.accessToken, { name, species: 'cat', colorId: 'cheese' })).status).toBe(200);
+  await pg.query(
+    'insert into public.player_progress (user_id, currency) values ($1, $2) on conflict (user_id) do update set currency = excluded.currency',
+    [u.userId, currency],
+  );
+  for (const [item, q] of Object.entries(items)) {
+    await pg.query('insert into public.inventory_items (user_id, item_id, quantity) values ($1, $2, $3)', [u.userId, item, q]);
+  }
+  return { token: u.accessToken, userId: u.userId };
+}
+
+interface Joined {
+  room: ClientRoom<any, any>;
+  data: PlayerDataEvent[];
+  states: ShopStateEvent[];
+  results: ShopResultEvent[];
+  left: boolean;
+}
+
+async function join(token: string): Promise<Joined> {
+  colyseus.sdk.auth.token = token;
+  const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId })) as ClientRoom<any, any>;
+  const j: Joined = { room, data: [], states: [], results: [], left: false };
+  room.onMessage(EVENT.PLAYER_DATA, (e: PlayerDataEvent) => j.data.push(e));
+  room.onMessage(EVENT.SHOP_STATE, (e: ShopStateEvent) => j.states.push(e));
+  room.onMessage(EVENT.SHOP_RESULT, (e: ShopResultEvent) => j.results.push(e));
+  room.onMessage('*', () => undefined);
+  room.onLeave(() => void (j.left = true));
+  await until(() => room.state?.players !== undefined && j.data.length > 0);
+  return j;
+}
+
+const serverRoom = (j: Joined) => colyseus.getRoomById(j.room.roomId) as unknown as VillageRoom;
+const serverPlayer = (j: Joined) => serverRoom(j).state.players.get(j.room.sessionId)!;
+const shopOf = (j: Joined) => (serverRoom(j) as unknown as { shop: ShopSystem }).shop;
+const currency = async (u: string) => (await pg.query<{ c: number }>('select currency as c from public.player_progress where user_id = $1', [u])).rows[0].c;
+const qty = async (u: string, item: string) =>
+  (await pg.query<{ q: number }>('select quantity as q from public.inventory_items where user_id = $1 and item_id = $2', [u, item])).rows[0]?.q ?? 0;
+const owned = async (u: string, kind: string) =>
+  (await pg.query<{ q: number }>('select quantity as q from public.owned_furniture where user_id = $1 and kind = $2', [u, kind])).rows[0]?.q ?? 0;
+
+/** 포근이 바로 옆 (서버 위치 기준)으로 */
+async function standNearKeeper(j: Joined) {
+  const v = serverRoom(j).state.villagers.get(SHOP_KEEPER_ID)!;
+  for (let r = 0.9; r <= 1.8; r += 0.1) {
+    for (let a = 0; a < 32; a++) {
+      const x = v.x + Math.cos((a / 32) * Math.PI * 2) * r;
+      const z = v.z + Math.sin((a / 32) * Math.PI * 2) * r;
+      if (!isCircleBlocked(x, z)) {
+        const p = serverPlayer(j);
+        p.x = x;
+        p.z = z;
+        return;
+      }
+    }
+  }
+  throw new Error('포근이 옆에 설 자리가 없음');
+}
+
+async function trade(j: Joined, msg: Record<string, unknown>): Promise<ShopResultEvent> {
+  const before = j.results.length;
+  j.room.send(MESSAGE.SHOP_TRADE, msg);
+  await until(() => j.results.length > before);
+  return j.results[j.results.length - 1];
+}
+
+async function open(j: Joined): Promise<ShopStateEvent> {
+  const before = j.states.length;
+  j.room.send(MESSAGE.SHOP_OPEN, {});
+  await until(() => j.states.length > before);
+  return j.states[j.states.length - 1];
+}
+
+beforeAll(async () => {
+  const local = await openLocalDatabase();
+  pg = local.pg;
+  auth = await createLocalAuth({ pg, publicUrl: 'http://test.local' });
+  const services = withDb(createTokenVerifier({ issuer: auth.issuer, keys: auth.keys }), local.db, 'local', auth);
+  colyseus = await boot(createGameServer(loadEnv({ NODE_ENV: 'test', LOCAL_SUPABASE: 'true', INVITE_RATE_LIMIT_PER_MINUTE: '1000' }), services));
+  const o = await auth.createUser('shop-owner@test.local', 'password-1234', '촌장');
+  owner = { token: o.accessToken, userId: o.userId };
+  villageId = (await api('POST', '/villages', owner.token, { name: '상점 마을' })).body.villageId;
+  await api('PUT', '/me/character', owner.token, { name: '촌장', species: 'bear', colorId: 'honey' });
+});
+afterAll(async () => {
+  await colyseus.shutdown();
+});
+
+describe('포근이와 상점 열기', () => {
+  it('포근이는 마을에 있고, 가까이에서만 상점이 열린다 (서버 위치 기준)', async () => {
+    const m = await newMember('손님');
+    const j = await join(m.token);
+    expect(j.room.state.villagers.get(SHOP_KEEPER_ID)).toBeTruthy();
+    const p = serverPlayer(j);
+    const v = serverRoom(j).state.villagers.get(SHOP_KEEPER_ID)!;
+    p.x = v.x + SHOP_RANGE + 2;
+    p.z = v.z;
+    expect(await open(j)).toEqual({ ok: false, reason: expect.stringContaining('가까이') });
+    await standNearKeeper(j);
+    expect(await open(j)).toEqual({ ok: true, storage: [] });
+    await j.room.leave();
+  });
+
+  it('로그인하지 않으면 방에 들어올 수 없다 (상점 메시지를 보낼 수도 없다)', async () => {
+    colyseus.sdk.auth.token = '';
+    await expect(colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId })).rejects.toBeTruthy();
+  });
+});
+
+describe('판매·구매', () => {
+  it('세 가지 채집물을 팔면 가방·도토리가 서버 값으로 바뀌고, 가구를 사면 보관함에 들어간다', async () => {
+    const m = await newMember('장사꾼', 0, { wildflower: 4, mushroom: 2, branch: 5 });
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    const seen: ShopTradeCompleted[] = [];
+    const off = shopOf(j).onTradeCompleted((e) => seen.push(e));
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 4 })).toMatchObject({ ok: true, total: 12, duplicate: false });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'mushroom', quantity: 2 })).toMatchObject({ ok: true, total: 10 });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'branch', quantity: 5 })).toMatchObject({ ok: true, total: 10 });
+    expect(await currency(m.userId)).toBe(32);
+    // 서버가 보낸 진행 데이터(가방·도토리)도 같은 값
+    await until(() => j.data[j.data.length - 1].progress.currency === 32);
+    expect(j.data[j.data.length - 1].progress.inventory.filter((i) => ['wildflower', 'mushroom', 'branch'].includes(i.itemId))).toEqual([]);
+    const bought = await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'rug', quantity: 1 });
+    expect(bought).toMatchObject({ ok: true, unitPrice: 25, total: 25, storage: [{ kind: 'rug', quantity: 1 }] });
+    expect(await currency(m.userId)).toBe(7);
+    expect(await owned(m.userId, 'rug')).toBe(1);
+    // 실제로 반영된 거래 4건만 내부 이벤트로
+    expect(seen.map((e) => [e.type, e.productId, e.quantity, e.total, e.userId])).toEqual([
+      ['sell', 'wildflower', 4, 12, m.userId],
+      ['sell', 'mushroom', 2, 10, m.userId],
+      ['sell', 'branch', 5, 10, m.userId],
+      ['buy', 'rug', 1, 25, m.userId],
+    ]);
+    off();
+    await j.room.leave();
+  });
+
+  it('보유량보다 많이 팔기·도토리 부족·없는 상품·범위 밖 수량은 거절되고 값이 그대로', async () => {
+    const m = await newMember('실수쟁이', 30, { mushroom: 1 });
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    const seen: ShopTradeCompleted[] = [];
+    const off = shopOf(j).onTradeCompleted((e) => seen.push(e));
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'mushroom', quantity: 2 })).toMatchObject({ ok: false, code: 'not_enough_items' });
+    expect(await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'bed', quantity: 1 })).toMatchObject({ ok: false, code: 'not_enough_currency' });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'apple', quantity: 1 })).toMatchObject({ ok: false, code: 'not_for_sale' });
+    expect(await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'wildflower', quantity: 1 })).toMatchObject({ ok: false, code: 'not_for_sale' });
+    expect(await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'rug', quantity: 11 })).toMatchObject({ ok: false, code: 'bad_quantity' });
+    expect(await currency(m.userId)).toBe(30);
+    expect(await qty(m.userId, 'mushroom')).toBe(1);
+    expect(seen).toEqual([]);
+    off();
+    await j.room.leave();
+  });
+
+  it('가격·합계·잔액·userId 를 위조해 보내도 무시된다 (보낸 사람에게 정해진 가격으로만)', async () => {
+    const victim = await newMember('피해자', 500, { wildflower: 9 });
+    const m = await newMember('위조범', 10, { wildflower: 2 });
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    const r = await trade(j, {
+      requestId: randomUUID(),
+      type: 'sell',
+      productId: 'wildflower',
+      quantity: 2,
+      userId: victim.userId,
+      ownerId: victim.userId,
+      homeId: randomUUID(),
+      unitPrice: 9999,
+      totalPrice: 99999,
+      inventoryCount: 999,
+      acornBalance: 99999,
+    });
+    expect(r).toMatchObject({ ok: true, unitPrice: 3, total: 6 });
+    expect(await currency(m.userId)).toBe(16);
+    expect(await qty(m.userId, 'wildflower')).toBe(0);
+    expect(await currency(victim.userId)).toBe(500);
+    expect(await qty(victim.userId, 'wildflower')).toBe(9);
+    const buy = await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'rug', quantity: 1, unitPrice: 1, userId: victim.userId });
+    expect(buy).toMatchObject({ ok: false, code: 'not_enough_currency' });
+    expect(await currency(victim.userId)).toBe(500);
+    await j.room.leave();
+  });
+
+  it('같은 요청 id 를 다시 보내면 결과만 다시 받고 두 번 바뀌지 않는다 (이벤트도 한 번)', async () => {
+    const m = await newMember('두번클릭', 200, { branch: 6 });
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    const seen: ShopTradeCompleted[] = [];
+    const off = shopOf(j).onTradeCompleted((e) => seen.push(e));
+    const sellId = randomUUID();
+    expect(await trade(j, { requestId: sellId, type: 'sell', productId: 'branch', quantity: 3 })).toMatchObject({ ok: true, duplicate: false });
+    expect(await trade(j, { requestId: sellId, type: 'sell', productId: 'branch', quantity: 3 })).toMatchObject({ ok: true, duplicate: true });
+    const buyId = randomUUID();
+    expect(await trade(j, { requestId: buyId, type: 'buy', productId: 'chair', quantity: 1 })).toMatchObject({ ok: true, duplicate: false });
+    expect(await trade(j, { requestId: buyId, type: 'buy', productId: 'chair', quantity: 1 })).toMatchObject({ ok: true, duplicate: true, storage: [{ kind: 'chair', quantity: 1 }] });
+    expect(await qty(m.userId, 'branch')).toBe(3);
+    expect(await owned(m.userId, 'chair')).toBe(1);
+    expect(await currency(m.userId)).toBe(200 + 6 - 45);
+    expect(seen.map((e) => e.requestId)).toEqual([sellId, buyId]);
+    off();
+    await j.room.leave();
+  });
+
+  it('한꺼번에 여러 거래를 보내도 하나씩만 처리되고 값이 어긋나지 않는다', async () => {
+    const m = await newMember('연타', 100, { mushroom: 3 });
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    const before = j.results.length;
+    for (let i = 0; i < 5; i++) j.room.send(MESSAGE.SHOP_TRADE, { requestId: randomUUID(), type: 'buy', productId: 'nightstand', quantity: 1 });
+    await until(() => j.results.length >= before + 5);
+    const got = j.results.slice(before);
+    const oks = got.filter((r) => r.ok).length;
+    expect(oks).toBeGreaterThanOrEqual(1);
+    expect(oks).toBeLessThanOrEqual(2);
+    expect(got.filter((r) => !r.ok).every((r) => !r.ok && ['busy', 'not_enough_currency'].includes(r.code))).toBe(true);
+    expect(await owned(m.userId, 'nightstand')).toBe(oks);
+    expect(await currency(m.userId)).toBe(100 - 40 * oks);
+    await j.room.leave();
+  });
+});
+
+describe('서버가 막는 경우', () => {
+  it('집·공용 집 안, 앉은 채, 낚시 중, 포근이에게서 멀면 거래할 수 없다', async () => {
+    const m = await newMember('방랑자', 100, { wildflower: 3 });
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    const p = serverPlayer(j);
+    for (const space of ['house-sky', 'home:00000000-0000-4000-8000-000000000000']) {
+      p.space = space;
+      expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed', message: expect.stringContaining('집 안') });
+      expect((await open(j)).ok).toBe(false);
+    }
+    p.space = '';
+    p.furnitureAction = 'sit';
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed' });
+    p.furnitureAction = '';
+    p.action = 'fishing';
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed' });
+    p.action = 'idle';
+    const v = serverRoom(j).state.villagers.get(SHOP_KEEPER_ID)!;
+    p.x = v.x;
+    p.z = v.z + SHOP_RANGE + 1.5;
+    expect(await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'rug', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed', message: expect.stringContaining('가까이') });
+    expect(await currency(m.userId)).toBe(100);
+    expect(await qty(m.userId, 'wildflower')).toBe(3);
+    expect(await owned(m.userId, 'rug')).toBe(0);
+    await j.room.leave();
+  });
+
+  it('형식이 틀린 거래(소수·0·문자 수량, 잘못된 요청 id)는 처리되지 않는다', async () => {
+    const m = await newMember('엉터리', 100, { wildflower: 5 });
+    for (const bad of [
+      { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 1.5 },
+      { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 0 },
+      { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: '3' },
+      { requestId: 'not-a-uuid', type: 'sell', productId: 'wildflower', quantity: 1 },
+      { requestId: randomUUID(), type: 'steal', productId: 'wildflower', quantity: 1 },
+    ]) {
+      const j = await join(m.token);
+      await standNearKeeper(j);
+      j.room.send(MESSAGE.SHOP_TRADE, bad);
+      await sleep(250);
+      expect(j.results.filter((r) => r.ok)).toEqual([]);
+      if (!j.left) await j.room.leave();
+      await sleep(100);
+    }
+    expect(await qty(m.userId, 'wildflower')).toBe(5);
+    expect(await currency(m.userId)).toBe(100);
+  });
+
+  it('다른 사람의 거래는 내 값에 영향을 주지 않는다 (두 계정)', async () => {
+    const a = await newMember('가나', 50, { mushroom: 2 });
+    const b = await newMember('다라', 50, { mushroom: 2 });
+    const ja = await join(a.token);
+    const jb = await join(b.token);
+    await standNearKeeper(ja);
+    await standNearKeeper(jb);
+    expect(await trade(ja, { requestId: randomUUID(), type: 'sell', productId: 'mushroom', quantity: 2 })).toMatchObject({ ok: true });
+    expect(await trade(ja, { requestId: randomUUID(), type: 'buy', productId: 'plant', quantity: 1 })).toMatchObject({ ok: true });
+    expect(await currency(a.userId)).toBe(50 + 10 - 30);
+    expect(await currency(b.userId)).toBe(50);
+    expect(await qty(b.userId, 'mushroom')).toBe(2);
+    expect(await owned(b.userId, 'plant')).toBe(0);
+    expect(jb.results).toEqual([]);
+    await Promise.all([ja.room.leave(), jb.room.leave()]);
+  });
+});

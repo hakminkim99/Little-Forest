@@ -548,7 +548,7 @@ describe('채집 (Stage 5-1: 마을 공유 장소)', () => {
     expect(await dbQty(m.userId, 'apple')).toBe(1);
   });
 
-  it('저장에 실패하면 얻었다고 알리지 않고 저장 실패를 알린다', async () => {
+  it('저장 응답이 끊기면 얻었다고 알리지 않고 저장 문제를 알린다. 결과 확인 전에는 장소를 되돌리지 않고, 저장되지 않음이 확인되면 되돌린다 (Stage 5-6)', async () => {
     const m = await newMember('불운이');
     const j = await join(m.token);
     const other = GATHER_SPOTS.filter((s) => s.kind === 'flower')[5];
@@ -558,10 +558,15 @@ describe('채집 (Stage 5-1: 마을 공유 장소)', () => {
     j.room.send(MESSAGE.GATHER, { spotId: other.id });
     await until(() => j.saves.some((s) => s.what === 'activity'));
     expect(j.results).toHaveLength(0);
-    // 아무도 얻지 못했으니 장소는 바로 다시 나와 있다
-    expect(serverRoom(j)['activities'].gatherNodes.availability(other.id)).toBe('available');
-    expect(depleted(j)).not.toContain(other.id);
     spy.mockRestore();
+    // Stage 5-6: 저장됐는지 모르는 동안은 사라진 채로 둔다 (다른 사람 화면에 일찍 다시 나타나지 않게)
+    expect(serverRoom(j)['activities'].gatherNodes.availability(other.id)).toBe('depleted');
+    await until(() => depleted(j).includes(other.id)); // 방 상태가 클라에 도착할 때까지
+    // 서버가 같은 사건 id 로 결과를 확인 → 이번 요청은 DB 에 닿지 않았으므로 "저장 안 됨" 확정 → 다시 나와 있다
+    await until(() => serverRoom(j)['activities'].gatherNodes.availability(other.id) === 'available', 8000);
+    await until(() => !depleted(j).includes(other.id));
+    expect(j.results).toHaveLength(0);
+    expect(serverRoom(j)['activities'].unresolvedGatherCount).toBe(0);
     await leaveAll(j);
   });
 });

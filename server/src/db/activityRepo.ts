@@ -2,7 +2,8 @@
  * 8단계 DB 작업: 주민 대화(친밀도·선물), 채집 쿨타임, 낚시 보상, 텃밭.
  * 모두 supabase/migrations/20261210000000_villagers_activities.sql 의 lf_* 함수 호출 (service_role 전용).
  */
-import type { GardenPlot, PlayerProgress, Reward } from '@little-forest/shared';
+import { randomUUID } from 'node:crypto';
+import type { GardenPlot, PlayerProgress, QuestState, Reward } from '@little-forest/shared';
 import type { Db } from './db';
 import type { Result } from './villageRepo';
 
@@ -17,8 +18,22 @@ export interface TalkResult {
 }
 
 export type GatherResult =
-  | { ok: true; readyAt: number; newEntries: string[]; progress: PlayerProgress }
+  /**
+   * quest: 이 채집으로 퀘스트 진행도가 바뀌었으면 새 상태 (Stage 5-4)
+   * duplicate: 같은 사건 id 가 이미 저장돼 있었다 — 이번에는 아무것도 지급하지 않았다 (Stage 5-6)
+   */
+  | { ok: true; readyAt?: number; newEntries: string[]; progress: PlayerProgress; quest?: QuestState; duplicate?: boolean }
   | { ok: false; code: 'cooldown'; readyAt: number }
+  /** void: 이 사건 id 는 "지급하지 않음"으로 확정돼 있다 (Stage 5-6) */
+  | { ok: false; code: string };
+
+/**
+ * 결과를 모르는 채집 시도의 최종 결과 (Stage 5-6, lf_gather_resolve).
+ * saved: 지급됨 (지금 진행 상태 포함) / void: 지급되지 않았고 앞으로도 지급되지 않는다
+ */
+export type GatherResolveResult =
+  | { ok: true; status: 'saved'; progress: PlayerProgress; quest: QuestState }
+  | { ok: true; status: 'void' }
   | { ok: false; code: string };
 
 export function activityRepo(db: Db) {
@@ -39,8 +54,20 @@ export function activityRepo(db: Db) {
         p_refill_item: refill?.item ?? null,
         p_refill_cooldown_s: refill?.cooldownS ?? 0,
       }),
-    gather: (userId: string, villageId: string, spotId: string, reward: Reward, cooldownS: number) =>
-      db.rpc<GatherResult>('lf_gather', { p_user: userId, p_village: villageId, p_spot: spotId, p_reward: reward, p_cooldown_s: cooldownS }),
+    // Stage 5-4: 채집과 퀘스트 진행 기록을 한 트랜잭션으로 (lf_gather 를 그대로 부르고, 성공하면 퀘스트 기록).
+    // 사건 id 는 서버가 만든다 — 같은 사건이 다시 와도 진행도는 한 번만 오른다
+    gather: (userId: string, villageId: string, spotId: string, reward: Reward, cooldownS: number, eventId: string = randomUUID()) =>
+      db.rpc<GatherResult>('lf_gather_tracked', {
+        p_user: userId,
+        p_village: villageId,
+        p_spot: spotId,
+        p_reward: reward,
+        p_cooldown_s: cooldownS,
+        p_event: eventId,
+      }),
+    // Stage 5-6: 응답을 못 받은 채집 시도의 결과 확인. 저장되지 않았으면 그 사건 id 를 "지급하지 않음"으로 확정한다
+    resolveGather: (userId: string, eventId: string, spotId: string) =>
+      db.rpc<GatherResolveResult>('lf_gather_resolve', { p_user: userId, p_event: eventId, p_spot: spotId }),
     grantCatch: (userId: string, villageId: string, reward: Reward) =>
       db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress }>>('lf_grant_catch', { p_user: userId, p_village: villageId, p_reward: reward }),
     gardenGet: (villageId: string) => db.rpc<Result<{ now: number; plots: GardenPlot[] }>>('lf_garden_get', { p_village: villageId }),

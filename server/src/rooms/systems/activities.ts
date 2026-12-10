@@ -8,6 +8,7 @@
  *  - 캐릭터 동작(낚싯대·손 뻗기·물뿌리개)은 방 상태(PlayerState.action)로 모두에게 보인다
  *  - 채집 장소는 마을 공유 (Stage 5-1, GatherSystem): 한 번 나와 있을 때 한 사람만 딸 수 있다
  */
+import { randomUUID } from 'node:crypto';
 import type { Client } from '@colyseus/core';
 import {
   EVENT,
@@ -41,6 +42,7 @@ import {
   type GardenPlot,
   type GatherStateEvent,
   type PlayerAction,
+  type QuestStateEvent,
   type PlayerProgress,
   type Random,
   type RejectedEvent,
@@ -50,7 +52,7 @@ import {
   type VillagerId,
   type VillagerTalkEvent,
 } from '@little-forest/shared';
-import type { ActivityRepo } from '../../db/activityRepo';
+import type { ActivityRepo, GatherResolveResult, GatherResult } from '../../db/activityRepo';
 import { GardenPlotState, type PlayerState, type VillageState } from '../schema/VillageState';
 import { GatherSystem } from './gatherSystem';
 import type { VillagerSystem } from './villagerSystem';
@@ -62,6 +64,28 @@ export interface ActivityTiming {
   gardenGrowMs: number;
   /** 채집 장소가 다시 나타나기까지 (운영 = 60~300초 무작위) */
   gatherRespawnMs: (random: Random) => number;
+  /** 채집 저장 응답을 기다리는 최대 시간 (Stage 5-6, 없으면 GATHER_SAVE_TIMEOUT_MS) */
+  gatherSaveTimeoutMs?: number;
+  /** 저장 결과를 모를 때 n 번째 재확인까지 기다리는 시간 (Stage 5-6, 없으면 gatherRecheckDelayMs) */
+  gatherRecheckMs?: (attempt: number) => number;
+}
+
+/** 채집 저장 응답을 이만큼 기다려도 안 오면 "결과를 모름"으로 본다 */
+export const GATHER_SAVE_TIMEOUT_MS = 10_000;
+
+/** 결과 재확인 간격: 2초, 4초, 8초 … 최대 60초 (서버 틱에서 시각이 된 것만 확인한다 — 장소마다 타이머를 만들지 않음) */
+export function gatherRecheckDelayMs(attempt: number): number {
+  return Math.min(2_000 * 2 ** Math.max(0, attempt), 60_000);
+}
+
+/** 저장 결과를 모르는 채집 시도 (Stage 5-6) */
+interface UnresolvedGather {
+  userId: string;
+  spotId: string;
+  reward: Reward;
+  attempt: number;
+  nextAt: number;
+  checking: boolean;
 }
 
 export const DEFAULT_TIMING: ActivityTiming = {
@@ -114,6 +138,12 @@ export class Activities {
   private actionTimers = new Map<string, { clear(): void }>();
   /** 마을 공유 채집 장소 (Stage 5-1) */
   readonly gatherNodes: GatherSystem;
+  /**
+   * 저장 결과를 모르는 채집 (사건 id → 시도). 그 장소는 결과가 확인될 때까지 사라진 채로 둔다 (Stage 5-6).
+   * 서버 메모리에만 둔다: 방이 닫히거나 서버가 다시 켜지면 모든 장소가 다시 나오는 기존 규칙 그대로.
+   */
+  private unresolved = new Map<string, UnresolvedGather>();
+  private disposed = false;
 
   constructor(private host: ActivityHost) {
     this.gatherNodes = new GatherSystem(host.state.gatherDepleted, {
@@ -137,14 +167,23 @@ export class Activities {
     client.send(EVENT.GATHER_STATE, { serverNow: this.host.now() } satisfies GatherStateEvent);
   }
 
-  /** 서버 틱마다 한 번: 시각이 지난 채집 장소를 다시 나타나게 한다 */
+  /** 서버 틱마다 한 번: 시각이 지난 채집 장소를 다시 나타나게 하고, 결과를 모르는 채집을 재확인한다 */
   stepWorld(): void {
-    this.gatherNodes.step(this.host.now());
+    const now = this.host.now();
+    this.gatherNodes.step(now);
+    if (this.unresolved.size > 0) this.recheckGathers(now);
   }
 
   /** 방을 닫을 때 */
   dispose(): void {
+    this.disposed = true;
+    this.unresolved.clear();
     this.gatherNodes.dispose();
+  }
+
+  /** 테스트·로그용: 저장 결과를 확인 중인 채집 수 */
+  get unresolvedGatherCount(): number {
+    return this.unresolved.size;
   }
 
   /** 서버 틱마다: 걷기 시작하면 하던 활동을 멈춘다 */
@@ -301,12 +340,35 @@ export class Activities {
       } satisfies ActivityResultEvent);
       return;
     }
-    let confirmed = false;
+    // released: 저장되지 않음이 확실 → 장소를 되돌린다 / confirmed: 저장됨 / unknown: 결과를 확인할 때까지 사라진 채로
+    let outcome: 'released' | 'confirmed' | 'unknown' = 'released';
     try {
       player.rotY = Math.atan2(spot.x - player.x, spot.z - player.z);
       this.setAction(client.sessionId, player, 'gather', GATHER_ACTION_MS);
       const reward = gatherReward(spot, () => this.host.random());
-      const r = await this.host.repo.gather(player.userId, this.host.villageId, spot.id, reward, GATHER_DB_GUARD_S);
+      // 이 채집 시도 하나의 사건 id (서버가 만든다). 재확인도 같은 id 로 한다
+      const eventId = randomUUID();
+      let r: GatherResult;
+      try {
+        r = await this.withTimeout(
+          this.host.repo.gather(player.userId, this.host.villageId, spot.id, reward, GATHER_DB_GUARD_S, eventId),
+          this.host.timing.gatherSaveTimeoutMs ?? GATHER_SAVE_TIMEOUT_MS,
+        );
+      } catch (e) {
+        // 시간 초과·연결 끊김·DB 오류: 저장됐는지 알 수 없다. 장소를 바로 되돌리지 않고 결과를 확인한다
+        outcome = 'unknown';
+        this.unresolved.set(eventId, {
+          userId: player.userId,
+          spotId: spot.id,
+          reward,
+          attempt: 0,
+          nextAt: this.host.now() + this.recheckMs(0),
+          checking: false,
+        });
+        // "얻었어요"는 알리지 않는다. 저장이 확인되면 그때 알린다
+        this.saveFailed(client, '채집한 것을 저장했는지 확인하고 있어요. 저장됐다면 곧 가방에 들어가요.', e);
+        return;
+      }
       if (!r.ok) {
         if (r.code === 'cooldown') {
           client.send(EVENT.ACTIVITY_RESULT, {
@@ -320,8 +382,10 @@ export class Activities {
       }
       // 저장에 성공한 뒤에만 확정: 다시 나타날 시각은 서버가 정하고 클라에는 보내지 않는다
       this.gatherNodes.confirm(spot.id);
-      confirmed = true;
+      outcome = 'confirmed';
       this.host.sendProgress(player.userId, r.progress);
+      // Stage 5-4: 이 채집으로 퀘스트 진행도가 바뀌었으면 (같은 트랜잭션에서 저장됨) 나에게만
+      if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
       client.send(EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
         ok: true,
@@ -332,10 +396,81 @@ export class Activities {
     } catch (e) {
       this.saveFailed(client, '채집한 것을 저장하지 못했어요. 잠시 후 다시 해 주세요.', e);
     } finally {
-      // 저장하지 못했으면 장소를 바로 되돌린다 (아무도 얻지 못했으니 모두에게 다시 보인다)
-      if (!confirmed) this.gatherNodes.release(spot.id);
+      // 저장되지 않음이 확실할 때만 장소를 바로 되돌린다 (아무도 얻지 못했으니 모두에게 다시 보인다)
+      if (outcome === 'released') this.gatherNodes.release(spot.id);
       this.end(client.sessionId);
     }
+  }
+
+  // ───────────── 채집 저장 결과 재확인 (Stage 5-6) ─────────────
+
+  private recheckMs(attempt: number): number {
+    return (this.host.timing.gatherRecheckMs ?? gatherRecheckDelayMs)(attempt);
+  }
+
+  /** 서버 틱에서: 재확인 시각이 된 것만 하나씩 확인한다 (같은 시도를 동시에 두 번 확인하지 않음) */
+  private recheckGathers(now: number): void {
+    for (const [eventId, u] of this.unresolved) {
+      if (u.checking || u.nextAt > now) continue;
+      u.checking = true;
+      void this.recheckGather(eventId, u);
+    }
+  }
+
+  /**
+   * 같은 사건 id 로 DB 에 최종 결과를 묻는다 (lf_gather_resolve).
+   * saved → 채집 성공으로 확정 (지금부터 정상 재생성 시간) / void → 저장되지 않음 확정 → 장소를 되돌린다
+   * 확인도 실패 → 사라진 채로 두고 점점 길게 기다렸다가 다시 확인한다
+   */
+  private async recheckGather(eventId: string, u: UnresolvedGather): Promise<void> {
+    let r: GatherResolveResult | null = null;
+    try {
+      r = await this.withTimeout(this.host.repo.resolveGather(u.userId, eventId, u.spotId), this.host.timing.gatherSaveTimeoutMs ?? GATHER_SAVE_TIMEOUT_MS);
+    } catch (e) {
+      console.warn(`[village ${this.host.villageId}] 채집 결과 확인 실패 (${u.attempt + 1}번째, ${u.spotId}):`, e);
+    }
+    if (this.disposed || this.unresolved.get(eventId) !== u) return;
+    if (r?.ok && r.status === 'saved') {
+      this.unresolved.delete(eventId);
+      this.gatherNodes.confirm(u.spotId);
+      // 접속해 있으면 가방·퀘스트를 맞춘다 (나가 있으면 다음 입장 때 DB 에서 받는다)
+      this.host.sendProgress(u.userId, r.progress);
+      this.host.sendToUser(u.userId, EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+      this.host.sendToUser(u.userId, EVENT.ACTIVITY_RESULT, {
+        kind: 'gather',
+        ok: true,
+        message: describeReward(u.reward),
+        reward: u.reward,
+        newEntries: [],
+      } satisfies ActivityResultEvent);
+      return;
+    }
+    if (r?.ok && r.status === 'void') {
+      this.unresolved.delete(eventId);
+      this.gatherNodes.release(u.spotId);
+      return;
+    }
+    if (r && !r.ok) console.warn(`[village ${this.host.villageId}] 채집 결과 확인 거절 (${u.spotId}): ${r.code}`);
+    u.attempt += 1;
+    u.nextAt = this.host.now() + this.recheckMs(u.attempt);
+    u.checking = false;
+  }
+
+  /** DB 응답을 ms 까지만 기다린다. 늦게 온 응답·오류는 버린다 (결과는 재확인으로 정한다) */
+  private withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const t = this.host.setTimeout(() => reject(new Error(`DB 응답 시간 초과 (${ms}ms)`)), ms);
+      p.then(
+        (v) => {
+          t.clear();
+          resolve(v);
+        },
+        (e) => {
+          t.clear();
+          reject(e);
+        },
+      );
+    });
   }
 
   // ───────────── 텃밭 ─────────────

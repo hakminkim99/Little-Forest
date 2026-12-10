@@ -27,6 +27,10 @@ interface UiState {
   menuOpen: boolean;
   setMenuOpen: (open: boolean) => void;
 
+  /** Stage 5-3: 포근이의 도토리 상점 창 (서버가 열어도 된다고 답한 뒤에만 열린다) */
+  shopOpen: boolean;
+  setShopOpen: (open: boolean) => void;
+
   /** 가방 창 (가방·도감·장식물·설정) */
   bagOpen: boolean;
   setBagOpen: (open: boolean) => void;
@@ -65,6 +69,9 @@ export const useUiStore = create<UiState>()((set) => ({
 
   bagOpen: false,
   setBagOpen: (bagOpen) => set({ bagOpen }),
+
+  shopOpen: false,
+  setShopOpen: (shopOpen) => set({ shopOpen }),
 
   guestPanelOpen: false,
   setGuestPanelOpen: (guestPanelOpen) => set((s) => (s.guestPanelOpen === guestPanelOpen ? s : { guestPanelOpen })),

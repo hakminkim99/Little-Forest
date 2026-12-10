@@ -19,6 +19,11 @@ import {
   isSpecies,
   isVillagerId,
   type ActivityResultEvent,
+  type QuestResultEvent,
+  type QuestStateEvent,
+  type ShopResultEvent,
+  type ShopStateEvent,
+  type ShopTradeMessage,
   type Emote,
   type FishBiteEvent,
   type GardenPlot,
@@ -52,6 +57,9 @@ import { getAccessToken } from '../auth/supabaseClient';
 import { useNetworkStore, type NetPlayer } from './networkStore';
 import { localJump } from '../game/player/localJump';
 import { useActivityStore, villagerTargets, type VillagerView } from '../activity/activityStore';
+import { useShopStore } from '../shop/shopStore';
+import { useQuestStore } from '../quest/questStore';
+import { useUiStore } from '../store/uiStore';
 import { isSpaceTransitioning, receiveSpaceResult, runSpaceTransition } from '../game/space/spaceTransition';
 import { clearFurniturePending } from '../game/interaction/furniturePending';
 import { HOME_REQUEST_TIMEOUT_MS, useHomeStore } from './homeStore';
@@ -281,6 +289,26 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.GATHER, { spotId });
   }
 
+  /** Stage 5-3: 포근이의 상점 열기 (서버가 거리·공간을 확인하고 SHOP_STATE 로 답한다) */
+  shopOpen(): boolean {
+    return this.sendIfConnected(MESSAGE.SHOP_OPEN, {});
+  }
+
+  /** Stage 5-4: 퀘스트 수락 (주민 id 만) */
+  questStart(villagerId: string): boolean {
+    return this.sendIfConnected(MESSAGE.QUEST_START, { villagerId });
+  }
+
+  /** Stage 5-4: 퀘스트 보상 받기 (주민 id 만) */
+  questClaim(villagerId: string): boolean {
+    return this.sendIfConnected(MESSAGE.QUEST_CLAIM, { villagerId });
+  }
+
+  /** Stage 5-3: 거래 요청. 상품 id·종류·수량·요청 id 만 보낸다 (가격·잔액은 서버가 정한다) */
+  shopTrade(msg: ShopTradeMessage): boolean {
+    return this.sendIfConnected(MESSAGE.SHOP_TRADE, msg);
+  }
+
   garden(plotId: string, action: 'plant' | 'water' | 'harvest'): boolean {
     return this.sendIfConnected(MESSAGE.GARDEN, { plotId, action });
   }
@@ -409,6 +437,8 @@ export class VillageConnection {
     useSocialStore.getState().clear();
     useProgressStore.getState().reset();
     useActivityStore.getState().reset();
+    useShopStore.getState().reset();
+    useQuestStore.getState().reset();
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
     useHomeInviteStore.getState().reset();
@@ -556,6 +586,22 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.FISH_BITE, (event: FishBiteEvent) => {
       useActivityStore.getState().setFishing('bite', event.windowMs);
+    });
+    room.onMessage(EVENT.QUEST_STATE, (event: QuestStateEvent) => {
+      useQuestStore.getState().receiveState(event.state);
+    });
+    room.onMessage(EVENT.QUEST_RESULT, (event: QuestResultEvent) => {
+      useQuestStore.getState().receiveResult(event);
+    });
+    room.onMessage(EVENT.SHOP_STATE, (event: ShopStateEvent) => {
+      const r = useShopStore.getState().receiveState(event);
+      if (r.ok) useUiStore.getState().setShopOpen(true);
+      else if (r.reason) useUiStore.getState().setMessage({ sourceId: 'villager:pogeun', title: '도토리 상점', text: r.reason });
+    });
+    room.onMessage(EVENT.SHOP_RESULT, (event: ShopResultEvent) => {
+      if (!useShopStore.getState().receiveResult(event)) return;
+      // 산 가구는 집 꾸미기 보관함에도 바로 보이게 (서버가 보낸 최신 보관함 그대로)
+      if (event.ok && event.storage) useHomeStore.setState({ storage: event.storage, storageMissing: false });
     });
     room.onMessage(EVENT.ACTIVITY_RESULT, (event: ActivityResultEvent) => {
       useActivityStore.getState().receiveResult(event);

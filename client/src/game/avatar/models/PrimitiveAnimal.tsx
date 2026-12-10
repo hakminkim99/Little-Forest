@@ -31,7 +31,9 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
   // 주민 전용 종(여우·다람쥐)은 플레이어 색 목록이 없다 → 정해진 색을 쓴다
   const color =
     appearance.color ??
-    (appearance.species === 'fox' || appearance.species === 'squirrel' ? FOX_COLOR : getAvatarColor(appearance.species, appearance.colorId));
+    (appearance.species === 'fox' || appearance.species === 'squirrel' || appearance.species === 'raccoon'
+      ? FOX_COLOR
+      : getAvatarColor(appearance.species, appearance.colorId));
   const rig = useRef<AvatarRig>(createEmptyRig()).current;
   useAvatarAnimation(rig, motionRef, appearance.species);
   const Parts = SPECIES_PARTS[appearance.species];
@@ -47,7 +49,13 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
           </mesh>
           <mesh position={[0, -0.24, 0.08]} scale={[1, 0.55, 1.2]} castShadow>
             <sphereGeometry args={[0.11, 14, 10]} />
-            <Soft color={appearance.species === 'bear' || appearance.species === 'fox' || appearance.species === 'squirrel' ? color.accent : color.main} />
+            <Soft
+              color={
+                appearance.species === 'bear' || appearance.species === 'fox' || appearance.species === 'squirrel' || appearance.species === 'raccoon'
+                  ? color.accent
+                  : color.main
+              }
+            />
           </mesh>
         </group>
       ))}
@@ -425,12 +433,82 @@ const SquirrelParts: SpeciesParts = {
   Tail: (props) => <SquirrelTail {...props} />,
 };
 
+/**
+ * 너구리 (주민 전용, Stage 5-3 포근이): 회색·갈색 털, 눈가의 짙은 가면 무늬, 끝이 짙은 둥근 귀,
+ * 밝은 주둥이, 짙은 줄무늬가 있는 풍성한 꼬리
+ */
+function RaccoonTail({ color }: PartsProps) {
+  // 등 뒤로 비스듬히 뻗은 굵은 꼬리. 구를 촘촘히 이어 붙이고 두 칸마다 짙은 줄무늬
+  const puffs = useMemo(() => {
+    const n = 12;
+    return Array.from({ length: n }, (_, i) => {
+      const t = i / (n - 1);
+      const y = 0.02 + t * 0.42;
+      const z = -0.1 - t * 0.5 + t * t * 0.12;
+      const r = 0.12 + Math.sin(Math.PI * Math.min(1, t * 1.1)) * 0.05;
+      const ring = Math.floor(t * 5.99) % 2 === 1;
+      return { y, z, r, ring };
+    });
+  }, []);
+  return (
+    <group>
+      {puffs.map((p, i) => (
+        <mesh key={i} position={[0, p.y, p.z]} castShadow={i % 3 === 0}>
+          <sphereGeometry args={[p.r, 16, 12]} />
+          <Soft color={p.ring ? color.accent : color.main} roughness={0.9} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+const RaccoonParts: SpeciesParts = {
+  tagHeight: 2.0,
+  Head: ({ color, rig }) => (
+    <group>
+      {/* 눈가 가면 무늬 (눈 뒤쪽에 짙게) */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.17, 0.03, 0.385]} rotation-z={side * -0.25} scale={[1.45, 0.95, 0.45]}>
+          <sphereGeometry args={[0.1, 16, 12]} />
+          <Soft color={color.accent} />
+        </mesh>
+      ))}
+      {/* 이마의 밝은 털과 흰 눈썹 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.16, 0.16, 0.38]} rotation-z={side * 0.2} scale={[1.2, 0.4, 0.35]}>
+          <sphereGeometry args={[0.07, 12, 8]} />
+          <Soft color={color.belly} />
+        </mesh>
+      ))}
+      <Muzzle color={color.belly} size={0.11} noseColor={color.accent} noseScale={1.0} />
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.3, 0.32, -0.02]} rotation-z={-side * 0.3}>
+          <mesh position-y={0.05} scale={[1, 1, 0.6]} castShadow>
+            <sphereGeometry args={[0.12, 16, 12]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position={[0, 0.04, 0.05]} scale={[0.75, 0.75, 0.3]}>
+            <sphereGeometry args={[0.08, 12, 8]} />
+            <Soft color={color.belly} />
+          </mesh>
+          <mesh position-y={0.13} scale={[0.8, 0.5, 0.55]}>
+            <sphereGeometry args={[0.07, 12, 8]} />
+            <Soft color={color.accent} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  Tail: (props) => <RaccoonTail {...props} />,
+};
+
 export const SPECIES_PARTS: Record<AnimalKind, SpeciesParts> = {
   rabbit: RabbitParts,
   bear: BearParts,
   cat: CatParts,
   fox: FoxParts,
   squirrel: SquirrelParts,
+  raccoon: RaccoonParts,
 };
 
 export const NAME_TAG_HEIGHT: Record<AnimalKind, number> = {
@@ -439,4 +517,5 @@ export const NAME_TAG_HEIGHT: Record<AnimalKind, number> = {
   cat: CatParts.tagHeight,
   fox: FoxParts.tagHeight,
   squirrel: SquirrelParts.tagHeight,
+  raccoon: RaccoonParts.tagHeight,
 };
