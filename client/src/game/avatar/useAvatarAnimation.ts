@@ -114,7 +114,7 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
         const flop = -0.35 * w - Math.abs(swing) * 0.15 * w; // 걸으면 귀가 뒤로 젖혀짐
         rig.earL.rotation.x = flop + Math.sin(t * 1.6) * 0.06 * idle;
         rig.earR.rotation.x = flop + Math.sin(t * 1.6 + 1.2) * 0.06 * idle;
-      } else if (species === 'cat' || species === 'fox' || species === 'squirrel') {
+      } else if (species === 'cat' || species === 'fox' || species === 'squirrel' || species === 'raccoon') {
         const twitch = Math.sin(t * 0.7) > 0.97 ? Math.sin(t * 40) * 0.12 : 0; // 가끔 귀를 쫑긋
         rig.earL.rotation.x = twitch;
         rig.earR.rotation.x = -twitch * 0.5;
@@ -122,8 +122,8 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     }
     // 꼬리
     if (rig.tail) {
-      const wag = species === 'cat' ? 0.35 : species === 'fox' ? 0.28 : species === 'squirrel' ? 0.18 : 0.15;
-      const beat = species === 'cat' ? 2.4 : species === 'fox' ? 3.2 : species === 'squirrel' ? 2.8 : 5;
+      const wag = species === 'cat' ? 0.35 : species === 'fox' ? 0.28 : species === 'squirrel' ? 0.18 : species === 'raccoon' ? 0.22 : 0.15;
+      const beat = species === 'cat' ? 2.4 : species === 'fox' ? 3.2 : species === 'squirrel' ? 2.8 : species === 'raccoon' ? 2.2 : 5;
       rig.tail.rotation.y = Math.sin(t * beat) * wag + swing * 0.2 * w;
     }
 

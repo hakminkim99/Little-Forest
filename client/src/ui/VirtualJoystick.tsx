@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as
 import { PressOnce, touchInput } from '../input/touchInput';
 import { useUiStore } from '../store/uiStore';
 import { useActivityStore } from '../activity/activityStore';
+import { useQuestStore } from '../quest/questStore';
 import { pressJumpButton, useJumpAllowed } from '../game/player/jumpControls';
 
 /**
@@ -51,13 +52,15 @@ function useTyping(): boolean {
   return typing;
 }
 
-/** 모바일 조작 묶음. 터치 기기가 아니거나 창·대화·채팅 입력 중이면 그리지 않는다 (조이스틱 입력도 0) */
+/** 모바일 조작 묶음. 터치 기기가 아니거나 창·대화(주민 부탁 창 포함)·채팅 입력 중이면 그리지 않는다 (조이스틱 입력도 0) */
 export function MobileControls() {
   const touch = useTouchControls();
   const typing = useTyping();
   const panelOpen = useUiStore((s) => s.menuOpen || s.bagOpen || s.adminOpen);
   const talking = useActivityStore((s) => Boolean(s.dialogue));
-  const visible = touch && !typing && !panelOpen && !talking;
+  // Stage 5-6: 부탁 창이 열려 있는 동안은 이동·점프가 잠겨 있으므로, 일반 대화처럼 조작 버튼도 숨긴다 (창과 겹쳐 보이지 않게)
+  const questOpen = useQuestStore((s) => s.panel !== null);
+  const visible = touch && !typing && !panelOpen && !talking && !questOpen;
 
   useEffect(() => {
     if (!visible) touchInput.reset();

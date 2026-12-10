@@ -8,11 +8,15 @@ import { NetworkBanner, VillagePlayers } from './VillageStatus';
 import { ChatWindow } from './ChatWindow';
 import { EmotePalette, SocialToasts } from './EmotePalette';
 import { BagPanel } from './BagPanel';
+import { ShopPanel } from './ShopPanel';
+import { QuestPanel, QuestTracker } from './QuestUi';
+import { closeShop } from '../shop/shopActions';
 import { HomeEditController, HomeEditPanel } from './HomeEditUi';
 import { GuestVisitBanner, HomeGuestButton, HomeGuestPanel, HomeInviteController, InvitePopup } from './HomeInviteUi';
 import { ActivityUi } from './ActivityUi';
 import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
+import { useQuestStore } from '../quest/questStore';
 import { CURRENCY } from '@little-forest/shared';
 
 interface HudProps {
@@ -32,14 +36,17 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   const setMenuOpen = useUiStore((s) => s.setMenuOpen);
   const bagOpen = useUiStore((s) => s.bagOpen);
   const setBagOpen = useUiStore((s) => s.setBagOpen);
+  const shopOpen = useUiStore((s) => s.shopOpen);
   // 관리자가 이름을 바꾸면 서버가 알려 준 새 이름으로
   const villageName = useProgressStore((s) => s.village?.name) ?? village.name;
   const currency = useProgressStore((s) => s.progress?.currency);
   // 터치 기기: 아래쪽 UI 를 조이스틱·점프 버튼 위로 비켜 세운다 (global.css 의 .hud.touch)
   const touch = useTouchControls();
 
+  // Stage 5-6: 부탁 창이 열려 있으면 터치 기기에서 아래쪽 HUD 를 잠시 숨긴다 (창 뒤로 겹쳐 보이지 않게, 닫으면 바로 돌아온다)
+  const questOpen = useQuestStore((st) => st.panel !== null);
   return (
-    <div className={touch ? 'hud touch' : 'hud'}>
+    <div className={`hud${touch ? ' touch' : ''}${questOpen ? ' quest-open' : ''}`}>
       <div className="hud-top">
         <div className="hud-top-left">
           <div className="hud-card hud-title">
@@ -52,6 +59,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
             </div>
           </div>
           <VillagePlayers />
+          {/* Stage 5-4: 진행 중인 부탁 */}
+          <QuestTracker />
         </div>
         <div className="hud-top-right">
           <div className="hud-card hud-place" aria-live="polite">
@@ -139,6 +148,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       )}
       {adminOpen && <AdminPanel village={{ ...village, name: villageName }} onClose={() => setAdminOpen(false)} />}
       {bagOpen && <BagPanel onClose={() => setBagOpen(false)} />}
+      {shopOpen && <ShopPanel onClose={closeShop} />}
+      <QuestPanel />
       <HomeGuestPanel />
     </div>
   );

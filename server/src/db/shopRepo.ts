@@ -1,0 +1,60 @@
+/**
+ * Stage 5-3 DB 작업: 포근이의 도토리 상점 (채집물 판매 · 가구 구매).
+ * supabase/migrations/20261215000000_acorn_shop.sql 의 lf_shop_* 함수 호출 (service_role 전용).
+ * Stage 5-4 부터는 20261216000000_npc_quests.sql 의 *_tracked (거래 + 퀘스트 기록을 한 트랜잭션) 를 부른다.
+ * 가격은 넘기지 않는다 — DB 가 상품표(shop_products)에서 읽어 계산한다.
+ * userId 는 게임 서버가 인증한 사용자 id 만 넣는다.
+ */
+import { parseHomeStorage, type HomeStorageItem, type PlayerProgress, type QuestState, type ShopTradeType } from '@little-forest/shared';
+import type { Db } from './db';
+
+export interface ShopTradeRecord {
+  requestId: string;
+  type: ShopTradeType;
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  /** 같은 요청 id 가 이미 처리되어 있어 기록된 결과만 돌려받았음 (두 번째로 바뀐 것은 없음) */
+  duplicate: boolean;
+}
+
+export type ShopTradeResult =
+  /** quest: 이 거래로 퀘스트 진행도가 바뀌었으면 새 상태 (Stage 5-4) */
+  | { ok: true; trade: ShopTradeRecord; progress: PlayerProgress; storage?: HomeStorageItem[]; quest?: QuestState }
+  | { ok: false; code: string };
+
+interface Raw {
+  ok: boolean;
+  code?: string;
+  trade?: ShopTradeRecord;
+  progress?: PlayerProgress;
+  storage?: unknown;
+  quest?: QuestState;
+}
+
+function parse(r: Raw): ShopTradeResult {
+  if (!r.ok || !r.trade || !r.progress) return { ok: false, code: r.code ?? 'unknown' };
+  return {
+    ok: true,
+    trade: r.trade,
+    progress: r.progress,
+    ...(r.storage !== undefined ? { storage: parseHomeStorage(r.storage) } : {}),
+    ...(r.quest ? { quest: r.quest } : {}),
+  };
+}
+
+export function shopRepo(db: Db) {
+  return {
+    sell: async (userId: string, villageId: string, requestId: string, itemId: string, quantity: number): Promise<ShopTradeResult> =>
+      parse(
+        await db.rpc<Raw>('lf_shop_sell_tracked', { p_user: userId, p_village: villageId, p_request: requestId, p_item: itemId, p_quantity: quantity }),
+      ),
+    buy: async (userId: string, villageId: string, requestId: string, kind: string, quantity: number): Promise<ShopTradeResult> =>
+      parse(
+        await db.rpc<Raw>('lf_shop_buy_tracked', { p_user: userId, p_village: villageId, p_request: requestId, p_kind: kind, p_quantity: quantity }),
+      ),
+  };
+}
+
+export type ShopRepo = ReturnType<typeof shopRepo>;

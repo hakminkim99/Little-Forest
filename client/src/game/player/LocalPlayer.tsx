@@ -15,6 +15,7 @@ import {
 } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import { useActivityStore } from '../../activity/activityStore';
+import { useQuestStore } from '../../quest/questStore';
 import { updateListener } from '../../sound/soundscape';
 import type { AvatarMotion } from '../avatar/types';
 import { cameraFocus, setCameraFollow } from '../camera/cameraFocus';
@@ -162,11 +163,11 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     // 1) 입력 (메뉴가 열려 있거나 다른 창에 넘겨준 상태면 멈춤)
     const status = useNetworkStore.getState().status;
     // 주민과 대화하는 동안에도 멈춰 선다
-    const talking = Boolean(useActivityStore.getState().dialogue);
+    const talking = Boolean(useActivityStore.getState().dialogue) || Boolean(useQuestStore.getState().panel);
     // 집에 들어가거나 나오는 화면 전환 중에도 멈춘다
     // 가구에 앉거나 누워 있는 동안에도 (일어나기는 E·상호작용 버튼으로)
     const seated = s.seat !== '';
-    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || talking || status === 'replaced' || isSpaceTransitioning() || seated;
+    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.shopOpen || talking || status === 'replaced' || isSpaceTransitioning() || seated;
     // 키보드 + 모바일 조이스틱 (PC 에서는 조이스틱이 없어 0). 같은 입력 흐름으로 서버에 보낸다
     const input = frozen ? { x: 0, forward: 0 } : combineMoves(keyboardInput.getMove(), touchInput.getMove());
     const yaw = cameraFocus.yaw;

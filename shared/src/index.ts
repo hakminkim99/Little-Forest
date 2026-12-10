@@ -23,3 +23,5 @@ export * from './data/items';
 export * from './data/progress';
 export * from './data/activities';
 export * from './data/villagers';
+export * from './data/shop';
+export * from './data/quests';

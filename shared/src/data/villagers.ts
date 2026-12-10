@@ -8,15 +8,16 @@
  * - 여울(여우): 장난스럽고 호기심 많음, 질문이 많고 비밀 이야기를 좋아한다
  * - 나루(고양이, Stage 5-2): 마을 안내·대화 담당. 다정한 반말로 숲 구경을 권한다
  * - 보리(다람쥐, Stage 5-2): 모으기를 좋아하는 다람쥐. 나중에 퀘스트를 줄 예정 (지금은 대화만)
+ * - 포근이(너구리, Stage 5-3): 도토리 상점 주인. 대화가 끝나면 상점을 열 수 있다 (shop.ts)
  */
 import type { CollectibleId, Reward } from './items';
 import type { PlayerProgress } from './progress';
 
-export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori'] as const;
+export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun'] as const;
 export type VillagerId = (typeof VILLAGER_IDS)[number];
 
-/** 주민 모델 종류 (여우·다람쥐는 주민 전용) */
-export type VillagerSpecies = 'rabbit' | 'bear' | 'fox' | 'cat' | 'squirrel';
+/** 주민 모델 종류 (여우·다람쥐·너구리는 주민 전용) */
+export type VillagerSpecies = 'rabbit' | 'bear' | 'fox' | 'cat' | 'squirrel' | 'raccoon';
 
 /** 주민이 가끔 하는 귀여운 행동 (다른 사람에게도 똑같이 보임) */
 export type VillagerAction = '' | 'hop' | 'stretch' | 'spin' | 'wave' | 'happy' | 'sniff' | 'nap';
@@ -100,6 +101,19 @@ export const VILLAGERS: readonly VillagerDef[] = [
     wanderRadius: 2.2,
     speed: 1.8,
     idleActions: ['hop', 'sniff', 'spin'],
+  },
+  {
+    // 작은 상점 입구 왼쪽 (상점 가는 길·입구를 막지 않는 빈터). 가게를 지키느라 멀리 가지 않는다
+    id: 'pogeun',
+    name: '포근이',
+    species: 'raccoon',
+    emoji: '🦝',
+    personality: '도토리 상점을 꾸리는 다정한 너구리. 채집물을 사 주고 가구를 팔아요.',
+    color: { id: 'pogeun', name: '잿빛', main: '#9a9088', belly: '#ece4d8', accent: '#4a3c36' },
+    home: { x: 10, z: 8.25 },
+    wanderRadius: 1.2,
+    speed: 1.0,
+    idleActions: ['wave', 'stretch', 'sniff'],
   },
 ];
 
@@ -269,6 +283,27 @@ const SCRIPTS: Record<VillagerId, Script> = {
       ['도토리는 큰 나무를 흔들면 떨어지기도 해.', '나는 꼬리에 숨겨 두는 걸 좋아해!'],
     ],
     farewell: ['또 같이 모으자!', '안녕, {name}! 숲에서 또 만나!'],
+  },
+  pogeun: {
+    firstMeet: [
+      '어서 와! 나는 포근이야. 여기는 도토리 상점이야. 필요한 물건이 있으면 천천히 둘러봐!',
+      '{name}, 맞지? 반가워! 앞으로 자주 들러 줘.',
+      '들꽃이나 버섯, 나뭇가지를 모아 오면 도토리로 바꿔 줄게.',
+      '도토리가 모이면 집에 들일 가구도 골라 봐!',
+    ],
+    greet: {
+      morning: ['좋은 아침, {name}! 가게 문 막 열었어.'],
+      day: ['어서 와, {name}! 오늘은 뭘 구경할래?'],
+      evening: ['저녁이네, {name}. 문 닫기 전에 천천히 둘러봐.'],
+      night: ['늦게까지 고생 많네, {name}. 필요한 거 있으면 말해!'],
+    },
+    again: ['또 왔구나, {name}! 어서 와.'],
+    topics: [
+      ['버섯은 숲 그늘에서 자라서 조금 더 쳐줘.', '천천히 모아 와도 괜찮아!'],
+      ['가구는 산 다음 집에 가서 꾸미기를 열면 보관함에 있어.', '마음에 드는 자리에 놓아 봐!'],
+      ['나뭇가지는 가볍지만 쓸 데가 많아.', '모아 오면 기쁘게 받을게!'],
+    ],
+    farewell: ['또 와, {name}!', '천천히 둘러보고 가!'],
   },
 };
 

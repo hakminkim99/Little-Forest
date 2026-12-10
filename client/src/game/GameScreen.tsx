@@ -18,6 +18,9 @@ import { currentSpaceContext } from './player/jumpControls';
 import { setSoundEnabled, startSoundscape, stopSoundscape } from '../sound/soundscape';
 import { applyMusicSettings, startMusic, stopMusic } from '../sound/music';
 import { escapeGuestPanel } from '../net/homeInviteSync';
+import { closeShop, confirmDialogue } from '../shop/shopActions';
+import { closeQuestPanel, questPrimary } from '../quest/questActions';
+import { useQuestStore } from '../quest/questStore';
 
 interface GameScreenProps {
   userId: string;
@@ -75,20 +78,31 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
         // Space: 대화 > 낚시 > 점프 순서로 하나만 (입력창에 글자를 칠 때·꾹 눌러 반복될 때는 여기까지 오지 않는다)
         if (code === 'Space') {
           const action = decideSpaceAction(currentSpaceContext());
-          if (action === 'dialogue') activity.advanceDialogue();
+          if (action === 'dialogue') confirmDialogue();
           else if (action === 'fish') interactWithCurrentTarget(); // 낚시는 Space 로도 던지고 당길 수 있다
           else if (action === 'jump') tryLocalJump();
+          return;
+        }
+        // Stage 5-4 퀘스트 창: E·Enter 로 첫 버튼(수락·보상·닫기), Esc 로 닫기
+        if (useQuestStore.getState().panel) {
+          if (code === 'Escape') closeQuestPanel();
+          else if (code === 'KeyE' || code === 'Enter' || code === 'NumpadEnter') questPrimary();
           return;
         }
         // 주민과 대화 중: E·Enter 로 다음 대사, Esc 로 닫기 (다른 조작은 받지 않음)
         if (activity.dialogue) {
           if (code === 'Escape') activity.closeDialogue();
-          else if (code === 'KeyE' || code === 'Enter' || code === 'NumpadEnter') activity.advanceDialogue();
+          else if (code === 'KeyE' || code === 'Enter' || code === 'NumpadEnter') confirmDialogue();
           return;
         }
         // 마을 관리 창이 열려 있으면 Esc 로 닫기만 하고 게임 조작은 받지 않는다
         if (ui.adminOpen) {
           if (code === 'Escape') ui.setAdminOpen(false);
+          return;
+        }
+        // 도토리 상점: 열려 있으면 Esc 로 닫기만 (게임 조작은 받지 않음)
+        if (ui.shopOpen) {
+          if (code === 'Escape') closeShop();
           return;
         }
         // 가방: B 로 열고 닫기, 열려 있으면 Esc 로 닫기
@@ -132,6 +146,8 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       ui.setInteractTarget(null);
       ui.setAdminOpen(false);
       ui.setBagOpen(false);
+      closeShop();
+      closeQuestPanel();
       ui.setSceneReady(false);
     },
     [],

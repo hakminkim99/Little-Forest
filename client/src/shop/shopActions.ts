@@ -1,0 +1,100 @@
+import { SHOP_KEEPER_ID, questInteraction, type ShopTradeType } from '@little-forest/shared';
+import { useActivityStore } from '../activity/activityStore';
+import { questPrimary } from '../quest/questActions';
+import { useQuestStore } from '../quest/questStore';
+import { getVillageConnection } from '../net/villageConnection';
+import { useUiStore } from '../store/uiStore';
+import { useShopStore } from './shopStore';
+
+/** 상점 열기를 서버가 이 시간 안에 답하지 않으면 다시 누를 수 있게 되돌린다 */
+const OPEN_TIMEOUT_MS = 6000;
+let openTimer: ReturnType<typeof setTimeout> | null = null;
+
+function notify(text: string) {
+  useUiStore.getState().setMessage({ sourceId: `villager:${SHOP_KEEPER_ID}`, title: '도토리 상점', text });
+}
+
+/** 포근이와의 대화 마지막 줄이면 상점 열기 */
+export function isShopDialogueEnd(): boolean {
+  const d = useActivityStore.getState().dialogue;
+  return !!d && d.villagerId === SHOP_KEEPER_ID && d.index + 1 >= d.lines.length;
+}
+
+/**
+ * 대화창의 "다음/고마워" (E·Enter·Space·버튼).
+ * - 퀘스트 창이 열려 있으면 그 창의 첫 버튼 (Stage 5-4)
+ * - 마지막 줄에서 이 주민과 할 퀘스트 일(부탁·진행 상황·보상)이 있으면 퀘스트 창으로 (Stage 5-4)
+ * - 포근이 대화의 마지막 줄이면 상점을 연다 (Stage 5-3)
+ */
+export function confirmDialogue(): void {
+  if (useQuestStore.getState().panel) {
+    questPrimary();
+    return;
+  }
+  const activity = useActivityStore.getState();
+  const d = activity.dialogue;
+  if (!d) return;
+  if (d.index + 1 >= d.lines.length && questInteraction(useQuestStore.getState().state, d.villagerId)) {
+    activity.closeDialogue();
+    useQuestStore.getState().openFor(d.villagerId);
+    return;
+  }
+  if (isShopDialogueEnd()) {
+    activity.closeDialogue();
+    openShop();
+    return;
+  }
+  activity.advanceDialogue();
+}
+
+/** 서버에 상점 열기 요청 (이미 열려 있거나 여는 중이면 무시 → 창이 두 번 뜨지 않는다) */
+export function openShop(): boolean {
+  if (useShopStore.getState().status !== 'closed' || useUiStore.getState().shopOpen) return false;
+  useShopStore.getState().requestOpen();
+  if (!getVillageConnection()?.shopOpen()) {
+    useShopStore.getState().close();
+    notify('마을 서버에 연결되어 있을 때만 상점을 열 수 있어요.');
+    return false;
+  }
+  if (openTimer) clearTimeout(openTimer);
+  openTimer = setTimeout(() => {
+    openTimer = null;
+    if (useShopStore.getState().status === 'opening') {
+      useShopStore.getState().close();
+      notify('상점을 열지 못했어요. 잠시 후 다시 말을 걸어 주세요.');
+    }
+  }, OPEN_TIMEOUT_MS);
+  return true;
+}
+
+export function closeShop(): void {
+  useShopStore.getState().close();
+  useUiStore.getState().setShopOpen(false);
+}
+
+function newRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // 오래된 브라우저: RFC 4122 v4 모양으로
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/**
+ * 거래 보내기. 앞의 거래가 끝나기 전에는 보내지 않는다 (버튼도 막혀 있다).
+ * 결과(성공·실패)는 서버 답이 오면 shopStore 가 보여 준다.
+ */
+export function sendTrade(type: ShopTradeType, productId: string, quantity: number): boolean {
+  const shop = useShopStore.getState();
+  if (shop.status !== 'open' || shop.pending) return false;
+  const pending = { requestId: newRequestId(), type, productId, quantity };
+  shop.beginTrade(pending);
+  if (!getVillageConnection()?.shopTrade(pending)) {
+    shop.abortTrade('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
+    return false;
+  }
+  return true;
+}

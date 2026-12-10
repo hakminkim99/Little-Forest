@@ -111,8 +111,8 @@ describe('텃밭', () => {
 describe('주민 대화', () => {
   const base: DialogueContext = { visits: 1, sinceLastTalkMs: null, hour: 14, playerName: '숲지기', progress: { inventory: [] }, gotRefill: false };
 
-  it('주민 다섯은 종과 성격이 다르다', () => {
-    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'cat', 'fox', 'rabbit', 'squirrel']);
+  it('주민 여섯은 종과 성격이 다르다', () => {
+    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'cat', 'fox', 'rabbit', 'raccoon', 'squirrel']);
     for (const v of VILLAGERS) expect(isCircleBlocked(v.home.x, v.home.z), v.id).toBe(false);
   });
   it('처음 만나면 자기소개 + 내 이름', () => {
@@ -145,22 +145,22 @@ describe('주민 대화', () => {
 });
 
 describe('채집 장소 다시 나타나기 (Stage 5-1)', () => {
-  it('60~300초 사이에서 고르게 정한다 (양 끝 포함, 범위 밖 난수도 범위 안으로)', async () => {
+  it('15~90초 사이에서 고르게 정한다 (양 끝 포함, 범위 밖 난수도 범위 안으로)', async () => {
     const { rollGatherRespawnMs, GATHER_RESPAWN_MIN_MS, GATHER_RESPAWN_MAX_MS } = await import('./activities');
-    expect(GATHER_RESPAWN_MIN_MS).toBe(60_000);
-    expect(GATHER_RESPAWN_MAX_MS).toBe(300_000);
-    expect(rollGatherRespawnMs(() => 0)).toBe(60_000);
-    expect(rollGatherRespawnMs(() => 0.999_999_999)).toBe(300_000);
-    expect(rollGatherRespawnMs(() => -1)).toBe(60_000);
-    expect(rollGatherRespawnMs(() => 1)).toBe(300_000);
+    expect(GATHER_RESPAWN_MIN_MS).toBe(15_000);
+    expect(GATHER_RESPAWN_MAX_MS).toBe(90_000);
+    expect(rollGatherRespawnMs(() => 0)).toBe(15_000);
+    expect(rollGatherRespawnMs(() => 0.999_999_999)).toBe(90_000);
+    expect(rollGatherRespawnMs(() => -1)).toBe(15_000);
+    expect(rollGatherRespawnMs(() => 1)).toBe(90_000);
     // 고른 분포: 4등분한 구간에 비슷한 수가 들어간다
     const buckets = [0, 0, 0, 0];
     const N = 4000;
     for (let i = 0; i < N; i++) {
       const ms = rollGatherRespawnMs(() => (i + 0.5) / N);
-      expect(ms).toBeGreaterThanOrEqual(60_000);
-      expect(ms).toBeLessThanOrEqual(300_000);
-      buckets[Math.min(3, Math.floor(((ms - 60_000) / 240_001) * 4))]++;
+      expect(ms).toBeGreaterThanOrEqual(15_000);
+      expect(ms).toBeLessThanOrEqual(90_000);
+      buckets[Math.min(3, Math.floor(((ms - 15_000) / 75_001) * 4))]++;
     }
     for (const b of buckets) expect(b).toBe(N / 4);
   });

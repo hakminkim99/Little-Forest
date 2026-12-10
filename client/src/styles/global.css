@@ -2791,3 +2791,297 @@ button {
   min-width: 36px;
   min-height: 36px;
 }
+
+/* ───────────── Stage 5-3: 포근이의 도토리 상점 ───────────── */
+
+.shop-panel {
+  width: min(520px, 100%);
+}
+
+.shop-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.shop-panel .bag-currency {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 닫기 버튼도 손가락으로 누르기 쉽게 */
+.shop-panel .message-close {
+  min-width: 40px;
+  min-height: 40px;
+  flex: none;
+}
+
+.shop-keeper {
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+  font-weight: 700;
+}
+
+/* 상품이 많아도 창 안에서만 스크롤 (창 밖으로 잘리지 않게) */
+.shop-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shop-panel ul.shop-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-row .bag-emoji {
+  flex: none;
+  width: 2rem;
+  text-align: center;
+}
+
+.shop-qty {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.shop-qty button {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 999px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shop-qty button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.shop-qty .shop-qty-all {
+  font-size: 0.75rem;
+  padding: 0 8px;
+}
+
+.shop-qty-value {
+  min-width: 2ch;
+  text-align: center;
+  font-weight: 700;
+}
+
+.shop-price {
+  flex: none;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+/* 손가락으로 누르기 쉽게 (높이 40px 이상) */
+.shop-action {
+  flex: none;
+  min-height: 40px;
+  min-width: 76px;
+}
+
+.shop-notice {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 0.82rem;
+  color: var(--brown-soft);
+}
+
+.shop-notice.ok {
+  color: #3f8a4f;
+  font-weight: 700;
+}
+
+.shop-notice.error {
+  color: #c0504d;
+  font-weight: 700;
+}
+
+/* 좁은 화면: 수량 고르기를 아랫줄로 내려 상품 이름·버튼이 잘리지 않게 */
+@media (max-width: 480px) {
+  .shop-row {
+    flex-wrap: wrap;
+  }
+  .shop-row .bag-row-main {
+    flex: 1 1 calc(100% - 3rem);
+  }
+  .shop-row .shop-qty {
+    flex: 1 1 auto;
+  }
+  .shop-currency-name {
+    display: none;
+  }
+}
+
+/* 가로로 눕힌 휴대폰: 창 높이에 맞춰 여백을 줄인다 */
+@media (max-height: 480px) {
+  .shop-panel {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .shop-panel .admin-head h2 {
+    font-size: 1rem;
+  }
+}
+
+/* ───────────── Stage 5-4: 주민 연속 퀘스트 ───────────── */
+
+.quest-title-chip {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fff3d6;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--brown);
+}
+
+.quest-box .dialogue-text + .dialogue-text {
+  margin-top: 2px;
+}
+
+.quest-objectives {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.85rem;
+}
+
+.quest-objectives li.done {
+  color: #3f8a4f;
+}
+
+.quest-reward {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+}
+
+.quest-notice {
+  margin: 2px 0 0;
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+}
+
+.quest-notice.ok {
+  color: #3f8a4f;
+  font-weight: 700;
+}
+
+.quest-notice.error {
+  color: #c0504d;
+  font-weight: 700;
+}
+
+.quest-box .dialogue-actions button {
+  min-height: 36px;
+}
+
+.quest-box .dialogue-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 왼쪽 위 작은 진행 표시 (화면을 많이 가리지 않게) */
+.quest-tracker {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 220px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.quest-tracker.quest-hint {
+  cursor: default;
+  font-size: 0.75rem;
+  color: var(--brown-soft);
+}
+
+.quest-tracker-title {
+  font-weight: 700;
+}
+
+.quest-tracker-fold {
+  font-size: 0.7rem;
+  color: var(--brown-soft);
+}
+
+.quest-tracker-row.done {
+  color: #3f8a4f;
+}
+
+.quest-tracker.ready {
+  border-color: #9fd3a8;
+}
+
+.quest-tracker-row.ready {
+  font-weight: 700;
+  color: #3f8a4f;
+}
+
+/* 가로로 눕힌 휴대폰: 진행 표시를 더 작게 */
+@media (max-height: 480px) {
+  .quest-tracker {
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    max-width: 190px;
+  }
+}
+
+/* ───────────── Stage 5-6: 부탁 창 간격 정리 ─────────────
+   일반 대화는 글자가 한 줄씩 나오므로 대사 칸에 최소 높이(3.1em)를 두지만, 부탁 창은 대사가 한 번에 보이므로 쓰지 않는다.
+   대사 → 목표 → 보상 → 안내 → 버튼 사이를 일정하게 둔다. 안내 문구가 없을 때는 빈 줄을 차지하지 않는다. */
+.quest-box .dialogue-text {
+  min-height: 0;
+  margin: 6px 0 0;
+}
+
+.quest-box .quest-objectives {
+  margin-top: 8px;
+}
+
+.quest-box .quest-reward {
+  margin-top: 4px;
+}
+
+.quest-box .quest-notice {
+  margin-top: 6px;
+}
+
+.quest-box .quest-notice:empty {
+  min-height: 0;
+  margin-top: 0;
+}
+
+.quest-box .dialogue-actions {
+  margin-top: 10px;
+}
+
+/* Stage 5-6: 터치 기기에서 부탁 창이 열려 있는 동안은 아래쪽 HUD(채팅·캐릭터 카드·감정·상호작용 버튼)를 잠시 숨긴다.
+   조이스틱·점프 버튼도 이때 숨겨진다(이동·점프가 잠겨 있으므로). 창을 닫으면 모두 그대로 돌아온다. PC 화면은 바뀌지 않는다. */
+.hud.touch.quest-open .hud-bottom {
+  visibility: hidden;
+}

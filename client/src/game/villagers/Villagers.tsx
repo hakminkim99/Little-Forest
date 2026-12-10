@@ -7,7 +7,7 @@ import type { AvatarMotion, ModelAppearance } from '../avatar/types';
 import { useActivityStore, villagerShown, villagerTargets } from '../../activity/activityStore';
 
 /**
- * 동물 주민들 (토끼 모모, 곰 곰돌, 여우 여울, 고양이 나루, 다람쥐 보리).
+ * 동물 주민들 (토끼 모모, 곰 곰돌, 여우 여울, 고양이 나루, 다람쥐 보리, 너구리 포근이).
  * 어디로 걸어갈지·무슨 행동을 할지는 서버가 정해서 모두에게 똑같이 보낸다 (state.villagers).
  * 여기서는 받은 위치를 부드럽게 따라가며 그리기만 한다.
  */

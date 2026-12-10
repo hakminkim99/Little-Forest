@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import {
+  CURRENCY,
+  FURNITURE_PRICES,
+  FURNITURE_STORAGE_MAX,
+  HOME_FURNITURE_KINDS,
+  SELLABLE_ITEM_IDS,
+  SELL_PRICES,
+  SHOP_MAX_SELL,
+  SHOP_NAME,
+  getCollectible,
+  type HomeFurnitureKind,
+  type SellableItemId,
+} from '@little-forest/shared';
+import { HOME_FURNITURE_INFO } from '../game/homeEdit/homeEditModel';
+import { useNetworkStore } from '../net/networkStore';
+import { useProgressStore } from '../progress/progressStore';
+import { sendTrade } from '../shop/shopActions';
+import { useShopStore } from '../shop/shopStore';
+
+type Tab = 'sell' | 'buy';
+
+/** 가구는 싼 것부터 */
+const FURNITURE_BY_PRICE: HomeFurnitureKind[] = [...HOME_FURNITURE_KINDS].sort((a, b) => FURNITURE_PRICES[a] - FURNITURE_PRICES[b] || a.localeCompare(b));
+
+/**
+ * Stage 5-3 포근이의 도토리 상점 창.
+ * 보이는 잔액·보유 수량은 모두 서버가 보낸 값. 거래 버튼을 누르면 서버 답이 올 때까지 모든 거래 버튼이 잠긴다.
+ */
+export function ShopPanel({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>('sell');
+  const currency = useProgressStore((s) => s.progress?.currency ?? null);
+  const online = useNetworkStore((s) => s.status === 'connected');
+  const pending = useShopStore((s) => s.pending);
+  const notice = useShopStore((s) => s.notice);
+
+  return (
+    <div className="menu-backdrop" onClick={onClose}>
+      <div className="hud-card admin-panel shop-panel" role="dialog" aria-modal="true" aria-label={SHOP_NAME} onClick={(e) => e.stopPropagation()}>
+        <header className="admin-head">
+          <div className="shop-title">
+            <h2>🌰 {SHOP_NAME}</h2>
+            <span className="shop-keeper">🦝 포근이</span>
+          </div>
+          <span className="bag-currency" title={CURRENCY.name}>
+            {CURRENCY.emoji} {currency === null ? '–' : currency.toLocaleString('ko-KR')}
+            <span className="shop-currency-name"> {CURRENCY.name}</span>
+          </span>
+          <button type="button" className="message-close" onClick={onClose} aria-label="닫기">
+            ✕
+          </button>
+        </header>
+        {!online && <div className="gate-notice error">연결이 끊겨 있어요. 다시 연결되면 거래할 수 있어요.</div>}
+        <div className="gate-tabs" role="tablist">
+          {(
+            [
+              ['sell', '채집물 판매'],
+              ['buy', '가구 구매'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="shop-list">{tab === 'sell' ? <SellTab disabled={!online || !!pending} /> : <BuyTab disabled={!online || !!pending} />}</div>
+        <p className={`shop-notice${notice ? (notice.ok ? ' ok' : ' error') : ''}`} aria-live="polite">
+          {pending ? '포근이가 거래를 확인하는 중이에요…' : (notice?.text ?? (tab === 'sell' ? '모은 채집물을 도토리로 바꿔 줄게!' : '산 가구는 내 집 꾸미기의 보관함에 들어가요.'))}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function SellTab({ disabled }: { disabled: boolean }) {
+  return (
+    <ul className="shop-rows">
+      {SELLABLE_ITEM_IDS.map((id) => (
+        <SellRow key={id} itemId={id} disabled={disabled} />
+      ))}
+    </ul>
+  );
+}
+
+function SellRow({ itemId, disabled }: { itemId: SellableItemId; disabled: boolean }) {
+  const have = useProgressStore((s) => s.progress?.inventory.find((i) => i.itemId === itemId)?.quantity ?? 0);
+  const busy = useShopStore((s) => s.pending?.productId === itemId);
+  const [want, setWant] = useState(1);
+  const def = getCollectible(itemId);
+  const price = SELL_PRICES[itemId];
+  const max = Math.min(have, SHOP_MAX_SELL);
+  // 팔고 나서 보유량이 줄면 고른 수량도 그 안으로
+  const qty = max < 1 ? 0 : Math.min(Math.max(want, 1), max);
+  const set = (n: number) => setWant(Math.min(Math.max(n, 1), Math.max(max, 1)));
+  return (
+    <li className="bag-row shop-row">
+      <span className="bag-emoji" aria-hidden>
+        {def?.emoji ?? '❔'}
+      </span>
+      <div className="bag-row-main">
+        <span className="bag-name">{def?.name ?? itemId}</span>
+        <span className="bag-qty">
+          가진 것 {have}개 · 개당 {CURRENCY.emoji} {price}
+        </span>
+      </div>
+      <div className="shop-qty" aria-label={`${def?.name ?? itemId} 판매 수량`}>
+        <button type="button" onClick={() => set(qty - 1)} disabled={disabled || qty <= 1} aria-label="하나 줄이기">
+          −
+        </button>
+        <span className="shop-qty-value">{qty}</span>
+        <button type="button" onClick={() => set(qty + 1)} disabled={disabled || qty >= max} aria-label="하나 늘리기">
+          +
+        </button>
+        <button type="button" className="shop-qty-all" onClick={() => set(max)} disabled={disabled || max < 1 || qty >= max}>
+          전부
+        </button>
+      </div>
+      <button type="button" className="small-button shop-action" disabled={disabled || qty < 1} onClick={() => sendTrade('sell', itemId, qty)}>
+        {busy ? '파는 중…' : qty < 1 ? '없어요' : `팔기 +${price * qty}`}
+      </button>
+    </li>
+  );
+}
+
+function BuyTab({ disabled }: { disabled: boolean }) {
+  const currency = useProgressStore((s) => s.progress?.currency ?? 0);
+  const storage = useShopStore((s) => s.storage);
+  const pendingId = useShopStore((s) => s.pending?.productId);
+  return (
+    <ul className="shop-rows">
+      {FURNITURE_BY_PRICE.map((kind) => {
+        const info = HOME_FURNITURE_INFO[kind];
+        const price = FURNITURE_PRICES[kind];
+        const owned = storage?.find((s) => s.kind === kind)?.quantity ?? 0;
+        const full = owned >= FURNITURE_STORAGE_MAX;
+        const poor = currency < price;
+        return (
+          <li key={kind} className="bag-row shop-row">
+            <span className="bag-emoji" aria-hidden>
+              {info.emoji}
+            </span>
+            <div className="bag-row-main">
+              <span className="bag-name">{info.name}</span>
+              <span className="bag-qty">보관함 {storage === null ? '?' : owned}개</span>
+            </div>
+            <span className="shop-price">
+              {CURRENCY.emoji} {price}
+            </span>
+            <button type="button" className="small-button shop-action" disabled={disabled || poor || full} onClick={() => sendTrade('buy', kind, 1)}>
+              {pendingId === kind ? '사는 중…' : full ? '가득 참' : poor ? '도토리 부족' : '사기'}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

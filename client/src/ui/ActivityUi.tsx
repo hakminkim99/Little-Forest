@@ -1,8 +1,10 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { CURRENCY, getVillager, withJosa } from '@little-forest/shared';
+import { CURRENCY, SHOP_KEEPER_ID, getVillager, questInteraction, withJosa } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
 import { useNetworkStore } from '../net/networkStore';
 import { interactWithCurrentTarget } from '../game/interaction/interactables';
+import { confirmDialogue } from '../shop/shopActions';
+import { useQuestStore } from '../quest/questStore';
 
 /**
  * 8단계 힐링 활동 화면: 주민 대화창, 낚시 안내, 얻은 아이템 알림.
@@ -20,8 +22,8 @@ export function ActivityUi() {
 /** 주민 대화창 — E·Space·Enter 또는 클릭으로 다음 대사, Esc 로 닫기 */
 function DialogueBox() {
   const dialogue = useActivityStore((s) => s.dialogue);
-  const advance = useActivityStore((s) => s.advanceDialogue);
   const close = useActivityStore((s) => s.closeDialogue);
+  const questState = useQuestStore((s) => s.state);
   // 글자가 한 글자씩 나타나는 효과
   const line = dialogue ? dialogue.lines[dialogue.index] : '';
   const [shown, setShown] = useState(0);
@@ -35,9 +37,22 @@ function DialogueBox() {
   const def = getVillager(dialogue.villagerId);
   const last = dialogue.index + 1 >= dialogue.lines.length;
   const done = shown >= line.length;
+  // 포근이(상점 주인)와의 대화는 마지막 줄에서 "상점 열기" (Stage 5-3)
+  const shopEnd = last && dialogue.villagerId === SHOP_KEEPER_ID;
+  // 이 주민과 할 부탁이 있으면 마지막 줄에서 부탁 창으로 (Stage 5-4)
+  const quest = last ? questInteraction(questState, dialogue.villagerId) : null;
+  const lastLabel = quest
+    ? quest.kind === 'offer'
+      ? '📜 부탁 듣기'
+      : quest.kind === 'claim'
+        ? '🎁 완료 보고'
+        : '📜 진행 상황'
+    : shopEnd
+      ? '🛒 상점 열기'
+      : '고마워!';
   const onClick = () => {
     if (!done) setShown(line.length); // 먼저 누르면 문장을 한 번에 보여 주기
-    else advance();
+    else confirmDialogue();
   };
   return (
     <div className="dialogue-wrap">
@@ -61,7 +76,7 @@ function DialogueBox() {
               그만 이야기하기 <kbd>Esc</kbd>
             </button>
             <button type="button" className="dialogue-next" onClick={onClick} onMouseDown={noFocus}>
-              {last && done ? '고마워!' : '다음'} <kbd>E</kbd>
+              {last && done ? lastLabel : '다음'} <kbd>E</kbd>
             </button>
           </div>
         </div>
