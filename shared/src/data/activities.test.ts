@@ -266,8 +266,17 @@ describe('새 주민 나루·보리 (Stage 5-2)', () => {
     }
   });
   it('처음 만나면 정해진 첫 대사, 선물은 없다', () => {
-    expect(pickDialogue('naru', base)).toEqual(['안녕! 나는 나루야. 숲에는 신기한 것들이 정말 많아. 천천히 둘러봐!']);
-    expect(pickDialogue('bori', base)).toEqual(['안녕! 나는 보리야. 숲을 돌아다니면서 이것저것 모아보는 걸 좋아해!']);
+    const naru = pickDialogue('naru', base);
+    const bori = pickDialogue('bori', base);
+    // 기존 주민처럼 4줄, 첫 줄은 정해진 대사
+    expect(naru).toHaveLength(4);
+    expect(bori).toHaveLength(4);
+    expect(naru[0]).toBe('안녕! 나는 나루야. 숲에는 신기한 것들이 정말 많아. 천천히 둘러봐!');
+    expect(bori[0]).toBe('안녕! 나는 보리야. 숲을 돌아다니면서 이것저것 모아보는 걸 좋아해!');
+    for (const lines of [naru, bori]) {
+      expect(lines.join(' ')).toContain('숲지기');
+      expect(lines.join(' ')).not.toContain('{name}');
+    }
     expect(FIRST_GIFTS.naru).toBeUndefined();
     expect(FIRST_GIFTS.bori).toBeUndefined();
   });

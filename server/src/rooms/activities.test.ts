@@ -670,11 +670,14 @@ describe('새 주민 나루·보리 (Stage 5-2)', () => {
     const before = { currency: latest(j).currency, items: latest(j).inventory.length };
 
     const naru = await talkTo(j, 'naru');
-    expect(naru.lines).toEqual(['안녕! 나는 나루야. 숲에는 신기한 것들이 정말 많아. 천천히 둘러봐!']);
+    expect(naru.lines).toHaveLength(4);
+    expect(naru.lines[0]).toBe('안녕! 나는 나루야. 숲에는 신기한 것들이 정말 많아. 천천히 둘러봐!');
+    expect(naru.lines.join(' ')).toContain('새친구');
     expect(naru.gift).toBeUndefined();
     await sleep(1300);
     const bori = await talkTo(j, 'bori');
-    expect(bori.lines).toEqual(['안녕! 나는 보리야. 숲을 돌아다니면서 이것저것 모아보는 걸 좋아해!']);
+    expect(bori.lines).toHaveLength(4);
+    expect(bori.lines[0]).toBe('안녕! 나는 보리야. 숲을 돌아다니면서 이것저것 모아보는 걸 좋아해!');
     expect(bori.gift).toBeUndefined();
     await sleep(1300);
     const again = await talkTo(j, 'naru');
