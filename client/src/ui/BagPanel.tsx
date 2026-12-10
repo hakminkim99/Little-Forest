@@ -63,6 +63,8 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        {/* 탭 내용 칸: 창 높이를 넘으면 이 칸만 스크롤 (제목·탭은 고정) */}
+        <div className="bag-panel-body">
         {!progress ? (
           <p className="admin-empty">{online ? '불러오는 중…' : '마을 서버에 연결되면 가방을 열 수 있어요.'}</p>
         ) : shown === 'bag' ? (
@@ -76,6 +78,7 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
         ) : (
           <SettingsTab />
         )}
+        </div>
       </div>
     </div>
   );
