@@ -37,9 +37,28 @@ export interface AvatarMotion {
   jumpY?: number;
   /** 점프를 시작한 뒤 흐른 시간 (ms). 점프한 적 없으면 Infinity/없음 — 점프 자세·착지 눌림에 쓴다 */
   jumpElapsed?: number;
+  /** 가구 사용 자세 (업데이트 4단계, '' = 없음). 걷기·대기·감정 동작보다 먼저 적용된다 */
+  furniture?: 'sit' | 'lie' | '';
 }
 
 export type AvatarMotionRef = MutableRefObject<AvatarMotion>;
+
+/**
+ * 가구에 앉거나 누운 자세 (업데이트 4단계). 공용 가구 데이터(furnitureUse.ts)의 자리 하나에서 온다.
+ * 캐릭터 묶음(위치·방향)은 자리의 기준점(x, z)·rotY 에 놓이고, 모델만 y 만큼 들어 올리고 offset 만큼 앞으로 민다.
+ * 실제 이동 좌표(지면 높이 0)와는 따로다.
+ */
+export interface FurniturePose {
+  use: 'sit' | 'lie';
+  /** 모델을 들어 올리는 높이 */
+  y: number;
+  /** 모델을 바라보는 쪽 앞으로 미는 거리 */
+  offset: number;
+  /** 자리의 기준점과 방향 (월드) */
+  x: number;
+  z: number;
+  rotY: number;
+}
 
 /**
  * 모든 캐릭터 모델이 따르는 약속. 기본 도형 모델이든 나중에 만들 GLB 모델이든

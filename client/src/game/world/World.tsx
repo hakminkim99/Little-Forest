@@ -14,11 +14,13 @@ import { Decor } from './props/Decor';
 import { Butterflies } from './props/Butterflies';
 import { StaticMerge } from './StaticMerge';
 
-/** 건물 id → 색 조합. 새 집을 추가하면 여기에 색을 정해 준다. */
-const HOUSE_STYLES: Record<string, HouseStyle> = {
+/** 건물 id → 색 조합. 새 집을 추가하면 여기에 색을 정해 준다. (집 안도 같은 색을 쓴다) */
+export const HOUSE_STYLES: Record<string, HouseStyle> = {
   'house-sky': { wall: '#fff6e6', roof: '#8ec5f0', door: '#c48b66', trim: '#ffffff', window: '#fff1c4', flowerBox: '#c99d74' },
   'house-peach': { wall: '#fff0e4', roof: '#ffab92', door: '#9fc98a', trim: '#ffffff', window: '#fff1c4', flowerBox: '#c99d74' },
   'villager-house': { wall: '#f6ecff', roof: '#b9a3ec', door: '#e7a574', trim: '#fffaf2', window: '#fff1c4', flowerBox: '#a57b57' },
+  // 개인 집 'cozy-basic' 템플릿 (개인 집 시스템 3단계): 연두빛 벽 · 꿀빛 원목 문 — 공용 두 집과 다른 색
+  'home-cozy-basic': { wall: '#f3f6e4', roof: '#a8cf8e', door: '#b9875c', trim: '#fffdf4', window: '#fff1c4', flowerBox: '#b98d62' },
 };
 
 /**

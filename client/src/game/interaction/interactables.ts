@@ -5,6 +5,7 @@ import {
   GATHER_INFO,
   GATHER_SPOTS,
   GREET_PROMPT_RANGE,
+  HOUSE_INTERIORS,
   POND,
   SEED_ITEM,
   TALK_RANGE,
@@ -13,6 +14,12 @@ import {
   flowerItemFor,
   getCollectible,
   getDecoration,
+  getHouseInterior,
+  homeGatePoint,
+  houseDoorPoint,
+  isAtHomeGate,
+  isAtHouseDoor,
+  isAtInteriorDoor,
   nearestGardenPlot,
   plotStage,
   withJosa,
@@ -26,6 +33,9 @@ import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { useSocialStore } from '../../social/socialStore';
+import { isSpaceTransitioning, runSpaceTransition } from '../space/spaceTransition';
+import { FURNITURE_PREFIX, STAND_TARGET, furnitureTarget, parseFurnitureTarget, type TakenSeat } from './furnitureTargets';
+import { isFurniturePending, markFurniturePending } from './furniturePending';
 
 /**
  * 상호작용할 수 있는 것들의 목록.
@@ -66,6 +76,10 @@ const VILLAGER_PREFIX = 'villager:';
 const GATHER_PREFIX = 'gather:';
 const GARDEN_PREFIX = 'garden:';
 const FISH_PREFIX = 'fish:';
+/** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서) */
+const DOOR_PREFIX = 'door:';
+/** 문은 같은 거리의 표지판·장식물보다 먼저 */
+const DOOR_PRIORITY = 1.0;
 
 /** 내 캐릭터의 지금 위치·방향 (LocalPlayer 가 매 프레임 갱신) — 장식물을 앞에 놓을 때 사용 */
 export const localPose = { x: 0, z: 0, rotY: 0 };
@@ -129,6 +143,21 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
   if (phase === 'bite') return { id: `${FISH_PREFIX}reel`, actionLabel: '지금 당기기!' };
   if (phase === 'waiting') return { id: `${FISH_PREFIX}wait`, actionLabel: '기다리는 중… (누르면 거두기)' };
 
+  // 집 안: 현관문으로 나가기 + 가구에 앉기·눕기(업데이트 4단계) + 같은 집에 있는 친구에게 인사하기
+  const net = useNetworkStore.getState();
+  const interior = getHouseInterior(net.selfSpace);
+  if (interior) {
+    // 앉거나 누워 있으면 "일어나기"만 (문·다른 가구·인사보다 먼저)
+    if (net.players.find((p) => p.isSelf)?.furnitureAction) return STAND_TARGET;
+    // 캐릭터끼리는 겹칠 수 있어서 친구가 문보다 가까울 수 있다 → 문 범위 안이면 문이 먼저
+    if (isAtInteriorDoor(interior, x, z)) return { id: `${DOOR_PREFIX}exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    const taken: TakenSeat[] = net.players.filter((p) => !p.isSelf && p.space === interior.id && p.furnitureAction);
+    const seat = net.status === 'connected' ? furnitureTarget(interior.id, x, z, taken) : null;
+    // 친구가 가구보다 확실히 가까우면 인사, 아니면 가구
+    const friend = nearestFriend(x, z, interior.id, seat ? seat.dist : Infinity);
+    return friend?.target ?? seat?.target ?? null;
+  }
+
   let best: InteractTarget | null = null;
   let bestDist = Infinity;
   const online = useNetworkStore.getState().status === 'connected';
@@ -191,28 +220,64 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     }
   }
 
-  // 가까이 있는 친구 (연결이 잠깐 끊긴 친구는 제외)
-  const { status, players } = useNetworkStore.getState();
-  if (status === 'connected') {
-    for (const p of players) {
-      if (p.isSelf || !p.connected) continue;
-      const pos = remotePosition(p.sessionId);
-      if (!pos) continue;
-      const d = Math.hypot(x - pos.x, z - pos.z);
-      // 친구가 표지판보다 조금 더 우선 (같은 거리면 인사)
-      if (d <= GREET_PROMPT_RANGE && d - 0.3 < bestDist) {
-        best = { id: PLAYER_PREFIX + p.sessionId, actionLabel: `${p.name}에게 인사하기` };
-        bestDist = d - 0.3;
+  // 가까이 있는 친구 (마을에 있는 친구만)
+  const friend = nearestFriend(x, z, '', bestDist);
+  if (friend) {
+    best = friend.target;
+    bestDist = friend.dist;
+  }
+
+  // 집 현관문: 캐릭터끼리는 겹칠 수 있어서 친구가 문보다 가까울 수 있다 → 친구 인사보다 항상 먼저
+  if (online) {
+    for (const h of HOUSE_INTERIORS) {
+      if (!isAtHouseDoor(h.building, x, z)) continue;
+      const door = houseDoorPoint(h.building);
+      const d = Math.hypot(x - door.x, z - door.z) - DOOR_PRIORITY;
+      if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
+        best = { id: `${DOOR_PREFIX}enter:${h.id}`, actionLabel: '집에 들어가기', keyboardLabel: 'E 키를 눌러 집에 들어가기' };
+        bestDist = d;
+      }
+    }
+    // 개인 집 입구 (개인 집 시스템 3단계): 누구에게나 보이지만 들어가면 "내 집"으로 (어느 집인지는 서버가 정한다)
+    if (isAtHomeGate(x, z)) {
+      const gate = homeGatePoint();
+      const d = Math.hypot(x - gate.x, z - gate.z) - DOOR_PRIORITY;
+      if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
+        best = { id: `${DOOR_PREFIX}home`, actionLabel: '🏠 내 집에 들어가기', keyboardLabel: 'E 키를 눌러 내 집에 들어가기' };
+        bestDist = d;
       }
     }
   }
   return best;
 }
 
+/** 같은 공간(space)에 있는 가장 가까운 친구 — 인사 대상 (연결이 잠깐 끊긴 친구는 제외) */
+function nearestFriend(x: number, z: number, space: string, bestDist: number): { target: InteractTarget; dist: number } | null {
+  const { status, players } = useNetworkStore.getState();
+  if (status !== 'connected') return null;
+  let found: { target: InteractTarget; dist: number } | null = null;
+  for (const p of players) {
+    if (p.isSelf || !p.connected || p.space !== space) continue;
+    const pos = remotePosition(p.sessionId);
+    if (!pos) continue;
+    const d = Math.hypot(x - pos.x, z - pos.z);
+    // 친구가 표지판보다 조금 더 우선 (같은 거리면 인사)
+    if (d <= GREET_PROMPT_RANGE && d - 0.3 < bestDist) {
+      found = { target: { id: PLAYER_PREFIX + p.sessionId, actionLabel: `${p.name}에게 인사하기` }, dist: d - 0.3 };
+      bestDist = d - 0.3;
+    }
+  }
+  return found;
+}
+
 /** 지금 대상과 상호작용 (E 키 또는 버튼) */
 export function interactWithCurrentTarget(): boolean {
+  // 집에 들어가거나 나오는 화면 전환 중에는 아무것도 하지 않는다
+  if (isSpaceTransitioning()) return false;
   const target = useUiStore.getState().interactTarget;
   if (!target) return false;
+  if (target.id.startsWith(DOOR_PREFIX)) return openDoor(target.id.slice(DOOR_PREFIX.length));
+  if (target.id.startsWith(FURNITURE_PREFIX)) return useFurniture(target.id);
   if (target.id.startsWith(PLAYER_PREFIX)) return greet(target.id.slice(PLAYER_PREFIX.length));
   if (target.id.startsWith(DECORATION_PREFIX)) return handleDecoration(target.id.slice(DECORATION_PREFIX.length), target.id);
   if (target.id.startsWith(VILLAGER_PREFIX)) return talkTo(target.id.slice(VILLAGER_PREFIX.length) as VillagerId);
@@ -225,6 +290,46 @@ export function interactWithCurrentTarget(): boolean {
   const it = INTERACTABLES.find((i) => i.id === target.id);
   it?.interact();
   return Boolean(it);
+}
+
+/** 현관문: 화면을 어둡게 한 뒤 서버에 입장·퇴장 요청 (문 앞인지·어떤 집인지는 서버가 다시 확인) */
+function openDoor(what: string): boolean {
+  const connection = getVillageConnection();
+  if (!connection) {
+    useSocialStore.getState().toast('마을 서버와 연결되어 있을 때만 드나들 수 있어요.', 'warn');
+    return false;
+  }
+  if (what === 'exit') {
+    void runSpaceTransition(() => connection.exitHouse());
+    return true;
+  }
+  if (what === 'home') {
+    void runSpaceTransition(() => connection.enterHome());
+    return true;
+  }
+  if (what.startsWith('enter:')) {
+    const buildingId = what.slice('enter:'.length);
+    void runSpaceTransition(() => connection.enterHouse(buildingId));
+    return true;
+  }
+  return false;
+}
+
+/** 가구: 앉기·눕기·일어나기 요청 (위치·방향·자리 예약은 서버가 정하고, 결과는 상태 동기화로 모두에게 보인다) */
+function useFurniture(id: string): boolean {
+  const action = parseFurnitureTarget(id);
+  if (!action) return false;
+  if (action.kind === 'busy') {
+    useSocialStore.getState().toast('이미 사용 중이에요. 다른 자리를 찾아보세요.', 'info');
+    return true;
+  }
+  // 답을 기다리는 중에 또 누르면 무시 (같은 요청이 여러 번 가지 않게)
+  if (isFurniturePending()) return true;
+  const connection = getVillageConnection();
+  const sent = action.kind === 'stand' ? connection?.leaveFurniture() : connection?.useFurniture(action.furnitureId, action.spot);
+  if (!sent) return offline();
+  markFurniturePending();
+  return true;
 }
 
 /** 친구에게 인사: 서버로 보내고, 내 캐릭터는 바로 상대를 바라본다 (손 흔들기는 서버가 확정해서 모두에게 보여 줌) */

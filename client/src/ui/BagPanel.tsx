@@ -14,8 +14,9 @@ import { getVillageConnection } from '../net/villageConnection';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
 import { useSocialStore } from '../social/socialStore';
+import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
 
-type Tab = 'bag' | 'collection' | 'decorations' | 'settings';
+type Tab = 'bag' | 'collection' | 'decorations' | 'furniture' | 'settings';
 
 /**
  * 가방 창 (B 키). 보이는 값은 모두 서버(DB)가 보내 준 것.
@@ -26,6 +27,9 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
   const progress = useProgressStore((s) => s.progress);
   const status = useNetworkStore((s) => s.status);
   const online = status === 'connected';
+  // 개인 집 4-4단계: 내 집 안에서만 "가구" 탭 (공용 집·마을에서는 보이지 않는다)
+  const atHome = useInOwnHome();
+  const shown: Tab = tab === 'furniture' && !atHome ? 'bag' : tab;
 
   return (
     <div className="menu-backdrop" onClick={onClose}>
@@ -48,22 +52,27 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
               ['bag', '가방'],
               ['collection', '도감'],
               ['decorations', '장식물'],
+              ['furniture', '가구'],
               ['settings', '설정'],
             ] as const
-          ).map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+          )
+            .filter(([id]) => id !== 'furniture' || atHome)
+            .map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={shown === id} onClick={() => setTab(id)}>
               {label}
             </button>
           ))}
         </div>
         {!progress ? (
           <p className="admin-empty">{online ? '불러오는 중…' : '마을 서버에 연결되면 가방을 열 수 있어요.'}</p>
-        ) : tab === 'bag' ? (
+        ) : shown === 'bag' ? (
           <BagTab />
-        ) : tab === 'collection' ? (
+        ) : shown === 'collection' ? (
           <CollectionTab />
-        ) : tab === 'decorations' ? (
+        ) : shown === 'decorations' ? (
           <DecorationsTab online={online} onPlaced={onClose} />
+        ) : shown === 'furniture' ? (
+          <HomeFurnitureTab online={online} onStart={onClose} />
         ) : (
           <SettingsTab />
         )}

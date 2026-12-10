@@ -1,6 +1,7 @@
 import { JUMP_BLOCKING_ACTIONS, JUMP_CLIENT_EXTRA_GAP_MS, JUMP_DURATION_MS, jumpOffset } from '@little-forest/shared';
 import { useNetworkStore } from '../../net/networkStore';
 import { getVillageConnection } from '../../net/villageConnection';
+import { isSpaceTransitioning } from '../space/spaceTransition';
 
 /**
  * 내 캐릭터의 점프 (업데이트 3단계).
@@ -74,10 +75,14 @@ export const localJump = {
 export function tryLocalJump(): boolean {
   const now = performance.now();
   if (!localJump.canStart(now)) return false;
+  // 집에 들어가거나 나오는 화면 전환 중에는 뛰지 않는다
+  if (isSpaceTransitioning()) return false;
   const net = useNetworkStore.getState();
   if (net.status === 'replaced') return false;
   const selfAction = net.players.find((p) => p.isSelf)?.action ?? '';
   if (JUMP_BLOCKING_ACTIONS.includes(selfAction)) return false;
+  // 가구에 앉거나 누워 있으면 뛰지 않는다 (서버도 거절한다)
+  if (net.players.find((p) => p.isSelf)?.furnitureAction) return false;
   localJump.start(now);
   getVillageConnection()?.sendJump();
   return true;

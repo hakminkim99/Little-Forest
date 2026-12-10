@@ -2,6 +2,7 @@ import { memo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { useProgressStore, type PlacedDecoration } from '../../../progress/progressStore';
+import { decorationPosition } from './decorationPlacement';
 
 /**
  * 마을에 놓인 장식물 (서버 방 상태 → progressStore.decorations).
@@ -21,7 +22,7 @@ export function PlacedDecorations() {
 
 const DecorationModel = memo(function DecorationModel({ decoration: d }: { decoration: PlacedDecoration }) {
   return (
-    <group position={[d.x, 0, d.z]} rotation={[0, d.rotY, 0]}>
+    <group position={decorationPosition(d)} rotation={[0, d.rotY, 0]}>
       {d.itemId === 'flower_pot' && <FlowerPot />}
       {d.itemId === 'mushroom_lamp' && <MushroomLamp />}
       {d.itemId === 'pinwheel' && <Pinwheel />}

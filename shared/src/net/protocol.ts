@@ -11,6 +11,7 @@ import type { GardenPlot } from '../data/activities';
 import type { Reward } from '../data/items';
 import type { PlayerProgress, VillageSettings } from '../data/progress';
 import type { VillagerId } from '../data/villagers';
+import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/homeFurniture';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -77,6 +78,15 @@ export interface InputMessage {
   /** 월드 좌표 방향 (길이 ≤ 1) */
   dx: number;
   dz: number;
+}
+
+/**
+ * C→S `useFurniture` — 지금 있는 집의 가구(furnitureId)의 몇 번 자리(spot)에 앉거나 눕기.
+ * 위치·방향·높이는 보내지 않는다: 서버가 공용 가구 데이터(shared/world/furnitureUse.ts)에서 정한다.
+ */
+export interface UseFurnitureMessage {
+  furnitureId: string;
+  spot: number;
 }
 
 /** C→S `emote` */
@@ -193,6 +203,25 @@ export interface GreetMessage {
   targetSessionId: string;
 }
 
+// ───────────── 집 입장·퇴장 ─────────────
+
+/** C→S `enterHouse` — 현관문 앞에서 집에 들어가기 (거리·건물 종류는 서버가 확인) */
+export interface EnterHouseMessage {
+  buildingId: string;
+}
+
+/**
+ * S→C `spaceResult` — 나에게만: 집 입장·퇴장 요청의 결과.
+ * ok 이면 서버가 이미 내 공간(space)과 위치를 바꿨다 (방 상태로도 곧 도착).
+ */
+export interface SpaceResultEvent {
+  ok: boolean;
+  /** 결과 공간 ('' = 마을) */
+  space: string;
+  /** 거절 이유 (ok=false) */
+  reason?: string;
+}
+
 /** 클라 → 서버 메시지 이름 */
 export const MESSAGE = {
   INPUT: 'input',
@@ -209,7 +238,236 @@ export const MESSAGE = {
   GARDEN: 'garden',
   /** 점프 요청 (내용 없음 — 높이·시간은 서버·공용 상수로 정한다) */
   JUMP: 'jump',
+  /** 집에 들어가기 (EnterHouseMessage) */
+  ENTER_HOUSE: 'enterHouse',
+  /** 집에서 마을로 나가기 (내용 없음) */
+  EXIT_HOUSE: 'exitHouse',
+  /** 침대에 눕기 · 소파와 의자에 앉기 (UseFurnitureMessage) */
+  USE_FURNITURE: 'useFurniture',
+  /** 가구에서 일어나기 (내용 없음 — 설 자리는 서버가 정한다) */
+  LEAVE_FURNITURE: 'leaveFurniture',
+  /** 개인 집 시스템 2단계: 내 개인 집 정보 요청 (내용 없음 — 소유자는 서버가 인증한 사용자) */
+  GET_MY_HOME: 'getMyHome',
+  /**
+   * 개인 집 시스템 3단계: 내 개인 집에 들어가기 (내용 없음).
+   * 어느 집인지는 서버가 인증한 사용자로 DB 에서 찾는다 — 집 id·사용자 id 를 보내도 읽지 않는다.
+   * 나올 때는 공용 집과 같은 EXIT_HOUSE.
+   */
+  ENTER_HOME: 'enterHome',
+  /**
+   * 개인 집 시스템 4-3단계: 내 집 꾸미기 (내 집 안에서만, 소유자만).
+   * 집·소유자는 서버가 인증한 사용자로 정한다 — homeId·userId·ownerId 를 보내도 읽지 않는다.
+   * 결과는 보낸 사람에게 HOME_EDIT_RESULT 로, 성공하면 새 배치·보관함을 MY_HOME 으로.
+   */
+  /** 보관함에서 꺼내 놓기 (PlaceHomeFurnitureMessage) */
+  PLACE_HOME_FURNITURE: 'placeHomeFurniture',
+  /** 옮기기·돌리기 (MoveHomeFurnitureMessage) */
+  MOVE_HOME_FURNITURE: 'moveHomeFurniture',
+  /** 보관함에 넣기 (RemoveHomeFurnitureMessage) */
+  REMOVE_HOME_FURNITURE: 'removeHomeFurniture',
+  /**
+   * 개인 집 시스템 4-6단계: 내 집 초대 (같은 방 = 같은 마을에 접속한 사람끼리).
+   * 누가 보냈는지·누가 받는지는 서버가 인증된 사용자와 실제 연결로 정한다 — homeId·ownerId·userId 를 보내도 읽지 않는다.
+   * 결과는 보낸 사람에게 HOME_INVITE_RESULT, 상대에게는 HOME_INVITE(새 초대) 또는 HOME_INVITE_UPDATE(상태 변화)로.
+   * 이 단계에서는 수락해도 집으로 옮겨지지 않는다 (실제 입장은 4-7단계).
+   */
+  /** 주인 → 서버: 내 집 안에서 마을에 있는 사람 초대 (InviteToHomeMessage) */
+  INVITE_TO_HOME: 'inviteToHome',
+  /** 대상 → 서버: 받은 초대 수락 (HomeInviteIdMessage) */
+  ACCEPT_HOME_INVITE: 'acceptHomeInvite',
+  /** 대상 → 서버: 받은 초대 거절, 또는 수락했던 것 철회 (HomeInviteIdMessage) */
+  DECLINE_HOME_INVITE: 'declineHomeInvite',
+  /** 주인 → 서버: 보낸 초대 취소 (수락된 초대도 입장 전이면) (HomeInviteIdMessage) */
+  CANCEL_HOME_INVITE: 'cancelHomeInvite',
+  /**
+   * 4-7단계: 주인 → 서버: 내 집의 손님 내보내기 (KickHomeVisitorMessage).
+   * visitorId = HOME_VISITORS 로 받은 방문 식별자 (사용자 id 가 아니다). 주인이 자기 집 안에 있을 때만.
+   */
+  KICK_HOME_VISITOR: 'kickHomeVisitor',
 } as const;
+
+/** C→S 손님 내보내기 */
+export interface KickHomeVisitorMessage {
+  visitorId: string;
+}
+
+/** C→S 초대 보내기. targetSessionId = 같은 방에서 고른 사람의 연결 id (서버가 실제 연결·인증 정보로 다시 확인한다) */
+export interface InviteToHomeMessage {
+  targetSessionId: string;
+}
+
+/** C→S 초대 수락·거절·취소 */
+export interface HomeInviteIdMessage {
+  inviteId: string;
+}
+
+/**
+ * 초대·방문 정책 (한곳에 모아 둔다 — 서버가 이 값만 쓴다).
+ * 손님 슬롯(maxGuests) = 지금 방문 중인 손님 수 + 활성 초대(대기 + 수락) 수. 집 주인은 세지 않는다.
+ * 초대가 입장으로 쓰이면 초대 하나가 손님 하나로 바뀌므로 합계는 그대로다.
+ */
+export const HOME_INVITE_POLICY = {
+  /** 초대가 유효한 시간 (만든 때부터, 수락해도 늘어나지 않는다) */
+  ttlMs: 60_000,
+  /** 한 집의 손님 슬롯: 방문 중인 손님 + 활성 초대(대기 + 수락)의 합이 이 값을 넘지 않는다 */
+  maxGuests: 4,
+  /** 같은 주인의 초대 사이 최소 간격 */
+  sendCooldownMs: 1_500,
+  /** 같은 주인이 같은 사람에게 다시 초대하기까지의 간격 (거절·취소·만료 뒤 바로 다시 보내는 도배 방지) */
+  repeatCooldownMs: 10_000,
+} as const;
+export type HomeInvitePolicy = { -readonly [K in keyof typeof HOME_INVITE_POLICY]: number };
+
+/** accept = 4-7단계부터 "수락하고 바로 그 집에 들어가기" */
+export type HomeInviteAction = 'invite' | 'accept' | 'decline' | 'cancel';
+/** pending: 아직 답하지 않음 / accepted: 수락했지만 아직 들어오지 않음 */
+export type HomeInviteActiveStatus = 'pending' | 'accepted';
+/** 끝난 초대: 거절(declined) · 수락 철회(withdrawn) · 주인 취소 또는 상대가 떠남(cancelled) · 시간 초과(expired) */
+export type HomeInviteEndStatus = 'declined' | 'withdrawn' | 'cancelled' | 'expired';
+export type HomeInviteStatus = HomeInviteActiveStatus | HomeInviteEndStatus;
+
+/** 초대 실패 이유 */
+export type HomeInviteCode =
+  /** 인증된 사용자가 아니거나 내 캐릭터와 맞지 않음 */
+  | 'not_logged_in'
+  /** 내 집 안에서만 초대할 수 있음 */
+  | 'not_in_own_home'
+  /** 그 연결이 이 방에 없음 (다른 방·끊긴 연결·없는 id) */
+  | 'target_not_found'
+  | 'self_invite'
+  /** 대상이 마을에 있지 않음 (집 안) */
+  | 'target_not_in_village'
+  /** 대상이 잠깐 연결이 끊긴 상태 */
+  | 'target_unavailable'
+  /** 그 사람에게 이미 활성 초대가 있음 (누가 보냈든 한 사람에게 하나) */
+  | 'already_invited'
+  | 'cooldown'
+  /** 주인의 활성 초대 슬롯이 가득 참 */
+  | 'invite_limit'
+  | 'invite_not_found'
+  | 'invite_expired'
+  /** 내가 받은 초대가 아님 */
+  | 'not_invitee'
+  /** 초대한 사람이 더 이상 집 안에 없음 */
+  | 'owner_not_home'
+  /** 초대한 사람이 잠깐 연결이 끊겨 재접속을 기다리는 중 */
+  | 'owner_reconnecting'
+  /** 내가 보낸 초대가 아님 */
+  | 'not_inviter'
+  /** 이미 수락했거나 이미 끝난 초대 */
+  | 'already_handled'
+  | 'invalid_message'
+  // 4-7단계: 실제 입장·내보내기
+  /** 손님 슬롯(방문 중 + 다른 활성 초대)이 가득 참 */
+  | 'house_full'
+  /** 대상이 점프·앉기·낚시 등 다른 일을 하는 중이거나 공간을 옮기는 중 */
+  | 'target_busy'
+  /** 집 안에 들어설 빈자리가 없음 (잠시 뒤 다시) */
+  | 'spawn_blocked'
+  /** 그 손님이 내 집에 없음 (이미 나갔거나 다른 집의 손님) */
+  | 'visitor_not_found';
+
+/** S→C 새 초대 알림 — 초대 대상 한 사람에게만. 집 id·주인 id·좌표·배치는 넣지 않는다 */
+export interface HomeInviteEvent {
+  inviteId: string;
+  fromName: string;
+  /** 서버 시각(ms) */
+  expiresAt: number;
+}
+
+/** S→C 내가 보낸 요청(초대·수락·거절·취소)의 결과 — 보낸 사람에게만 */
+export type HomeInviteResultEvent =
+  | { ok: true; action: HomeInviteAction; inviteId: string; status: HomeInviteStatus; expiresAt: number; targetName?: string }
+  | { ok: false; action: HomeInviteAction; code: HomeInviteCode; reason: string; inviteId?: string };
+
+/**
+ * S→C 재접속한 집 주인에게 (4-9단계): 서버가 아직 들고 있는, 이 연결이 보낸 대기 중 초대만.
+ * 끝난 초대·다른 사람의 초대·받은 초대는 넣지 않는다. 목록이 비어 있으면 "남은 초대 없음".
+ */
+export interface HomeInvitesSyncEvent {
+  sent: { inviteId: string; targetName: string; targetSessionId: string; expiresAt: number }[];
+}
+
+/**
+ * S→C 방문 시작 (4-7단계) — 그 손님 한 사람에게만. 그리는 데 필요한 것만:
+ * 공간 id(손님의 PlayerState.space 와 같은 값), 집 주인 이름, 집 모양, 가구 배치(앉기·눕기에 쓰는 가구 id 포함).
+ * 주인 userId·revision·보관함·MY_HOME 은 넣지 않는다. 가구 id 를 안다고 꾸밀 수 있는 것은 아니다 (서버가 소유자를 확인).
+ */
+export interface VisitHomeEvent {
+  space: string;
+  ownerName: string;
+  template: string;
+  furniture: HomeFurniture[];
+}
+
+/** S→C 방문 중 주인이 가구를 바꿨을 때 새 배치 — 그 집의 손님에게만 (보관함·revision 없음) */
+export interface HomeLayoutUpdateEvent {
+  space: string;
+  template: string;
+  furniture: HomeFurniture[];
+}
+
+/** 방문이 끝난 이유: 직접 나감 / 주인이 내보냄 / 주인이 집에서 나가거나 떠남 */
+export type HomeVisitEndReason = 'left' | 'kicked' | 'owner_left';
+
+/** S→C 방문 끝 — 그 손님에게만 */
+export interface HomeVisitEndedEvent {
+  space: string;
+  reason: HomeVisitEndReason;
+  message: string;
+}
+
+/** S→C 지금 내 집의 손님 목록 — 집 주인에게만. visitorId 는 방문마다 새로 만든 무작위 값 (사용자 id 아님) */
+export interface HomeVisitorsEvent {
+  visitors: { visitorId: string; name: string }[];
+}
+
+/** S→C 손님 내보내기 결과 — 요청한 주인에게만 */
+export type HomeVisitResultEvent =
+  | { ok: true; action: 'kick'; visitorId: string }
+  | { ok: false; action: 'kick'; code: HomeInviteCode; reason: string };
+
+/** S→C 상대 쪽에서 생긴 상태 변화 (수락·거절·철회·취소·만료) — 그 초대의 주인·대상에게만 */
+export interface HomeInviteUpdateEvent {
+  inviteId: string;
+  status: Exclude<HomeInviteStatus, 'pending'>;
+  message: string;
+}
+
+/** C→S 가구 놓기. revision = 클라가 알고 있는 배치 버전. 회전은 90° 단계 0~3 */
+export interface PlaceHomeFurnitureMessage {
+  kind: string;
+  x: number;
+  z: number;
+  rotStep: number;
+  revision: number;
+}
+
+/** C→S 가구 옮기기·돌리기 (furnitureId = DB 가 만든 가구 id) */
+export interface MoveHomeFurnitureMessage {
+  furnitureId: string;
+  x: number;
+  z: number;
+  rotStep: number;
+  revision: number;
+}
+
+/** C→S 가구를 보관함에 넣기 */
+export interface RemoveHomeFurnitureMessage {
+  furnitureId: string;
+  revision: number;
+}
+
+export type HomeEditAction = 'place' | 'move' | 'remove';
+
+/**
+ * S→C 꾸미기 결과 (보낸 사람에게만).
+ * 성공: furnitureId (놓기면 DB 가 새로 만든 id) + 새 revision. 새 배치는 같은 때 MY_HOME 으로 따로 온다.
+ * 실패: code (HomeEditCode) + 보여 줄 문장 + 서버가 아는 지금 revision (conflict 면 최신 배치를 MY_HOME 으로 다시 보낸다).
+ */
+export type HomeEditResultEvent =
+  | { ok: true; action: HomeEditAction; furnitureId: string; revision: number }
+  | { ok: false; action: HomeEditAction; code: HomeEditCode; reason: string; revision: number | null };
 
 /** 서버 → 클라 일회성 이벤트 이름 (같은 방 = 같은 마을 사람에게만 간다) */
 export const EVENT = {
@@ -233,6 +491,30 @@ export const EVENT = {
   ACTIVITY_RESULT: 'activityResult',
   /** 채집 쿨타임 (GatherStateEvent) */
   GATHER_STATE: 'gatherState',
+  /** 집 입장·퇴장 결과 (SpaceResultEvent) */
+  SPACE_RESULT: 'spaceResult',
+  /** 내 개인 집 정보 (MyHomeEvent) — 요청한 소유자 본인에게만 */
+  MY_HOME: 'myHome',
+  /** 내 집 꾸미기 결과 (HomeEditResultEvent) — 보낸 사람에게만 */
+  HOME_EDIT_RESULT: 'homeEditResult',
+  /** 4-6단계: 받은 초대 (HomeInviteEvent) — 초대 대상에게만 */
+  HOME_INVITE: 'homeInvite',
+  /** 4-6단계: 초대 요청 결과 (HomeInviteResultEvent) — 요청한 사람에게만 */
+  HOME_INVITE_RESULT: 'homeInviteResult',
+  /** 4-6단계: 초대 상태 변화 (HomeInviteUpdateEvent) — 그 초대의 주인·대상에게만 */
+  HOME_INVITE_UPDATE: 'homeInviteUpdate',
+  /** 4-7단계: 방문 시작 (VisitHomeEvent) — 손님에게만 */
+  VISIT_HOME: 'visitHome',
+  /** 4-7단계: 방문 중 집 배치가 바뀜 (HomeLayoutUpdateEvent) — 그 집 손님에게만 */
+  HOME_LAYOUT_UPDATE: 'homeLayoutUpdate',
+  /** 4-7단계: 방문 끝 (HomeVisitEndedEvent) — 그 손님에게만 */
+  HOME_VISIT_ENDED: 'homeVisitEnded',
+  /** 4-7단계: 내 집 손님 목록 (HomeVisitorsEvent) — 집 주인에게만 */
+  HOME_VISITORS: 'homeVisitors',
+  /** 4-7단계: 손님 내보내기 결과 (HomeVisitResultEvent) — 요청한 주인에게만 */
+  HOME_VISIT_RESULT: 'homeVisitResult',
+  /** 4-9단계: 재접속한 주인에게 아직 대기 중인 보낸 초대 (HomeInvitesSyncEvent) — 그 주인 한 사람에게만 */
+  HOME_INVITES_SYNC: 'homeInvitesSync',
 } as const;
 
 /** 채팅창에 쌓이는 한 줄 */
@@ -257,7 +539,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;
@@ -265,3 +547,22 @@ export interface RejectedEvent {
 
 /** 마을 ID 형식 (DB 의 UUID) */
 export const VILLAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** 내 개인 집 (개인 집 시스템 2단계). 소유자 본인에게만 보낸다 — 방 상태(schema)에는 넣지 않는다 */
+export interface MyHome {
+  homeId: string;
+  /** 처음 만들 때 쓴 템플릿 */
+  template: string;
+  templateVersion: number;
+  name: string | null;
+  /** 가구 배치 변경 버전 (배치를 바꿀 때마다 올라간다) */
+  revision: number;
+  /** 개인 집 가구 (공용 집 HOUSE_FURNITURE 와 무관) */
+  furniture: HomeFurniture[];
+}
+
+/**
+ * storage: 내 가구 보관함 (4-3단계, 수량 1 이상인 종류만). 소유자에게만, 서버가 읽을 수 있었을 때만 들어 있다
+ * (없으면 "모름" — 비어 있다는 뜻이 아니다).
+ */
+export type MyHomeEvent = { ok: true; created: boolean; home: MyHome; storage?: HomeStorageItem[] } | { ok: false; reason: string };

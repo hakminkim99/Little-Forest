@@ -20,6 +20,18 @@
       "port": 2567
     },
     {
+      "name": "server-singapore",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["exec", "-w", "server", "--", "tsx", "--env-file=.env.singapore", "src/index.ts"],
+      "port": 2567
+    },
+    {
+      "name": "client-singapore",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "-w", "client", "--", "--mode", "singapore"],
+      "port": 5173
+    },
+    {
       "name": "preview-build",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

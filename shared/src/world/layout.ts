@@ -109,7 +109,8 @@ export const BRIDGE = {
 
 // ── 건물 ─────────────────────────────────────────────
 
-export type BuildingKind = 'house' | 'villagerHouse' | 'shop';
+/** homeGate = 개인 집 입구 (마을에 하나, 모두에게 보인다. 쓰면 각자 자기 집으로 간다) */
+export type BuildingKind = 'house' | 'villagerHouse' | 'shop' | 'homeGate';
 
 export interface Building {
   id: string;
@@ -143,6 +144,27 @@ export const BUILDINGS: readonly Building[] = [
   building('villager-house', 'villagerHouse', '주민의 집', -15, -8, 4.4, 4),
   building('shop', 'shop', '작은 상점', 15, 8, 6, 4.5),
 ];
+
+/**
+ * 개인 집 입구 (개인 집 시스템 3단계): 플레이어 집 동네, 복숭아색 집 가는 길 옆의 나무 문.
+ * 누가 지나가든 같은 문이지만, 들어가면 "그 사람 자기 집"으로 간다 (서버가 인증된 사용자로 정한다).
+ * 정면(+z) = 길 쪽. 위치는 길·다리·강·연못·채집 자리·광장 입장 자리와 떨어진 빈터 (테스트로 확인).
+ * 건물이 아니라서 BUILDINGS 에는 넣지 않는다 (마을 집 그리기·건물 충돌과 따로).
+ */
+export const HOME_GATE: Building = {
+  id: 'home-gate',
+  kind: 'homeGate',
+  name: '내 집',
+  x: 11.75,
+  z: -0.5,
+  rotY: facing(11.75, -0.5, 11.15, -3),
+  /** 두 기둥 사이 폭 */
+  width: 2.2,
+  depth: 0.4,
+};
+/** 문 기둥 (로컬 x = ±이 값, 반지름 HOME_GATE_POST_R) */
+export const HOME_GATE_POST_X = 1.15;
+export const HOME_GATE_POST_R = 0.2;
 
 export function getBuilding(id: string): Building {
   const found = BUILDINGS.find((b) => b.id === id);

@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { JUMP_DURATION_MS, JUMP_HEIGHT, JUMP_LAND_SQUASH_MS, type Emote } from '@little-forest/shared';
 import { AVATAR_MODELS, AVATAR_TAG_HEIGHT } from './avatarRegistry';
-import type { AvatarMotionRef, ModelAppearance } from './types';
+import type { AvatarMotionRef, FurniturePose, ModelAppearance } from './types';
 import { NameTag } from './NameTag';
 import { EmoteBubble } from './EmoteBubble';
 import { ChatBubble } from './ChatBubble';
@@ -24,13 +24,20 @@ interface AvatarProps {
   chat?: ChatBubbleData | null;
   /** 활동·행동 (낚시, 물 주기, 주민의 깡총 등) */
   action?: string;
+  /** 가구에 앉거나 누운 자세 (업데이트 4단계, 없으면 서 있음) */
+  furniture?: FurniturePose | null;
 }
+
+/** 앉기·눕기 자세로 들어가고 나오는 빠르기 */
+const SEAT_BLEND_RATE = 8;
+/** 누웠을 때 이름표 높이 (얼굴 위로 조금) */
+const LYING_TAG_ABOVE = 0.95;
 
 /**
  * 캐릭터 공통 껍데기: 모델 + 발밑 그림자 + 이름표.
  * 내 캐릭터와 다른 플레이어 캐릭터가 모두 이 컴포넌트를 쓴다.
  */
-export function Avatar({ appearance, motionRef, showName = true, isLocal = false, emote = '', away = false, chat = null, action = '' }: AvatarProps) {
+export function Avatar({ appearance, motionRef, showName = true, isLocal = false, emote = '', away = false, chat = null, action = '', furniture = null }: AvatarProps) {
   const Model = AVATAR_MODELS[appearance.species];
   const tagHeight = AVATAR_TAG_HEIGHT[appearance.species];
   // 감정 표현을 애니메이션에 전달 (ref 라서 리렌더 없음)
@@ -40,39 +47,72 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
   useEffect(() => {
     motionRef.current.action = action;
   }, [action, motionRef]);
+  useEffect(() => {
+    motionRef.current.furniture = furniture?.use ?? '';
+  }, [furniture, motionRef]);
+  const furnitureRef = useRef(furniture);
+  furnitureRef.current = furniture;
+  // 가구 자세 섞임 (0 = 서 있음, 1 = 앉음/누움). 일어날 때는 마지막 자세에서 부드럽게 빠져나온다
+  const seatBlend = useRef({ w: 0, use: '' as '' | 'sit' | 'lie', y: 0, offset: 0 });
+  const seat = useRef<THREE.Group>(null);
+  const tags = useRef<THREE.Group>(null);
   const fishing = action === 'fishing' || action === 'fishBite';
   const lift = useRef<THREE.Group>(null);
   const squash = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
   // 점프 (업데이트 3단계): 모델·이름표·말풍선 묶음만 들어 올리고, 발밑 그림자는 땅에 남아 작고 옅어진다.
   // 걷기·대기·감정 동작은 모델 안쪽(root·팔다리)에서 그대로 움직이므로 서로 겹치지 않는다.
-  useFrame(() => {
+  useFrame((_, rawDt) => {
     const m = motionRef.current;
     const y = m.jumpY ?? 0;
+    // 앉기·눕기: 모델만 가구 높이로 올리고(누우면 뒤로 눕혀) 앞뒤로 민다. 캐릭터 묶음(위치·카메라 기준)은 그대로
+    const sb = seatBlend.current;
+    const f = furnitureRef.current;
+    if (f) {
+      sb.use = f.use;
+      sb.y = f.y;
+      sb.offset = f.offset;
+    }
+    const want = f ? 1 : 0;
+    sb.w += (want - sb.w) * (1 - Math.exp(-SEAT_BLEND_RATE * Math.min(rawDt, 0.1)));
+    if (Math.abs(want - sb.w) < 1e-3) sb.w = want;
+    const k = sb.w * sb.w * (3 - 2 * sb.w); // 부드러운 시작·끝
+    if (seat.current) {
+      seat.current.position.set(0, sb.y * k, sb.offset * k);
+      // 누울 때: 발을 축으로 뒤로 90° → 얼굴은 위, 머리는 머리판 쪽(캐릭터 -z)
+      seat.current.rotation.x = sb.use === 'lie' ? (-Math.PI / 2) * k : 0;
+    }
+    if (tags.current) tags.current.position.y = (sb.use === 'lie' ? sb.y + LYING_TAG_ABOVE - tagHeight : sb.y) * k;
     if (lift.current) lift.current.position.y = y;
     if (squash.current) {
       const [sy, sxz] = jumpSquash(m.jumpElapsed ?? Infinity);
       squash.current.scale.set(sxz, sy, sxz);
     }
     if (shadow.current) {
-      const k = Math.min(1, Math.max(0, y) / JUMP_HEIGHT);
-      shadow.current.scale.setScalar(1 - 0.35 * k);
-      (shadow.current.material as THREE.MeshBasicMaterial).opacity = 1 - 0.45 * k;
+      const kj = Math.min(1, Math.max(0, y) / JUMP_HEIGHT);
+      shadow.current.scale.setScalar(1 - 0.35 * kj);
+      // 가구 위에 있으면 바닥 그림자는 지운다 (가구가 대신 그림자를 받는다)
+      (shadow.current.material as THREE.MeshBasicMaterial).opacity = (1 - 0.45 * kj) * (1 - k);
     }
   });
   return (
     <group>
       <ContactShadow ref={shadow} />
       <group ref={lift}>
-        <group ref={squash}>
-          <Model appearance={appearance} motionRef={motionRef} />
+        <group ref={seat}>
+          <group ref={squash}>
+            <Model appearance={appearance} motionRef={motionRef} />
+          </group>
         </group>
         {fishing && <FishingLine bite={action === 'fishBite'} />}
         {action === 'water' && <WaterDrops />}
-        {showName && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} />}
-        {chat && <ChatBubble key={chat.id} text={chat.text} until={chat.until} height={tagHeight} />}
-        {/* 채팅 말풍선이 떠 있으면 감정 말풍선은 옆으로 비켜 선다 */}
-        {emote && <EmoteBubble emote={emote} height={tagHeight} beside={Boolean(chat)} />}
+        {/* 이름표·말풍선: 앉으면 같이 올라가고, 누우면 얼굴 위로 내려온다 (눕지는 않음) */}
+        <group ref={tags}>
+          {showName && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} />}
+          {chat && <ChatBubble key={chat.id} text={chat.text} until={chat.until} height={tagHeight} />}
+          {/* 채팅 말풍선이 떠 있으면 감정 말풍선은 옆으로 비켜 선다 */}
+          {emote && <EmoteBubble emote={emote} height={tagHeight} beside={Boolean(chat)} />}
+        </group>
       </group>
     </group>
   );

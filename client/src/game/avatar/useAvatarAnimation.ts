@@ -52,6 +52,9 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     turnRate: 0,
     /** 점프 자세 섞임 정도 (0..1) */
     jump: 0,
+    /** 가구에 앉은 / 누운 자세 섞임 정도 (업데이트 4단계, 0..1) */
+    seated: 0,
+    lying: 0,
   });
 
   useFrame(({ clock }, rawDt) => {
@@ -59,8 +62,10 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     const s = state.current;
     const t = clock.elapsedTime + s.seed;
     const speed = Math.min(motionRef.current.speed / MOVE_SPEED, 1.3);
+    // 가구에 앉거나 누워 있으면 걷기를 하지 않는다 (자세가 걷기·대기 동작보다 먼저)
+    const furniture = motionRef.current.furniture ?? '';
 
-    s.walk += ((speed > 0.08 ? 1 : 0) - s.walk) * (1 - Math.exp(-10 * dt));
+    s.walk += ((speed > 0.08 && !furniture ? 1 : 0) - s.walk) * (1 - Math.exp(-10 * dt));
     s.phase += dt * 11 * Math.max(speed, 0.35) * s.walk;
     const w = s.walk;
     const idle = 1 - w;
@@ -137,13 +142,18 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     const actionPose = ACTION_POSE[action];
     const blend = 1 - Math.exp(-9 * dt);
     for (const key of POSES) {
-      // 걷는 동안에는 몸 동작을 하지 않는다
-      const on = key === emote || key === actionPose;
+      // 걷는 동안, 가구에 앉거나 누운 동안에는 몸 동작을 하지 않는다
+      const on = (key === emote || key === actionPose) && !furniture;
       const target = on ? 1 - w : 0;
       s.pose[key] += (target - s.pose[key]) * blend;
     }
     applyPoses(rig, s.pose, t, s.poseTime);
     applyActionPoses(rig, s.pose, t, s.actionTime, action === 'fishBite');
+    // 가구 자세: 걷기·대기·감정·활동 자세 위에 마지막으로 덮는다 (우선순위가 가장 높음)
+    const seatBlend = 1 - Math.exp(-8 * dt);
+    s.seated += ((furniture === 'sit' ? 1 : 0) - s.seated) * seatBlend;
+    s.lying += ((furniture === 'lie' ? 1 : 0) - s.lying) * seatBlend;
+    applyFurniturePoses(rig, s.seated, s.lying, t);
     // 점프 자세: 공중에 있는 동안만 기본 동작·감정 동작 위에 가볍게 섞는다 (몸 높이 자체는 Avatar 가 따로 올린다)
     const jumpT = jumpProgress(motionRef.current.jumpElapsed ?? Infinity);
     const jumpOn = jumpT >= 0 ? 1 : 0;
@@ -174,6 +184,59 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
       }
     }
   });
+}
+
+/**
+ * 가구 자세 (업데이트 4단계). 모델 전체의 높이·눕힘은 Avatar 가 하고, 여기서는 팔다리·몸만 잡는다.
+ * - 앉기: 엉덩이는 방석 위, 다리는 앞으로 쭉, 두 손은 무릎 위. 몸이 들썩이지 않게 root 는 제자리.
+ * - 눕기: 다리는 곧게 살짝 벌리고, 팔은 몸 옆에 편하게. 머리는 베개를 베도록 조금 들어 올린다(모델 +z = 누우면 위).
+ * 숨쉬기(몸통 크기)·눈 깜빡임은 그대로 둔다 → 가만히 있어도 살아 있는 느낌, 크게 흔들리지는 않는다.
+ */
+function applyFurniturePoses(rig: AvatarRig, sit: number, lie: number, t: number) {
+  const { root, body, head, armL, armR, legL, legR } = rig;
+  const any = Math.max(sit, lie);
+  // 눕기 전용 값은 매 프레임 직접 정한다 (다른 동작이 건드리지 않는 값이라 0 으로 돌아오게)
+  if (head) head.position.z = 0.2 * lie;
+  if (legL) legL.rotation.z = -0.07 * lie;
+  if (legR) legR.rotation.z = 0.07 * lie;
+  if (any < 0.001) return;
+  if (root) {
+    root.position.y = mix(root.position.y, 0, any);
+    root.rotation.x = mix(root.rotation.x, 0, any);
+    root.rotation.z = mix(root.rotation.z, 0, any);
+    root.rotation.y = mix(root.rotation.y, 0, any);
+  }
+  if (sit > 0.001) {
+    if (legL) legL.rotation.x = mix(legL.rotation.x, -1.5, sit);
+    if (legR) legR.rotation.x = mix(legR.rotation.x, -1.5, sit);
+    if (armL) {
+      armL.rotation.x = mix(armL.rotation.x, -0.5, sit);
+      armL.rotation.z = mix(armL.rotation.z, -0.1, sit);
+    }
+    if (armR) {
+      armR.rotation.x = mix(armR.rotation.x, -0.5, sit);
+      armR.rotation.z = mix(armR.rotation.z, 0.1, sit);
+    }
+    if (body) body.rotation.x = mix(body.rotation.x, -0.04, sit);
+    if (head) head.rotation.z = mix(head.rotation.z, Math.sin(t * 0.6) * 0.04, sit);
+  }
+  if (lie > 0.001) {
+    if (legL) legL.rotation.x = mix(legL.rotation.x, 0, lie);
+    if (legR) legR.rotation.x = mix(legR.rotation.x, 0, lie);
+    if (armL) {
+      armL.rotation.x = mix(armL.rotation.x, 0, lie);
+      armL.rotation.z = mix(armL.rotation.z, -0.3, lie);
+    }
+    if (armR) {
+      armR.rotation.x = mix(armR.rotation.x, 0, lie);
+      armR.rotation.z = mix(armR.rotation.z, 0.3, lie);
+    }
+    if (body) body.rotation.x = mix(body.rotation.x, 0, lie);
+    if (head) {
+      head.rotation.x = mix(head.rotation.x, 0, lie);
+      head.rotation.z = mix(head.rotation.z, Math.sin(t * 0.4) * 0.05, lie);
+    }
+  }
 }
 
 /**

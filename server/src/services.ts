@@ -8,6 +8,7 @@ import { createTokenVerifier, type TokenVerifier } from './auth/tokenVerifier';
 import type { ServerEnv } from './config/env';
 import { createSupabaseDb } from './db/db';
 import { activityRepo, type ActivityRepo } from './db/activityRepo';
+import { homeRepo, type HomeRepo } from './db/homeRepo';
 import { playerRepo, type PlayerRepo } from './db/playerRepo';
 import { villageRepo, type VillageRepo } from './db/villageRepo';
 import type { Db } from './db/db';
@@ -20,6 +21,8 @@ export interface Services {
   players: PlayerRepo;
   /** 8단계: 주민·낚시·채집·텃밭 */
   activities: ActivityRepo;
+  /** 개인 집 시스템 2단계: 개인 집 생성·조회 */
+  homes: HomeRepo;
   verifyAccess: AccessVerifier;
   /** 로컬 개발 모드일 때만 */
   localAuth?: LocalAuth;
@@ -42,5 +45,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }
