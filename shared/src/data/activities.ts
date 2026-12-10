@@ -2,7 +2,7 @@
  * 힐링 활동 규칙 (8단계): 연못 낚시, 꽃·열매 채집, 텃밭 꽃 심기·물 주기.
  * 서버(검사·보상 결정)와 클라이언트(안내·화면 표시)가 같은 규칙을 쓴다.
  * 채집(Stage 5-1): 채집 장소는 마을 전체가 함께 쓴다. 누가 따면 모두에게서 사라지고,
- * 서버가 정한 시간(60~300초, 무작위)이 지나면 모두에게 다시 나타난다.
+ * 서버가 정한 시간(15~90초, 무작위)이 지나면 모두에게 다시 나타난다.
  */
 import { WORLD_PROPS } from '../world/props';
 import { GARDEN, POND } from '../world/layout';
@@ -117,8 +117,8 @@ export function isGroundGatherKind(kind: GatherKind): kind is GroundGatherKind {
 }
 
 /** 채집한 장소가 다시 나타나기까지 (서버가 이 범위에서 고르게 무작위로 정한다) */
-export const GATHER_RESPAWN_MIN_MS = 60_000;
-export const GATHER_RESPAWN_MAX_MS = 300_000;
+export const GATHER_RESPAWN_MIN_MS = 15_000;
+export const GATHER_RESPAWN_MAX_MS = 90_000;
 
 /** 다시 나타나기까지 걸리는 시간 (ms). random() 은 0 이상 1 미만 */
 export function rollGatherRespawnMs(random: Random): number {

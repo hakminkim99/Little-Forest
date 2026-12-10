@@ -1,6 +1,6 @@
 /**
  * Stage 5-1 단위 테스트 — 마을 공유 채집 장소의 등장·사라짐·다시 나타남.
- * 시계와 난수를 주입해서 60~300초를 기다리지 않고 시험한다.
+ * 시계와 난수를 주입해서 15~90초를 기다리지 않고 시험한다.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapSchema } from '@colyseus/schema';
@@ -55,7 +55,7 @@ describe('GatherSystem (Stage 5-1)', () => {
     expect(depleted.size).toBe(0);
   });
 
-  it('다시 나타나는 시간은 서버 난수로 60~300초 사이에서 정한다', () => {
+  it('다시 나타나는 시간은 서버 난수로 15~90초 사이에서 정한다', () => {
     for (const [r, expected] of [
       [0, GATHER_RESPAWN_MIN_MS],
       [0.5, GATHER_RESPAWN_MIN_MS + Math.floor(0.5 * (GATHER_RESPAWN_MAX_MS - GATHER_RESPAWN_MIN_MS + 1))],
@@ -75,8 +75,8 @@ describe('GatherSystem (Stage 5-1)', () => {
     for (const s of GATHER_SPOTS) {
       sys.claim(s.id);
       const ms = sys.confirm(s.id);
-      expect(ms).toBeGreaterThanOrEqual(60_000);
-      expect(ms).toBeLessThanOrEqual(300_000);
+      expect(ms).toBeGreaterThanOrEqual(15_000);
+      expect(ms).toBeLessThanOrEqual(90_000);
     }
   });
 

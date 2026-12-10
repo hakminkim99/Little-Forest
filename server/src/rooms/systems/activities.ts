@@ -62,7 +62,7 @@ export interface ActivityTiming {
   fishBiteDelayMs: (random: () => number) => number;
   reelWindowMs: number;
   gardenGrowMs: number;
-  /** 채집 장소가 다시 나타나기까지 (운영 = 60~300초 무작위) */
+  /** 채집 장소가 다시 나타나기까지 (운영 = 15~90초 무작위) */
   gatherRespawnMs: (random: Random) => number;
   /** 채집 저장 응답을 기다리는 최대 시간 (Stage 5-6, 없으면 GATHER_SAVE_TIMEOUT_MS) */
   gatherSaveTimeoutMs?: number;

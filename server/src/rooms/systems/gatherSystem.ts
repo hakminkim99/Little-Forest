@@ -4,7 +4,7 @@
  * 규칙
  *  - 장소 목록·위치·종류는 공용 정의(GATHER_SPOTS)뿐이다. 클라가 보낸 좌표로 장소를 만들 수 없다.
  *  - 마을 전체가 같은 상태를 쓴다: 누가 따면 모두에게서 사라지고, 서버가 정한 시각에 모두에게 다시 나타난다.
- *  - 다시 나타나는 시각은 서버 시계 + 서버 난수로만 정한다 (60~300초). 클라이언트에는 보내지 않는다.
+ *  - 다시 나타나는 시각은 서버 시계 + 서버 난수로만 정한다 (15~90초). 클라이언트에는 보내지 않는다.
  *  - 상태는 서버 메모리에만 둔다. 방이 새로 열리면(서버 재시작 포함) 모든 장소가 다시 나와 있다.
  *  - 타이머를 장소마다 만들지 않는다: 서버 틱마다 step(now) 으로 시각이 지난 장소를 되돌린다.
  *
@@ -19,7 +19,7 @@ import { getGatherSpot, rollGatherRespawnMs, type Random } from '@little-forest/
 export interface GatherClock {
   now(): number;
   random: Random;
-  /** 다시 나타나기까지 (기본 = 공용 rollGatherRespawnMs, 60~300초) */
+  /** 다시 나타나기까지 (기본 = 공용 rollGatherRespawnMs, 15~90초) */
   respawnMs?: (random: Random) => number;
 }
 
