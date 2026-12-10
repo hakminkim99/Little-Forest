@@ -2,15 +2,21 @@
 
 > 이 문서는 **처음 배포하는 사람**을 위해 순서대로 적었다. 계정 만들기·키 입력은 직접 해야 한다 (비밀 키는 절대 채팅·코드·스크린샷에 남기지 말 것).
 >
-> 현재 상태(9단계 기준): 배포용 설정 파일(Dockerfile · render.yaml · client/vercel.json)과 운영 모드 검사는 준비·로컬 검증 완료.
-> **실제 클라우드에는 아직 배포하지 않았다** — 아래 1~5단계를 마치면 실제 주소가 생긴다.
+> 현재 상태(2026-12-10, 개인 집 시스템 배포 후): Vercel·Render·Supabase 모두 실제 운영 중이다.
+> 게임 서버(Render)와 DB(Supabase)는 둘 다 **싱가포르** 지역에 있다.
 
-## 정해 둔 이름
+## 지금 운영 중인 곳
 
 | 무엇 | 이름 | 주소 |
 |---|---|---|
-| 게임 화면 (Vercel 프로젝트 이름) | `little-forest-village` | https://little-forest-village.vercel.app |
-| 게임 서버 (Render 서비스 이름) | `little-forest-server` | https://little-forest-server.onrender.com |
+| 게임 화면 (Vercel 프로젝트) | `little-forest-6yns` | https://little-forest-6yns.vercel.app |
+| 게임 서버 (Render 서비스) | `little-forest-server` (싱가포르) | https://little-forest-server.onrender.com |
+| 로그인·DB (Supabase 프로젝트) | ref `hqcxmhnjepsixeeqzbsv` (Southeast Asia (Singapore)) | https://hqcxmhnjepsixeeqzbsv.supabase.co |
+
+- 프로젝트 ref 와 주소는 화면 코드에도 들어가는 공개 정보다. 비밀은 secret 키뿐이다.
+- 예전 Supabase 프로젝트(`bzgskuhewpnnusrxefpe`, Sydney)는 2026-12-10 에 싱가포르로 옮기면서 더 이상 쓰지 않는다. 데이터는 옮기지 않고 새로 시작했다. 운영에 문제가 없으면 Dashboard 에서 일시 정지하거나 삭제한다.
+- Vercel 에는 같은 저장소에 연결된 `little-forest` 프로젝트도 있지만 운영 주소가 아니다.
+- 두 서비스 모두 `main` 에 병합하면 자동으로 다시 배포된다 (2026-12-10 PR #1 병합 때 확인).
 
 `render.yaml` 에 게임 화면 주소(`CLIENT_ORIGINS`·`PUBLIC_CLIENT_URL`)를 미리 넣어 두었다. Render 가 서버 주소 뒤에 글자를 붙였거나 Vercel 이름이 이미 쓰이고 있으면, 실제로 생긴 주소로 아래 값들을 바꾼다.
 
@@ -39,11 +45,20 @@
 - Supabase · Vercel · Render 계정 (모두 무료 요금제로 시작 가능)
 
 ## 1. Supabase (로그인·DB)
-1. https://supabase.com → New project. 지역은 친구들과 가까운 곳(예: Northeast Asia (Seoul)).
-2. **SQL Editor** 에서 `supabase/migrations/` 의 파일을 **이름 순서대로** 하나씩 붙여 넣고 실행:
+1. https://supabase.com → New project. 지역은 **Southeast Asia (Singapore)** 를 고른다.
+   - 이유: 친구들의 브라우저는 DB 가 아니라 게임 서버에 접속하고, DB 는 **게임 서버가** 부른다. 그래서 DB 는 게임 서버(Render)와 같은 지역이어야 빠르다.
+   - Render 에는 서울 지역이 없어서 한국과 가장 가까운 싱가포르를 쓴다 (`render.yaml` 의 `region: singapore`). DB 를 서울에 두면 서버↔DB 가 오갈 때마다 느려진다.
+   - 지역은 프로젝트를 만든 뒤에 바꿀 수 없다. 잘못 골랐으면 새 프로젝트를 만들어 처음부터 다시 해야 한다.
+2. **SQL Editor** 에서 `supabase/migrations/` 의 파일을 **이름 순서대로** 하나씩 붙여 넣고 실행 (모두 7개):
    1. `20261208000000_auth_invites.sql`
    2. `20261209000000_player_data.sql`
    3. `20261210000000_villagers_activities.sql`
+   4. `20261211000000_personal_homes.sql`
+   5. `20261212000000_home_furniture_sort_order.sql`
+   6. `20261213000000_home_furniture_edit.sql`
+   7. `20261214000000_home_furniture_storage.sql`
+   - 각 파일은 **한 번만** 실행한다. 이미 실행한 파일을 다시 실행하면 "이미 있다" 오류가 나거나 데이터가 꼬일 수 있다.
+   - 지금 운영 프로젝트(`hqcxmhnjepsixeeqzbsv`)에는 7개 모두 적용돼 있다. 다시 실행하지 않는다.
 3. **Authentication → Sign In / Providers → Email**: 이메일 가입 켜기. "Confirm email" 은 켜 두는 것을 권장(가입 확인 메일).
    - 기본 메일 발송은 시간당 몇 통으로 제한된다. 친구가 많으면 Authentication → SMTP 에 메일 서비스를 연결한다.
 4. **Authentication → URL Configuration** (3단계에서 Vercel 주소가 생긴 뒤 다시 와서 채워도 된다)
