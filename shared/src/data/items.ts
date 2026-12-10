@@ -5,6 +5,7 @@
  *
  * 7단계: 저장·불러오기 구조와 처음 받는 선물(STARTER_KIT), 장식물 놓기·치우기.
  * 8단계: 낚시·채집·텃밭(activities.ts)과 주민 선물(villagers.ts)이 여기 정의된 아이템을 준다.
+ * Stage 5-2: 땅에서 줍는 채집물 3종(들꽃·버섯·나뭇가지). 이 id 는 상점(5-3)·퀘스트(5-4)에서도 그대로 쓴다.
  */
 
 /** 재화 이름 */
@@ -18,6 +19,8 @@ export interface CollectibleDef {
   emoji: string;
   description: string;
   category: CollectibleCategory;
+  /** 상점에 팔 수 있는지 (Stage 5-3 에서 쓸 표시. 정하지 않은 것은 아직 미정) */
+  sellable?: boolean;
 }
 
 /** 모을 수 있는 것들 (가방·도감에 들어감). 8단계: 낚시·채집·텃밭에서 실제로 얻는다 */
@@ -36,6 +39,10 @@ export const COLLECTIBLES = [
   { id: 'crucian', name: '붕어', emoji: '🐠', description: '연못에 사는 통통한 붕어.', category: 'fish' },
   { id: 'koi', name: '비단잉어', emoji: '🎏', description: '아주 가끔 낚이는 알록달록 비단잉어.', category: 'fish' },
   { id: 'flower_seed', name: '꽃씨', emoji: '🌱', description: '텃밭에 심고 물을 주면 해바라기가 피어요.', category: 'seed' },
+  // Stage 5-2: 마을 곳곳의 땅에서 줍는 채집물 (채집 장소는 activities.ts 의 GROUND_GATHER_SPOTS)
+  { id: 'wildflower', name: '들꽃', emoji: '💐', description: '마을 외곽 풀밭에 소복이 핀 작은 들꽃 다발.', category: 'flower', sellable: true },
+  { id: 'mushroom', name: '버섯', emoji: '🍄', description: '숲속 나무 그늘에서 몽글몽글 자라난 버섯.', category: 'nature', sellable: true },
+  { id: 'branch', name: '나뭇가지', emoji: '🪵', description: '숲길과 나무 아래에 떨어진 잔가지.', category: 'nature', sellable: true },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 

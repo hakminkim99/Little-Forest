@@ -41,8 +41,6 @@ export function activityRepo(db: Db) {
       }),
     gather: (userId: string, villageId: string, spotId: string, reward: Reward, cooldownS: number) =>
       db.rpc<GatherResult>('lf_gather', { p_user: userId, p_village: villageId, p_spot: spotId, p_reward: reward, p_cooldown_s: cooldownS }),
-    getGatherState: (userId: string, villageId: string) =>
-      db.rpc<Result<{ now: number; cooldowns: Record<string, number> }>>('lf_get_gather_state', { p_user: userId, p_village: villageId }),
     grantCatch: (userId: string, villageId: string, reward: Reward) =>
       db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress }>>('lf_grant_catch', { p_user: userId, p_village: villageId, p_reward: reward }),
     gardenGet: (villageId: string) => db.rpc<Result<{ now: number; plots: GardenPlot[] }>>('lf_garden_get', { p_village: villageId }),

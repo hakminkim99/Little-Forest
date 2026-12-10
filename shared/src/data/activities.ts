@@ -1,7 +1,8 @@
 /**
  * 힐링 활동 규칙 (8단계): 연못 낚시, 꽃·열매 채집, 텃밭 꽃 심기·물 주기.
  * 서버(검사·보상 결정)와 클라이언트(안내·화면 표시)가 같은 규칙을 쓴다.
- * 경쟁 요소는 없다: 채집 쿨타임은 사람마다 따로라서 다른 사람이 먼저 가져가 버리는 일이 없다.
+ * 채집(Stage 5-1): 채집 장소는 마을 전체가 함께 쓴다. 누가 따면 모두에게서 사라지고,
+ * 서버가 정한 시간(60~300초, 무작위)이 지나면 모두에게 다시 나타난다.
  */
 import { WORLD_PROPS } from '../world/props';
 import { GARDEN, POND } from '../world/layout';
@@ -62,7 +63,7 @@ export function fishBiteDelay(random: Random): number {
 
 // ───────────── 채집 ─────────────
 
-export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree';
+export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree' | 'wildflower' | 'mushroom' | 'branch';
 
 export interface GatherSpot {
   id: string;
@@ -76,13 +77,55 @@ export interface GatherSpot {
   scale: number;
 }
 
-export const GATHER_INFO: Record<GatherKind, { label: string; cooldownMs: number }> = {
-  flower: { label: '꽃 따기', cooldownMs: 3 * 60_000 },
-  fruitTree: { label: '나무 흔들기', cooldownMs: 5 * 60_000 },
-  berryBush: { label: '산딸기 따기', cooldownMs: 4 * 60_000 },
-  oakTree: { label: '도토리 줍기', cooldownMs: 5 * 60_000 },
-  pineTree: { label: '솔방울 줍기', cooldownMs: 5 * 60_000 },
+export const GATHER_INFO: Record<GatherKind, { label: string }> = {
+  flower: { label: '꽃 따기' },
+  fruitTree: { label: '나무 흔들기' },
+  berryBush: { label: '산딸기 따기' },
+  oakTree: { label: '도토리 줍기' },
+  pineTree: { label: '솔방울 줍기' },
+  wildflower: { label: '들꽃 따기' },
+  mushroom: { label: '버섯 따기' },
+  branch: { label: '나뭇가지 줍기' },
 };
+
+/** 땅에서 줍는 채집물 (Stage 5-2) → 얻는 아이템 (한 번에 1개) */
+export const GROUND_GATHER_ITEMS = { wildflower: 'wildflower', mushroom: 'mushroom', branch: 'branch' } as const satisfies Record<
+  string,
+  CollectibleId
+>;
+export type GroundGatherKind = keyof typeof GROUND_GATHER_ITEMS;
+
+/**
+ * 땅에서 줍는 채집 장소 (Stage 5-2) — 종류별 8곳, 좌표는 마을 배치도에서 골라 고정했다.
+ * 길·강·다리·건물과 입구·개인 집 문·연못·텃밭·소품·기존 채집 장소·광장 입장 자리와 떨어져 있고,
+ * 걸어서 닿을 수 있다 (shared 테스트가 확인).
+ * - 들꽃: 꽃밭 밖, 마을 외곽의 풀밭
+ * - 버섯: 숲(북쪽)의 나무 그늘
+ * - 나뭇가지: 숲속 산책로 가장자리의 나무 아래 + 마을 쪽 나무·덤불 곁
+ */
+const GROUND_SPOT_COORDS: Record<GroundGatherKind, readonly (readonly [number, number])[]> = {
+  wildflower: [[-24.5, -10], [24.5, 10], [-11, 24], [7, -10], [4.5, 11.5], [-13, 4.5], [24.5, -9.5], [-8.5, -10]],
+  mushroom: [[-16, -21], [20, -17], [2, -24.5], [-1.5, -13], [12, -23.5], [-21.5, -13], [-8, -25], [5.5, -19]],
+  branch: [[-10, -23], [9, -23], [-0.5, -17], [-0.5, -25], [-5.5, -19.5], [-22, -10.5], [23, 12], [-13, 22.5]],
+};
+
+/** 땅 채집물에 손이 닿는 거리 */
+export const GROUND_GATHER_REACH = 1.2;
+
+export function isGroundGatherKind(kind: GatherKind): kind is GroundGatherKind {
+  return kind in GROUND_GATHER_ITEMS;
+}
+
+/** 채집한 장소가 다시 나타나기까지 (서버가 이 범위에서 고르게 무작위로 정한다) */
+export const GATHER_RESPAWN_MIN_MS = 60_000;
+export const GATHER_RESPAWN_MAX_MS = 300_000;
+
+/** 다시 나타나기까지 걸리는 시간 (ms). random() 은 0 이상 1 미만 */
+export function rollGatherRespawnMs(random: Random): number {
+  const r = Math.min(Math.max(random(), 0), 1);
+  const ms = GATHER_RESPAWN_MIN_MS + Math.floor(r * (GATHER_RESPAWN_MAX_MS - GATHER_RESPAWN_MIN_MS + 1));
+  return Math.min(ms, GATHER_RESPAWN_MAX_MS);
+}
 
 /** 채집 동작 시간 (이 시간 동안 캐릭터가 손을 뻗는 동작을 한다) */
 export const GATHER_ACTION_MS = 1100;
@@ -109,6 +152,12 @@ export function buildGatherSpots(): GatherSpot[] {
     if (!kind) continue;
     const trunk = kind === 'berryBush' ? 0.5 : 0.45;
     spots.push({ id: p.id, kind, x: p.x, z: p.z, reach: trunk * p.scale + 1.25, scale: p.scale });
+  }
+  // Stage 5-2: 땅 채집물 (id: 'wildflower-0' 등 — 월드 소품 id 와 겹치지 않는 접두사)
+  for (const kind of Object.keys(GROUND_SPOT_COORDS) as GroundGatherKind[]) {
+    GROUND_SPOT_COORDS[kind].forEach(([x, z], i) => {
+      spots.push({ id: `${kind}-${i}`, kind, x, z, reach: GROUND_GATHER_REACH, scale: 1 });
+    });
   }
   return spots;
 }
@@ -146,6 +195,10 @@ export function gatherReward(spot: GatherSpot, random: Random): Reward {
       return { items: [], currency: 2 + Math.floor(random() * 3) };
     case 'pineTree':
       return { items: [{ itemId: 'pinecone', quantity: 1 }], currency: 0 };
+    case 'wildflower':
+    case 'mushroom':
+    case 'branch':
+      return { items: [{ itemId: GROUND_GATHER_ITEMS[spot.kind], quantity: 1 }], currency: 0 };
   }
 }
 

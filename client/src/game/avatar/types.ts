@@ -1,8 +1,8 @@
 import type { MutableRefObject } from 'react';
 import type { AvatarColor, Emote, Species } from '@little-forest/shared';
 
-/** 3D 모델 종류: 플레이어가 고를 수 있는 동물 + 주민 전용(여우) */
-export type AnimalKind = Species | 'fox';
+/** 3D 모델 종류: 플레이어가 고를 수 있는 동물 + 주민 전용(여우·다람쥐) */
+export type AnimalKind = Species | 'fox' | 'squirrel';
 
 /**
  * 모델에 넘기는 모습. 플레이어는 AvatarAppearance 그대로, 주민은 color 를 직접 넣는다.

@@ -174,14 +174,14 @@ export interface ActivityResultEvent {
   reward?: Reward;
   /** 도감에 처음 오른 아이템 */
   newEntries?: string[];
-  /** 채집: 이 장소를 다시 딸 수 있는 서버 시각 */
-  cooldown?: { spotId: string; readyAt: number; serverNow: number };
 }
 
-/** S→C `gatherState` — 나에게만: 아직 다시 자라는 중인 채집 장소 (spotId → 다시 딸 수 있는 서버 시각 ms) */
+/**
+ * S→C `gatherState` — 나에게만, 입장할 때: 서버 시각 (클라 시계와의 차이 보정용. 텃밭 자라는 시간 계산에 쓴다).
+ * 채집 장소가 사라졌는지는 방 상태(VillageState.gatherDepleted)로 마을 모두에게 같이 전달된다.
+ * 다시 나타나는 시각은 서버만 알고 클라이언트에는 보내지 않는다.
+ */
 export interface GatherStateEvent {
-  cooldowns: Record<string, number>;
-  /** 서버 시각 (클라 시계와의 차이 보정용) */
   serverNow: number;
 }
 
@@ -489,7 +489,7 @@ export const EVENT = {
   FISH_BITE: 'fishBite',
   /** 낚시·채집·텃밭 결과 (ActivityResultEvent) */
   ACTIVITY_RESULT: 'activityResult',
-  /** 채집 쿨타임 (GatherStateEvent) */
+  /** 입장할 때 서버 시각 (GatherStateEvent) */
   GATHER_STATE: 'gatherState',
   /** 집 입장·퇴장 결과 (SpaceResultEvent) */
   SPACE_RESULT: 'spaceResult',
