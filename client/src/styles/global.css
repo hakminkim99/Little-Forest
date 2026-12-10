@@ -3085,3 +3085,21 @@ button {
 .hud.touch.quest-open .hud-bottom {
   visibility: hidden;
 }
+
+/* 가방 창: 창 높이를 넘는 내용(놓인 가구 목록 등)은 창 안에서 스크롤한다.
+   제목·탭은 그대로 두고, 탭 아래 내용 칸만 스크롤 (모든 탭 공통) */
+.bag-panel > header,
+.bag-panel > .gate-notice,
+.bag-panel > .gate-tabs {
+  flex-shrink: 0;
+}
+.bag-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px; /* 창(.admin-panel)의 간격과 같게: 탭 내용이 여러 덩어리여도 예전과 같은 간격 */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
