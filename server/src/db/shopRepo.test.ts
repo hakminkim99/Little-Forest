@@ -87,11 +87,11 @@ describe('채집물 판매', () => {
   });
 
   it('가진 것보다 많이·없는 아이템·팔 수 없는 아이템·잘못된 수량은 거절하고 아무것도 바꾸지 않는다', async () => {
-    const u = await newPlayer(7, { wildflower: 2, apple: 3 });
+    const u = await newPlayer(7, { wildflower: 2, koi: 3 });
     for (const [item, q, code] of [
       ['wildflower', 3, 'not_enough_items'],
       ['mushroom', 1, 'not_enough_items'],
-      ['apple', 1, 'not_for_sale'],
+      ['koi', 1, 'not_for_sale'],
       ['bed', 1, 'not_for_sale'],
       ['없는것', 1, 'not_for_sale'],
       ['wildflower', 0, 'bad_quantity'],
@@ -101,7 +101,7 @@ describe('채집물 판매', () => {
       expect(await shop.sell(u, villageId, randomUUID(), item, q), `${item} ${q}`).toEqual({ ok: false, code });
     }
     expect(await qty(u, 'wildflower')).toBe(2);
-    expect(await qty(u, 'apple')).toBe(3);
+    expect(await qty(u, 'koi')).toBe(3);
     expect(await currency(u)).toBe(7);
     expect(await trades(u)).toBe(0);
   });

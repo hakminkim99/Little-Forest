@@ -1,7 +1,8 @@
 /**
  * 포근이의 도토리 상점 (Stage 5-3) — 상품·가격의 한 곳.
  *
- * 상품 수: 전체 상품 16개 = 채집물 판매 상품 3개(SELL_PRICES) + 개인 집 가구 구매 상품 13개(FURNITURE_PRICES).
+ * 상품 수: 전체 상품 21개 = 채집물 판매 상품 8개(SELL_PRICES) + 개인 집 가구 구매 상품 13개(FURNITURE_PRICES).
+ * (사과·산딸기·튤립·데이지·코스모스 판매는 20261218000000_shop_sell_fruit_flowers.sql 에서 추가)
  *
  * - 가격·판매 가능 여부의 최종 판단은 서버와 DB 가 한다. DB 의 상품표(public.shop_products,
  *   supabase/migrations/20261215000000_acorn_shop.sql)는 이 파일과 정확히 같아야 한다 (테스트로 확인).
@@ -21,6 +22,11 @@ export const SELL_PRICES = {
   wildflower: 3,
   mushroom: 5,
   branch: 2,
+  apple: 4,
+  raspberry: 2,
+  tulip: 2,
+  daisy: 2,
+  cosmos: 2,
 } as const satisfies Partial<Record<CollectibleId, number>>;
 export type SellableItemId = keyof typeof SELL_PRICES;
 export const SELLABLE_ITEM_IDS = Object.keys(SELL_PRICES) as SellableItemId[];

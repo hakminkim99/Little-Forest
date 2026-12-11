@@ -5,10 +5,14 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_RADIUS } from '../constants';
 import { worldToLocal } from '../math';
-import { circleOverlapsCollider } from './colliders';
+import { WORLD_COLLIDERS, circleOverlapsCollider, isCircleBlocked } from './colliders';
 import {
   FURNITURE_USE,
   FURNITURE_USE_RANGE,
+  OUTDOOR_BENCHES,
+  distanceToBench,
+  getOutdoorBench,
+  nearestOutdoorBench,
   distanceToFurniture,
   findFurnitureSpot,
   furnitureSpotsFor,
@@ -91,10 +95,39 @@ describe('가구 사용 자리 — 어떤 가구를 쓸 수 있나', () => {
     }
   });
 
-  it('마을이나 모르는 공간에는 자리가 없다', () => {
-    expect(furnitureSpotsFor('')).toEqual([]);
+  it('모르는 공간에는 자리가 없고, 마을에는 광장 벤치 자리만 있다', () => {
     expect(furnitureSpotsFor('house-nowhere')).toEqual([]);
     expect(nearestUsableFurniture('', 0, 0)).toBeNull();
+    expect(furnitureSpotsFor('').every((s) => s.kind === 'bench' && s.use === 'sit')).toBe(true);
+  });
+});
+
+describe('광장 야외 벤치', () => {
+  it('광장 벤치 5개, 벤치마다 2자리', () => {
+    expect(OUTDOOR_BENCHES.map((b) => b.id)).toEqual(['plaza-bench-0', 'plaza-bench-1', 'plaza-bench-2', 'plaza-bench-3', 'plaza-bench-4']);
+    expect(furnitureSpotsFor('')).toHaveLength(10);
+    expect(findFurnitureSpot('', 'plaza-bench-2', 1)).toMatchObject({ houseId: '', furnitureId: 'plaza-bench-2', index: 1, use: 'sit' });
+    expect(findFurnitureSpot('', 'plaza-bench-2', 2)).toBeNull();
+    expect(findFurnitureSpot('', 'sign-forest', 0)).toBeNull();
+  });
+
+  it('앉는 자리는 벤치 위, 광장 쪽을 보고, 일어날 자리는 벤치 앞의 막히지 않은 곳', () => {
+    for (const s of furnitureSpotsFor('')) {
+      const b = getOutdoorBench(s.furnitureId)!;
+      expect(distanceToBench(b, s.x, s.z)).toBe(0);
+      expect(s.rotY).toBe(b.rotY);
+      expect(s.y).toBeGreaterThan(0.3);
+      expect(isCircleBlocked(s.stand.x, s.stand.z, PLAYER_RADIUS, WORLD_COLLIDERS)).toBe(false);
+      // 광장 중심에 더 가까운 쪽 (벤치 앞)
+      expect(Math.hypot(s.stand.x, s.stand.z)).toBeLessThan(Math.hypot(b.x, b.z));
+    }
+  });
+
+  it('벤치 가까이에서만 찾아진다', () => {
+    const b = OUTDOOR_BENCHES[0];
+    const front = findFurnitureSpot('', b.id, 0)!.stand;
+    expect(nearestOutdoorBench(front.x, front.z)?.bench.id).toBe(b.id);
+    expect(nearestOutdoorBench(0, 0)).toBeNull();
   });
 });
 

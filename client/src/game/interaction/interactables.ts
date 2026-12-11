@@ -158,6 +158,9 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     return friend?.target ?? seat?.target ?? null;
   }
 
+  // 마을: 광장 벤치에 앉아 있으면 "일어나기"만
+  if (net.players.find((p) => p.isSelf)?.furnitureAction) return STAND_TARGET;
+
   let best: InteractTarget | null = null;
   let bestDist = Infinity;
   const online = useNetworkStore.getState().status === 'connected';
@@ -216,6 +219,14 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
         best = { id: VILLAGER_PREFIX + v.id, actionLabel: `${v.emoji} ${withJosa(v.name, '와/과')} 이야기하기` };
         bestDist = d - 0.8;
       }
+    }
+
+    // 광장 벤치 (다른 사람이 앉은 자리는 빼고)
+    const taken: TakenSeat[] = net.players.filter((p) => !p.isSelf && p.space === '' && p.furnitureAction);
+    const seat = furnitureTarget('', x, z, taken);
+    if (seat && seat.dist < bestDist) {
+      best = seat.target;
+      bestDist = seat.dist;
     }
   }
 

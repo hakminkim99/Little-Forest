@@ -528,7 +528,7 @@ describe('가구에 앉기·눕기 (실제 서버, 업데이트 4단계)', () =>
     const a = await join(await newMember('꾀돌이'));
     // 마을에서
     use(a, 'house-sky:bed');
-    await until(() => lastFurnitureReject(a) === '집 안에서만 앉거나 누울 수 있어요.');
+    await until(() => lastFurnitureReject(a) === '여기에는 앉을 수 없어요.');
     await intoHouseNear(a, 'house-sky', 'house-sky:bed');
     use(a, 'house-peach:bed');
     await until(() => lastFurnitureReject(a) === '이 집에 없는 가구예요.');
@@ -544,6 +544,33 @@ describe('가구에 앉기·눕기 (실제 서버, 업데이트 4단계)', () =>
     await sleep(150);
     expect(serverPlayer(a).furnitureAction).toBe('');
     await a.room.leave();
+  });
+
+  it('마을 광장 벤치: 앞에서 앉으면 서버가 정한 자리에 앉고, 다른 사람에게도 보이고, 앉은 채로는 채집·집 들어가기가 안 된다', async () => {
+    const a = await join(await newMember('벤치손님'));
+    const b = await join(await newMember('구경친구'));
+    const spot = findFurnitureSpot('', 'plaza-bench-1', 0)!;
+    placeAt(a, spot.stand.x, spot.stand.z);
+    use(a, 'plaza-bench-1', 0);
+    await until(() => serverPlayer(a).furnitureAction === 'sit');
+    expect(serverPlayer(a)).toMatchObject({ x: spot.x, z: spot.z, furnitureId: 'plaza-bench-1', furnitureSpot: 0, space: '' });
+    await until(() => seen(b, a)?.furnitureAction === 'sit');
+    // 같은 자리에 b 는 못 앉는다
+    placeAt(b, spot.stand.x, spot.stand.z);
+    use(b, 'plaza-bench-1', 0);
+    await until(() => lastFurnitureReject(b) === '이미 사용 중이에요.');
+    // 앉은 채로 채집은 거절
+    const before = a.rejected.length;
+    a.room.send(MESSAGE.GATHER, { spotId: 'wildflower-0' });
+    await until(() => a.rejected.length > before);
+    expect(a.rejected[a.rejected.length - 1].reason).toContain('먼저 일어나');
+    await new Promise((r) => setTimeout(r, FURNITURE_TOGGLE_COOLDOWN_MS + 50));
+    leave(a);
+    await until(() => serverPlayer(a).furnitureAction === '');
+    expect(serverPlayer(a).x).toBeCloseTo(spot.stand.x, 5);
+    expect(serverPlayer(a).z).toBeCloseTo(spot.stand.z, 5);
+    await a.room.leave();
+    await b.room.leave();
   });
 
   it('앉은 채 완전히 나가면 자리가 비어 다른 사람이 앉을 수 있다', async () => {

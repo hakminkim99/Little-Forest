@@ -26,6 +26,7 @@ import {
   canFishFrom,
   faceToPond,
   fishBiteDelay,
+  FLOWER_PICK_COOLDOWN_MS,
   gatherReward,
   getCollectible,
   getGatherSpot,
@@ -133,6 +134,8 @@ const GARDEN_ERRORS: Record<string, string> = {
 
 export class Activities {
   private fishing = new Map<string, FishingSession>();
+  /** 사용자별 마지막으로 꽃밭 꽃을 딴 서버 시각 (FLOWER_PICK_COOLDOWN_MS 동안 다음 꽃을 딸 수 없다) */
+  private flowerPickAt = new Map<string, number>();
   /** DB 작업 중인 사람 (sessionId) */
   private busy = new Set<string>();
   private actionTimers = new Map<string, { clear(): void }>();
@@ -330,6 +333,21 @@ export class Activities {
       return reject(client, { action: 'gather', reason: '조금 더 가까이 가 주세요.' });
     }
     if (this.fishing.has(client.sessionId) || !this.begin(client.sessionId)) return;
+    // 꽃밭 꽃: 사람별 대기 시간 (서버 시계)
+    const isFlower = spot.kind === 'flower';
+    const prevFlowerAt = isFlower ? this.flowerPickAt.get(player.userId) : undefined;
+    if (prevFlowerAt !== undefined) {
+      const left = prevFlowerAt + FLOWER_PICK_COOLDOWN_MS - this.host.now();
+      if (left > 0) {
+        this.end(client.sessionId);
+        client.send(EVENT.ACTIVITY_RESULT, {
+          kind: 'gather',
+          ok: false,
+          message: `꽃은 ${Math.ceil(left / 1000)}초 뒤에 다시 딸 수 있어요.`,
+        } satisfies ActivityResultEvent);
+        return;
+      }
+    }
     // 같은 장소를 여럿이 동시에 요청해도 claim 은 동기라서 한 명만 통과한다
     if (!this.gatherNodes.claim(spot.id)) {
       this.end(client.sessionId);
@@ -342,6 +360,7 @@ export class Activities {
     }
     // released: 저장되지 않음이 확실 → 장소를 되돌린다 / confirmed: 저장됨 / unknown: 결과를 확인할 때까지 사라진 채로
     let outcome: 'released' | 'confirmed' | 'unknown' = 'released';
+    if (isFlower) this.flowerPickAt.set(player.userId, this.host.now());
     try {
       player.rotY = Math.atan2(spot.x - player.x, spot.z - player.z);
       this.setAction(client.sessionId, player, 'gather', GATHER_ACTION_MS);
@@ -397,7 +416,14 @@ export class Activities {
       this.saveFailed(client, '채집한 것을 저장하지 못했어요. 잠시 후 다시 해 주세요.', e);
     } finally {
       // 저장되지 않음이 확실할 때만 장소를 바로 되돌린다 (아무도 얻지 못했으니 모두에게 다시 보인다)
-      if (outcome === 'released') this.gatherNodes.release(spot.id);
+      if (outcome === 'released') {
+        this.gatherNodes.release(spot.id);
+        // 꽃을 얻지 못했으면 대기 시간도 되돌린다
+        if (isFlower) {
+          if (prevFlowerAt === undefined) this.flowerPickAt.delete(player.userId);
+          else this.flowerPickAt.set(player.userId, prevFlowerAt);
+        }
+      }
       this.end(client.sessionId);
     }
   }

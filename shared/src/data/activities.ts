@@ -127,6 +127,16 @@ export function rollGatherRespawnMs(random: Random): number {
   return Math.min(ms, GATHER_RESPAWN_MAX_MS);
 }
 
+/** 숲속 도토리나무에서 줍는 도토리 개수 (이 범위에서 고르게 무작위) */
+export const OAK_ACORN_MIN = 5;
+export const OAK_ACORN_MAX = 10;
+
+/**
+ * 꽃밭 꽃(튤립·데이지·코스모스)은 150송이나 되어 연달아 딸 수 있다 → 상점에 팔 수 있게 되면서
+ * 한 사람이 꽃을 딴 뒤 이 시간이 지나야 다음 꽃을 딸 수 있다 (사람별, 서버가 판단).
+ */
+export const FLOWER_PICK_COOLDOWN_MS = 20_000;
+
 /** 채집 동작 시간 (이 시간 동안 캐릭터가 손을 뻗는 동작을 한다) */
 export const GATHER_ACTION_MS = 1100;
 
@@ -192,7 +202,8 @@ export function gatherReward(spot: GatherSpot, random: Random): Reward {
     case 'berryBush':
       return { items: [{ itemId: 'raspberry', quantity: 2 + Math.floor(random() * 2) }], currency: 0 };
     case 'oakTree':
-      return { items: [], currency: 2 + Math.floor(random() * 3) };
+      // 도토리 5~10개
+      return { items: [], currency: OAK_ACORN_MIN + Math.floor(random() * (OAK_ACORN_MAX - OAK_ACORN_MIN + 1)) };
     case 'pineTree':
       return { items: [{ itemId: 'pinecone', quantity: 1 }], currency: 0 };
     case 'wildflower':
