@@ -194,6 +194,16 @@ describe('채집 연동', () => {
     expect((await quests.getState(a)).current?.progress).toEqual({ wildflower: 1 });
   });
 
+  it('나무 베기(업데이트 4)로 나뭇가지 10개를 한 번에 받으면 한 번에 세고, 목표(3)에서 멈춘다', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 1);
+    await quests.start(a, villageId, 'naru');
+    const r = await acts.gather(a, villageId, `t-spot-${++spotN}`, { items: [{ itemId: 'branch', quantity: 10 }], currency: 0 }, 60);
+    expect(r.ok).toBe(true);
+    expect(await qty(a, 'branch')).toBe(10);
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { mushroom: 0, branch: 3 } });
+  });
+
   it('2번 퀘스트는 버섯·나뭇가지를 따로 세고, 둘 다 채워야 완료', async () => {
     const a = await newPlayer();
     await finishUpTo(a, 1);

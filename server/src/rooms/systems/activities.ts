@@ -18,7 +18,9 @@ import {
   GARDEN_GROW_MS,
   GARDEN_PLOTS,
   GARDEN_REACH,
-  GATHER_ACTION_MS,
+  gatherActionFor,
+  rollRespawnMsFor,
+  type GatherKind,
   SEED_ITEM,
   SEED_REFILL,
   SEED_REFILL_COOLDOWN_S,
@@ -36,7 +38,6 @@ import {
   plotNeedsWater,
   plotStage,
   rollFish,
-  rollGatherRespawnMs,
   withJosa,
   type ActivityResultEvent,
   type FishBiteEvent,
@@ -64,7 +65,8 @@ export interface ActivityTiming {
   reelWindowMs: number;
   gardenGrowMs: number;
   /** 채집 장소가 다시 나타나기까지 (운영 = 15~90초 무작위) */
-  gatherRespawnMs: (random: Random) => number;
+  /** 채집 장소가 다시 나타나기까지 (장소 종류별) */
+  gatherRespawnMs: (random: Random, kind: GatherKind) => number;
   /** 채집 저장 응답을 기다리는 최대 시간 (Stage 5-6, 없으면 GATHER_SAVE_TIMEOUT_MS) */
   gatherSaveTimeoutMs?: number;
   /** 저장 결과를 모를 때 n 번째 재확인까지 기다리는 시간 (Stage 5-6, 없으면 gatherRecheckDelayMs) */
@@ -93,7 +95,7 @@ export const DEFAULT_TIMING: ActivityTiming = {
   fishBiteDelayMs: fishBiteDelay,
   reelWindowMs: FISHING.reelWindowMs,
   gardenGrowMs: GARDEN_GROW_MS,
-  gatherRespawnMs: rollGatherRespawnMs,
+  gatherRespawnMs: (random, kind) => rollRespawnMsFor(kind, random),
 };
 
 /**
@@ -152,7 +154,7 @@ export class Activities {
     this.gatherNodes = new GatherSystem(host.state.gatherDepleted, {
       now: () => host.now(),
       random: () => host.random(),
-      respawnMs: (random) => host.timing.gatherRespawnMs(random),
+      respawnMs: (random, spot) => host.timing.gatherRespawnMs(random, spot.kind),
     });
   }
 
@@ -363,7 +365,9 @@ export class Activities {
     if (isFlower) this.flowerPickAt.set(player.userId, this.host.now());
     try {
       player.rotY = Math.atan2(spot.x - player.x, spot.z - player.z);
-      this.setAction(client.sessionId, player, 'gather', GATHER_ACTION_MS);
+      // 나무 베기는 도끼질(2초), 나머지는 손 뻗기
+      const motion = gatherActionFor(spot.kind);
+      this.setAction(client.sessionId, player, motion.action, motion.ms);
       const reward = gatherReward(spot, () => this.host.random());
       // 이 채집 시도 하나의 사건 id (서버가 만든다). 재확인도 같은 id 로 한다
       const eventId = randomUUID();

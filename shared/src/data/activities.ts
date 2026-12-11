@@ -63,7 +63,7 @@ export function fishBiteDelay(random: Random): number {
 
 // ───────────── 채집 ─────────────
 
-export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree' | 'wildflower' | 'mushroom' | 'branch';
+export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree' | 'wildflower' | 'mushroom' | 'branch' | 'chopTree';
 
 export interface GatherSpot {
   id: string;
@@ -86,6 +86,7 @@ export const GATHER_INFO: Record<GatherKind, { label: string }> = {
   wildflower: { label: '들꽃 따기' },
   mushroom: { label: '버섯 따기' },
   branch: { label: '나뭇가지 줍기' },
+  chopTree: { label: '나무 베기 🪓' },
 };
 
 /** 땅에서 줍는 채집물 (Stage 5-2) → 얻는 아이템 (한 번에 1개) */
@@ -140,12 +141,40 @@ export const FLOWER_PICK_COOLDOWN_MS = 20_000;
 /** 채집 동작 시간 (이 시간 동안 캐릭터가 손을 뻗는 동작을 한다) */
 export const GATHER_ACTION_MS = 1100;
 
+// ───────────── 나무 베기 (업데이트 4) ─────────────
+
+/** 나무 한 그루를 베면 받는 나뭇가지 수 */
+export const CHOP_BRANCH_COUNT = 10;
+/** 베인 나무가 다시 자라기까지 (서버가 이 범위에서 고르게 무작위로 정한다) */
+export const CHOP_RESPAWN_MIN_MS = 10 * 60_000;
+export const CHOP_RESPAWN_MAX_MS = 30 * 60_000;
+/** 나무 베기 동작 시간 (도끼를 두세 번 휘두른다) */
+export const CHOP_ACTION_MS = 2000;
+
+/** 베인 나무가 다시 자라기까지 걸리는 시간 (ms). random() 은 0 이상 1 미만 */
+export function rollChopRespawnMs(random: Random): number {
+  const r = Math.min(Math.max(random(), 0), 1);
+  const ms = CHOP_RESPAWN_MIN_MS + Math.floor(r * (CHOP_RESPAWN_MAX_MS - CHOP_RESPAWN_MIN_MS + 1));
+  return Math.min(ms, CHOP_RESPAWN_MAX_MS);
+}
+
+/** 채집 장소 종류별 다시 나타나는 시간: 나무 베기 10~30분, 나머지는 15~90초 */
+export function rollRespawnMsFor(kind: GatherKind, random: Random): number {
+  return kind === 'chopTree' ? rollChopRespawnMs(random) : rollGatherRespawnMs(random);
+}
+
+/** 채집 동작 이름과 시간 (나무 베기는 도끼질, 나머지는 손 뻗기) */
+export function gatherActionFor(kind: GatherKind): { action: 'chop' | 'gather'; ms: number } {
+  return kind === 'chopTree' ? { action: 'chop', ms: CHOP_ACTION_MS } : { action: 'gather', ms: GATHER_ACTION_MS };
+}
+
 const FOREST_EDGE_Z = -11.5;
 
 /**
  * 채집할 수 있는 곳: 월드 생성 결과(WORLD_PROPS)에서 정해진 규칙으로 고른다 → 서버와 클라가 같은 목록을 얻는다.
  * - 꽃밭의 꽃 / 열매 나무(둥근 나무 variant 0) / 숲속 도토리나무(둥근 나무 variant 1)
  * - 산딸기 덤불(덤불 variant 0) / 숲속 소나무(variant 0)
+ * - 나무 베기(업데이트 4): 위의 채집 나무가 아닌 나머지 둥근 나무·소나무 전부
  */
 export function buildGatherSpots(): GatherSpot[] {
   const spots: GatherSpot[] = [];
@@ -168,6 +197,12 @@ export function buildGatherSpots(): GatherSpot[] {
     GROUND_SPOT_COORDS[kind].forEach(([x, z], i) => {
       spots.push({ id: `${kind}-${i}`, kind, x, z, reach: GROUND_GATHER_REACH, scale: 1 });
     });
+  }
+  // 업데이트 4: 벨 수 있는 나무 = 위에서 채집 나무가 되지 않은 나머지 둥근 나무·소나무 (기존 장소 순서 뒤에 붙인다)
+  const taken = new Set(spots.map((s) => s.id));
+  for (const p of WORLD_PROPS.props) {
+    if ((p.kind !== 'roundTree' && p.kind !== 'pineTree') || taken.has(p.id)) continue;
+    spots.push({ id: p.id, kind: 'chopTree', x: p.x, z: p.z, reach: 0.45 * p.scale + 1.25, scale: p.scale });
   }
   return spots;
 }
@@ -210,6 +245,8 @@ export function gatherReward(spot: GatherSpot, random: Random): Reward {
     case 'mushroom':
     case 'branch':
       return { items: [{ itemId: GROUND_GATHER_ITEMS[spot.kind], quantity: 1 }], currency: 0 };
+    case 'chopTree':
+      return { items: [{ itemId: 'branch', quantity: CHOP_BRANCH_COUNT }], currency: 0 };
   }
 }
 
@@ -299,7 +336,7 @@ export function nearestGardenPlot(x: number, z: number): GardenPlotDef | null {
 
 // ───────────── 활동 동작 (다른 사람에게도 보이는 캐릭터 동작) ─────────────
 
-export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'water', 'plant', 'harvest'] as const;
+export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'water', 'plant', 'harvest'] as const;
 export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
 export function isPlayerAction(v: unknown): v is PlayerAction {
   return typeof v === 'string' && (PLAYER_ACTIONS as readonly string[]).includes(v);

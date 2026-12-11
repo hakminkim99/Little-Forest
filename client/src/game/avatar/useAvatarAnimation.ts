@@ -20,10 +20,12 @@ export interface AvatarRig {
   /** 손에 드는 도구 (활동할 때만 보임) */
   rod: THREE.Group | null;
   can: THREE.Group | null;
+  /** 도끼 (나무 베기, 업데이트 4) */
+  axe: THREE.Group | null;
 }
 
 export function createEmptyRig(): AvatarRig {
-  return { root: null, body: null, head: null, eyes: null, armL: null, armR: null, legL: null, legR: null, earL: null, earR: null, tail: null, rod: null, can: null };
+  return { root: null, body: null, head: null, eyes: null, armL: null, armR: null, legL: null, legR: null, earL: null, earR: null, tail: null, rod: null, can: null, axe: null };
 }
 
 /**
@@ -163,6 +165,7 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     // 도구는 그 활동을 할 때만 손에 든다
     if (rig.rod) rig.rod.visible = s.pose.fish > 0.3;
     if (rig.can) rig.can.visible = s.pose.water > 0.3;
+    if (rig.axe) rig.axe.visible = s.pose.chop > 0.3;
     const squint = Math.max(s.pose.laugh, s.pose.dance * 0.6, s.pose.cheer);
     const closed = Math.max(s.pose.nap, s.pose.stretch * 0.9);
 
@@ -263,15 +266,16 @@ function applyJumpPose(rig: AvatarRig, j: number, t: number) {
 
 type BodyEmote = 'wave' | 'laugh' | 'dance' | 'sit';
 /** 활동·주민 행동 자세 (8단계) */
-type ActionPose = 'fish' | 'gather' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap';
+type ActionPose = 'fish' | 'gather' | 'chop' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap';
 type Pose = BodyEmote | ActionPose;
-const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap'];
+const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'chop', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap'];
 
 /** 서버가 보낸 action 이름 → 자세 */
 const ACTION_POSE: Record<string, Pose | undefined> = {
   fishing: 'fish',
   fishBite: 'fish',
   gather: 'gather',
+  chop: 'chop',
   plant: 'plant',
   water: 'water',
   harvest: 'cheer',
@@ -285,6 +289,8 @@ const ACTION_POSE: Record<string, Pose | undefined> = {
 };
 
 const mix = (from: number, to: number, k: number) => from + (to - from) * k;
+/** 도끼질 한 번의 길이 (초). 나무 베기 동작 2초 동안 세 번 */
+export const CHOP_SWING_S = 0.65;
 
 /**
  * 감정 표현 자세를 기본 동작(걷기·대기) 위에 섞는다.
@@ -379,6 +385,26 @@ function applyActionPoses(rig: AvatarRig, pose: Record<Pose, number>, t: number,
     if (armL) armL.rotation.x = mix(armL.rotation.x, -1.2 - pick, ga);
     if (body) body.rotation.x = mix(body.rotation.x, 0.15, ga);
     if (head) head.rotation.x = mix(head.rotation.x, 0.2, ga);
+  }
+
+  // 나무 베기 (업데이트 4): 두 손으로 도끼를 머리 위로 들었다가 쿵! 세 번 내려친다 (한 번에 약 0.65초)
+  const ch0 = pose.chop;
+  if (ch0 > 0.001) {
+    const phase = (since % CHOP_SWING_S) / CHOP_SWING_S; // 0~1
+    // 0~0.6: 천천히 들어 올림, 0.6~0.75: 빠르게 내려침, 나머지: 잠깐 멈춤
+    const up = phase < 0.6 ? phase / 0.6 : phase < 0.75 ? 1 - (phase - 0.6) / 0.15 : 0;
+    const eased = up * up * (3 - 2 * up);
+    const armX = mix(-0.7, -2.7, eased);
+    if (armR) {
+      armR.rotation.x = mix(armR.rotation.x, armX, ch0);
+      armR.rotation.z = mix(armR.rotation.z, 0.15, ch0);
+    }
+    if (armL) {
+      armL.rotation.x = mix(armL.rotation.x, armX + 0.1, ch0);
+      armL.rotation.z = mix(armL.rotation.z, -0.15, ch0);
+    }
+    if (body) body.rotation.x = mix(body.rotation.x, mix(0.22, -0.12, eased), ch0);
+    if (head) head.rotation.x = mix(head.rotation.x, 0.15, ch0);
   }
 
   // 심기: 쪼그려 앉아 두 손으로 흙을 토닥토닥

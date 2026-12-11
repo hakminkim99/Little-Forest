@@ -4,7 +4,8 @@
  * 규칙
  *  - 장소 목록·위치·종류는 공용 정의(GATHER_SPOTS)뿐이다. 클라가 보낸 좌표로 장소를 만들 수 없다.
  *  - 마을 전체가 같은 상태를 쓴다: 누가 따면 모두에게서 사라지고, 서버가 정한 시각에 모두에게 다시 나타난다.
- *  - 다시 나타나는 시각은 서버 시계 + 서버 난수로만 정한다 (15~90초). 클라이언트에는 보내지 않는다.
+ *  - 다시 나타나는 시각은 서버 시계 + 서버 난수로만 정한다 (종류별: 나무 베기 10~30분, 나머지 15~90초 — rollRespawnMsFor).
+ *    클라이언트에는 보내지 않는다.
  *  - 상태는 서버 메모리에만 둔다. 방이 새로 열리면(서버 재시작 포함) 모든 장소가 다시 나와 있다.
  *  - 타이머를 장소마다 만들지 않는다: 서버 틱마다 step(now) 으로 시각이 지난 장소를 되돌린다.
  *
@@ -14,13 +15,13 @@
  *  3. 성공: confirm(spotId) → 다시 나타날 시각을 정한다 / 실패: release(spotId) → 바로 다시 나와 있게 한다
  */
 import type { MapSchema } from '@colyseus/schema';
-import { getGatherSpot, rollGatherRespawnMs, type Random } from '@little-forest/shared';
+import { getGatherSpot, rollRespawnMsFor, type GatherSpot, type Random } from '@little-forest/shared';
 
 export interface GatherClock {
   now(): number;
   random: Random;
-  /** 다시 나타나기까지 (기본 = 공용 rollGatherRespawnMs, 15~90초) */
-  respawnMs?: (random: Random) => number;
+  /** 다시 나타나기까지 (기본 = 공용 rollRespawnMsFor: 장소 종류별 시간) */
+  respawnMs?: (random: Random, spot: GatherSpot) => number;
 }
 
 export type GatherAvailability = 'available' | 'depleted' | 'unknown';
@@ -53,7 +54,8 @@ export class GatherSystem {
   /** 채집 확정: 다시 나타날 시각을 서버가 정한다. 돌려주는 값은 걸리는 시간(ms, 서버 안에서만 쓴다) */
   confirm(spotId: string): number {
     if (!this.claimed.delete(spotId)) return 0;
-    const ms = (this.clock.respawnMs ?? rollGatherRespawnMs)(this.clock.random);
+    const spot = getGatherSpot(spotId)!;
+    const ms = this.clock.respawnMs ? this.clock.respawnMs(this.clock.random, spot) : rollRespawnMsFor(spot.kind, this.clock.random);
     this.respawnAt.set(spotId, this.clock.now() + ms);
     return ms;
   }

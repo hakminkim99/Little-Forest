@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -172,6 +172,14 @@ export function playSfx(kind: Sfx): void {
     case 'plant':
       burst(t, 0.18, 500, 0.2);
       burst(t + 0.22, 0.18, 450, 0.18);
+      break;
+    case 'chop': // 쿵! 나무에 도끼가 박히는 낮은 소리
+      tone(170, 70, t, 0.18, 0.16, 'triangle');
+      burst(t, 0.12, 900, 0.22);
+      break;
+    case 'treeFall': // 우지끈… 쿠웅
+      burst(t, 0.5, 700, 0.18);
+      tone(110, 45, t + 0.35, 0.45, 0.18, 'sine');
       break;
     case 'talk': // 뾰로롱
       tone(660 + Math.random() * 120, 760, t, 0.07, 0.05, 'sine');

@@ -26,7 +26,7 @@ export interface AvatarMotion {
   emote?: Emote | '';
   /**
    * 활동·행동 (8단계)
-   * - 플레이어: 'fishing' | 'fishBite' | 'gather' | 'water' | 'plant' | 'harvest'
+   * - 플레이어: 'fishing' | 'fishBite' | 'gather' | 'chop' | 'water' | 'plant' | 'harvest'
    * - 주민: 'hop' | 'stretch' | 'spin' | 'wave' | 'happy' | 'sniff' | 'nap'
    */
   action?: string;

@@ -14,6 +14,7 @@ import {
   GARDEN_PLOTS,
   GARDEN_REACH,
   GATHER_SPOTS,
+  rollRespawnMsFor,
   MESSAGE,
   POND,
   ROOM_NAME,
@@ -595,6 +596,63 @@ describe('채집 (Stage 5-1: 마을 공유 장소)', () => {
     expect(j.results).toHaveLength(0);
     expect(serverRoom(j)['activities'].unresolvedGatherCount).toBe(0);
     await leaveAll(j);
+  });
+});
+
+describe('나무 베기 (업데이트 4)', () => {
+  const trees = GATHER_SPOTS.filter((s) => s.kind === 'chopTree');
+  const depleted = (j: Joined) => [...(j.room.state.gatherDepleted?.keys?.() ?? [])] as string[];
+  const gatherResults = (j: Joined) => j.results.filter((r) => r.kind === 'gather');
+  async function standAtTree(j: Joined, spot: (typeof GATHER_SPOTS)[number]) {
+    const p = standableNear(spot.x, spot.z, 0.9, spot.reach);
+    await teleport(j, p.x, p.z);
+  }
+
+  it('베면 나뭇가지 10개, 도끼질 동작이 모두에게 보이고, 나무는 모두에게서 10~30분 동안 사라진다', async () => {
+    // 이 테스트만 실제 규칙(종류별 시간)으로
+    const saved = VillageRoom.timing;
+    VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: (r, kind) => rollRespawnMsFor(kind, r) };
+    try {
+      const am = await newMember('나무꾼');
+      const a = await join(am.token);
+      const b = await join((await newMember('구경나무')).token);
+      const tree = trees[0];
+      const before = await dbQty(am.userId, 'branch');
+      await standAtTree(a, tree);
+      a.room.send(MESSAGE.GATHER, { spotId: tree.id });
+      await until(() => b.room.state.players.get(a.room.sessionId)?.action === 'chop');
+      await until(() => gatherResults(a).length === 1);
+      expect(gatherResults(a)[0]).toMatchObject({ ok: true, reward: { items: [{ itemId: 'branch', quantity: 10 }], currency: 0 } });
+      expect(await dbQty(am.userId, 'branch')).toBe(before + 10);
+      await until(() => depleted(a).includes(tree.id) && depleted(b).includes(tree.id));
+      const at = serverRoom(a)['activities'].gatherNodes.respawnTimeOf(tree.id)!;
+      expect(at - Date.now()).toBeGreaterThan(60_000 * 9);
+      expect(at - Date.now()).toBeLessThanOrEqual(60_000 * 30);
+      await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = saved;
+    }
+  });
+
+  it('이미 베인 나무는 거절되고, 두 사람이 동시에 베면 한 명만 성공한다', async () => {
+    const members = await Promise.all(['동시도끼1', '동시도끼2'].map((n) => newMember(n)));
+    const js: Joined[] = [];
+    for (const m of members) js.push(await join(m.token));
+    const tree = trees[1];
+    for (const j of js) await standAtTree(j, tree);
+    for (const j of js) j.room.send(MESSAGE.GATHER, { spotId: tree.id });
+    await until(() => js.every((j) => gatherResults(j).length >= 1));
+    const oks = js.flatMap((j) => gatherResults(j).filter((r) => r.ok));
+    expect(oks).toHaveLength(1);
+    const got = await Promise.all(members.map((m) => dbQty(m.userId, 'branch')));
+    expect(got.sort((x, y) => x - y)).toEqual([0, 10]);
+    // 다시 시도해도 거절 (사라진 채)
+    const loser = js.find((j) => !gatherResults(j)[0].ok)!;
+    await sleep(2200);
+    loser.room.send(MESSAGE.GATHER, { spotId: tree.id });
+    await until(() => gatherResults(loser).length === 2);
+    expect(gatherResults(loser)[1].ok).toBe(false);
+    await leaveAll(...js);
   });
 });
 
