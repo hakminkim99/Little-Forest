@@ -221,7 +221,7 @@ describe('판매 연동', () => {
     await finishUpTo(a, 2);
     await quests.start(a, villageId, 'pogeun');
     expect(await shop.sell(a, villageId, randomUUID(), 'mushroom', 50)).toEqual({ ok: false, code: 'not_enough_items' });
-    expect(await shop.sell(a, villageId, randomUUID(), 'apple', 1)).toEqual({ ok: false, code: 'not_for_sale' });
+    expect(await shop.sell(a, villageId, randomUUID(), 'koi', 1)).toEqual({ ok: false, code: 'not_for_sale' });
     expect((await quests.getState(a)).current?.progress).toEqual({ sold: 0 });
     const id = randomUUID();
     expect(await shop.sell(a, villageId, id, 'branch', 2)).toMatchObject({ ok: true, quest: { current: { progress: { sold: 2 } } } });

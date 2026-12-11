@@ -459,6 +459,33 @@ describe('채집 (Stage 5-1: 마을 공유 장소)', () => {
     await leaveAll(...js);
   });
 
+  it('꽃밭 꽃은 한 사람이 딴 뒤 대기 시간 동안 다른 꽃도 딸 수 없다 (다른 채집물은 된다)', async () => {
+    const m = await newMember('꽃바구니');
+    const j = await join(m.token);
+    await standAt(j, flowers[10]);
+    j.room.send(MESSAGE.GATHER, { spotId: flowers[10].id });
+    await until(() => gatherResults(j).length === 1);
+    expect(gatherResults(j)[0].ok).toBe(true);
+    await sleep(1300); // 채집 동작 시간
+    await standAt(j, flowers[11]);
+    j.room.send(MESSAGE.GATHER, { spotId: flowers[11].id });
+    await until(() => gatherResults(j).length === 2);
+    expect(gatherResults(j)[1]).toMatchObject({ ok: false });
+    expect(gatherResults(j)[1].message).toMatch(/꽃은 \d+초 뒤에 다시 딸 수 있어요/);
+    // 그 꽃은 사라지지 않았다 (다른 사람은 딸 수 있다)
+    expect(depleted(j)).not.toContain(flowers[11].id);
+    // 도토리나무는 된다 (다른 테스트가 쓰는 첫 번째 나무 말고 마지막 나무)
+    const lastOak = GATHER_SPOTS.filter((s) => s.kind === 'oakTree').at(-1)!;
+    const nearOak = standableNear(lastOak.x, lastOak.z, 0.9, lastOak.reach);
+    await teleport(j, nearOak.x, nearOak.z);
+    j.room.send(MESSAGE.GATHER, { spotId: lastOak.id });
+    await until(() => gatherResults(j).length === 3);
+    expect(gatherResults(j)[2].ok).toBe(true);
+    expect(gatherResults(j)[2].reward!.currency).toBeGreaterThanOrEqual(5);
+    expect(gatherResults(j)[2].reward!.currency).toBeLessThanOrEqual(10);
+    await leaveAll(j);
+  });
+
   it('공용 집·개인 집 안에서는 딸 수 없고, 앉거나 누운 채로도 딸 수 없다', async () => {
     const j = await join((await newMember('집순이')).token);
     const spot = flowers[3];

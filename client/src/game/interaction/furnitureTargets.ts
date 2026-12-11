@@ -1,4 +1,4 @@
-import { furnitureSpotsFor, nearestUsableFurniture, type FurnitureKind } from '@little-forest/shared';
+import { VILLAGE_SPACE, furnitureSpotsFor, nearestOutdoorBench, nearestUsableFurniture, type SeatKind } from '@little-forest/shared';
 import type { InteractTarget } from '../../store/uiStore';
 
 /**
@@ -17,17 +17,20 @@ export interface TakenSeat {
   furnitureSpot: number;
 }
 
-const LABELS: Partial<Record<FurnitureKind, { button: string; keyboard: string }>> = {
+const LABELS: Partial<Record<SeatKind, { button: string; keyboard: string }>> = {
   bed: { button: '눕기', keyboard: 'E 키를 눌러 침대에 눕기' },
   sofa: { button: '앉기', keyboard: 'E 키를 눌러 소파에 앉기' },
   chair: { button: '앉기', keyboard: 'E 키를 눌러 의자에 앉기' },
+  bench: { button: '벤치에 앉기', keyboard: 'E 키를 눌러 벤치에 앉기' },
 };
 
 export const STAND_TARGET: InteractTarget = { id: `${FURNITURE_PREFIX}stand`, actionLabel: '일어나기', keyboardLabel: 'E 키를 눌러 일어나기' };
 
 /** (x, z)에서 손이 닿는 가장 가까운 앉기·눕기 대상과 가구까지 거리 (없으면 null) */
 export function furnitureTarget(houseId: string, x: number, z: number, taken: readonly TakenSeat[]): { target: InteractTarget; dist: number } | null {
-  const near = nearestUsableFurniture(houseId, x, z);
+  // 마을이면 광장 벤치, 집 안이면 가구
+  const bench = houseId === VILLAGE_SPACE ? nearestOutdoorBench(x, z) : null;
+  const near = bench ? { piece: { id: bench.bench.id, kind: 'bench' as SeatKind }, dist: bench.dist } : houseId === VILLAGE_SPACE ? null : nearestUsableFurniture(houseId, x, z);
   if (!near) return null;
   const { piece, dist } = near;
   const label = LABELS[piece.kind];

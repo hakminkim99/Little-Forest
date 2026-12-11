@@ -1,5 +1,5 @@
 /**
- * 가구 사용: 침대에 눕기 · 소파와 의자에 앉기 · 일어나기 (업데이트 4단계, 서버 권위).
+ * 가구 사용: 침대에 눕기 · 소파와 의자에 앉기 · 마을 광장 벤치에 앉기 · 일어나기 (업데이트 4단계, 서버 권위).
  * - 클라는 "이 가구의 몇 번 자리"만 보낸다. 위치·방향·높이는 공용 가구 데이터(furnitureUse.ts)로 서버가 정한다.
  * - 자리 예약은 이 시스템만 한다: 자리 하나 = 플레이어 한 명. 먼저 승인된 사람이 쓰고, 나머지는 거절된다
  *   (Colyseus 는 방의 메시지를 하나씩 처리하므로 "동시에" 온 요청도 차례로 검사된다).
@@ -11,9 +11,12 @@ import {
   FURNITURE_USE,
   FURNITURE_USE_RANGE,
   FURNITURE_USE_SERVER_SLACK,
+  VILLAGE_SPACE,
+  distanceToBench,
   distanceToFurniture,
   findFurnitureSpot,
   getHouseInterior,
+  getOutdoorBench,
   type FurnitureSpot,
   type Pose,
 } from '@little-forest/shared';
@@ -60,22 +63,32 @@ export class FurnitureSystem {
   use(sessionId: string, body: SeatBody | null | undefined, furnitureId: string, index: number, now: number, airborne: boolean): FurnitureResult {
     if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
     if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
-    const interior = getHouseInterior(body.space);
-    if (!interior) return { ok: false, reason: '집 안에서만 앉거나 누울 수 있어요.' };
+    const outdoors = body.space === VILLAGE_SPACE;
+    const interior = outdoors ? undefined : getHouseInterior(body.space);
+    if (!outdoors && !interior) return { ok: false, reason: '여기에서는 앉거나 누울 수 없어요.' };
     if (isSeated(body)) return { ok: false, reason: '이미 앉아 있어요. 먼저 일어나 주세요.' };
     if (this.coolingDown(sessionId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
     if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
     if (airborne) return { ok: false, reason: '땅에 내려온 뒤에 할 수 있어요.' };
 
-    // 지금 있는 집의 가구만 (다른 집 가구 id 는 여기서 찾아지지 않는다)
-    const piece = interior.furniture.find((f) => f.id === furnitureId);
-    if (!piece) return { ok: false, reason: '이 집에 없는 가구예요.' };
-    if (!FURNITURE_USE[piece.kind]) return { ok: false, reason: '여기에는 앉거나 누울 수 없어요.' };
-    const spot = findFurnitureSpot(interior.id, furnitureId, index);
-    if (!spot) return { ok: false, reason: '없는 자리예요.' };
     // 서버가 가진 위치로 거리를 잰다
-    if (distanceToFurniture(interior, piece, body.x, body.z) > RANGE) return { ok: false, reason: '조금 더 가까이 가 주세요.' };
-    const key = spotKey(interior.id, furnitureId, index);
+    let dist: number;
+    if (interior) {
+      // 지금 있는 집의 가구만 (다른 집 가구 id 는 여기서 찾아지지 않는다)
+      const piece = interior.furniture.find((f) => f.id === furnitureId);
+      if (!piece) return { ok: false, reason: '이 집에 없는 가구예요.' };
+      if (!FURNITURE_USE[piece.kind]) return { ok: false, reason: '여기에는 앉거나 누울 수 없어요.' };
+      dist = distanceToFurniture(interior, piece, body.x, body.z);
+    } else {
+      // 마을: 앉을 수 있는 야외 벤치만 (광장 벤치)
+      const bench = getOutdoorBench(furnitureId);
+      if (!bench) return { ok: false, reason: '여기에는 앉을 수 없어요.' };
+      dist = distanceToBench(bench, body.x, body.z);
+    }
+    const spot = findFurnitureSpot(body.space, furnitureId, index);
+    if (!spot) return { ok: false, reason: '없는 자리예요.' };
+    if (dist > RANGE) return { ok: false, reason: '조금 더 가까이 가 주세요.' };
+    const key = spotKey(body.space, furnitureId, index);
     const owner = this.owners.get(key);
     if (owner !== undefined && owner !== sessionId) return { ok: false, reason: '이미 사용 중이에요.' };
 

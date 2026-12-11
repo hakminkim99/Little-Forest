@@ -15,8 +15,9 @@ import { getVillager, pickDialogue } from './villagers';
 // DB 상품표(마이그레이션)와 같은지는 server/src/db/shopRepo.test.ts 가 실제 마이그레이션을 실행해 확인한다
 
 describe('도토리 상점 가격표', () => {
-  it('판매가는 들꽃 3 · 버섯 5 · 나뭇가지 2', () => {
-    expect(SELL_PRICES).toEqual({ wildflower: 3, mushroom: 5, branch: 2 });
+  it('판매가는 들꽃 3 · 버섯 5 · 나뭇가지 2 · 사과 4 · 산딸기 2 · 튤립·데이지·코스모스 2', () => {
+    expect(SELL_PRICES).toEqual({ wildflower: 3, mushroom: 5, branch: 2, apple: 4, raspberry: 2, tulip: 2, daisy: 2, cosmos: 2 });
+    for (const id of SELLABLE_ITEM_IDS) expect((getCollectible(id) as { sellable?: boolean } | undefined)?.sellable, id).toBe(true);
     for (const id of SELLABLE_ITEM_IDS) expect(getCollectible(id), id).toBeTruthy();
   });
 
@@ -31,7 +32,9 @@ describe('도토리 상점 가격표', () => {
 
   it('상품 확인과 합계', () => {
     expect(isSellableItemId('mushroom')).toBe(true);
-    expect(isSellableItemId('apple')).toBe(false);
+    expect(isSellableItemId('apple')).toBe(true);
+    expect(isSellableItemId('sunflower')).toBe(false);
+    expect(isSellableItemId('koi')).toBe(false);
     expect(isSellableItemId('toString')).toBe(false);
     expect(isShopFurnitureKind('bed')).toBe(true);
     expect(isShopFurnitureKind('fountain')).toBe(false);
@@ -53,9 +56,9 @@ describe('포근이', () => {
     expect(first.join(' ')).not.toContain('{name}');
   });
 
-  it('상품 수: 전체 16개 = 채집물 판매 3개 + 개인 집 가구 구매 13개 (Stage 5-6 표현 정리)', () => {
-    expect(Object.keys(SELL_PRICES)).toHaveLength(3);
+  it('상품 수: 전체 21개 = 채집물 판매 8개 + 개인 집 가구 구매 13개', () => {
+    expect(Object.keys(SELL_PRICES)).toHaveLength(8);
     expect(Object.keys(FURNITURE_PRICES)).toHaveLength(13);
-    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(16);
+    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(21);
   });
 });

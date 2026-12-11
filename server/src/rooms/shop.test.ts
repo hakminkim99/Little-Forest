@@ -203,7 +203,7 @@ describe('판매·구매', () => {
     const off = shopOf(j).onTradeCompleted((e) => seen.push(e));
     expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'mushroom', quantity: 2 })).toMatchObject({ ok: false, code: 'not_enough_items' });
     expect(await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'bed', quantity: 1 })).toMatchObject({ ok: false, code: 'not_enough_currency' });
-    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'apple', quantity: 1 })).toMatchObject({ ok: false, code: 'not_for_sale' });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'koi', quantity: 1 })).toMatchObject({ ok: false, code: 'not_for_sale' });
     expect(await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'wildflower', quantity: 1 })).toMatchObject({ ok: false, code: 'not_for_sale' });
     expect(await trade(j, { requestId: randomUUID(), type: 'buy', productId: 'rug', quantity: 11 })).toMatchObject({ ok: false, code: 'bad_quantity' });
     expect(await currency(m.userId)).toBe(30);

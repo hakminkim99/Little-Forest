@@ -245,7 +245,12 @@ describe('땅 채집물 (Stage 5-2)', () => {
     expect(gatherReward(one('fruitTree'), () => 0).items[0].quantity).toBe(1);
     expect(gatherReward(one('berryBush'), () => 0).items[0]).toEqual({ itemId: 'raspberry', quantity: 2 });
     expect(gatherReward(one('pineTree'), () => 0).items[0].itemId).toBe('pinecone');
-    expect(gatherReward(one('oakTree'), () => 0)).toEqual({ items: [], currency: 2 });
+    // 도토리나무: 5~10개 (업데이트)
+    expect(gatherReward(one('oakTree'), () => 0)).toEqual({ items: [], currency: 5 });
+    expect(gatherReward(one('oakTree'), () => 0.9999)).toEqual({ items: [], currency: 10 });
+    const seen = new Set<number>();
+    for (let i = 0; i < 600; i++) seen.add(gatherReward(one('oakTree'), () => i / 600).currency);
+    expect([...seen].sort((a, b) => a - b)).toEqual([5, 6, 7, 8, 9, 10]);
     const flower = one('flower');
     expect(gatherReward(flower, () => 0.9).items).toEqual([{ itemId: flowerItemFor(flower.color ?? 0), quantity: 1 }]);
   });

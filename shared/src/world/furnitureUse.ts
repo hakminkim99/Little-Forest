@@ -12,8 +12,9 @@
  */
 import { PLAYER_RADIUS } from '../constants';
 import { localToWorld, worldToLocal, type Vec2 } from '../math';
-import { circleOverlapsCollider } from './colliders';
-import { getHouseInterior, type FurnitureKind, type FurniturePiece, type HouseInterior, type Pose } from './interior';
+import { circleOverlapsCollider, isCircleBlocked, WORLD_COLLIDERS } from './colliders';
+import { getHouseInterior, VILLAGE_SPACE, type FurnitureKind, type FurniturePiece, type HouseInterior, type Pose } from './interior';
+import { DECOR, type Decor } from './layout';
 
 export type FurnitureUse = 'sit' | 'lie';
 
@@ -48,10 +49,15 @@ const SEAT = {
  */
 const BED = { top: 0.48, sink: 0.04, back: 0.31, pillowFromHead: 0.32, headY: 1.1 };
 
+/** 앉을 수 있는 것: 집 안 가구 + 마을의 야외 벤치 */
+export type SeatKind = FurnitureKind | 'bench';
+
 export interface FurnitureSpot {
+  /** 집 id (마을 벤치는 VILLAGE_SPACE) */
   houseId: string;
+  /** 가구 id (마을 벤치는 소품 id, 예: 'plaza-bench-0') */
   furnitureId: string;
-  kind: FurnitureKind;
+  kind: SeatKind;
   use: FurnitureUse;
   /** 이 가구 안에서 몇 번째 자리인지 (0부터) */
   index: number;
@@ -176,8 +182,71 @@ function standPose(h: HouseInterior, piece: FurniturePiece, seat: Vec2): Pose {
 const cache = new WeakMap<HouseInterior, readonly FurnitureSpot[]>();
 const NO_SPOTS: readonly FurnitureSpot[] = [];
 
-/** 이 집의 모든 앉기·눕기 자리 (마을이거나 모르는 공간이면 빈 목록) */
+// ───────────── 마을 야외 벤치 (광장) ─────────────
+
+/**
+ * 벤치 모델(Decor.tsx 의 Bench)에 맞춘 값. 정면(+z) = 광장 중심 쪽.
+ * 방석 판 윗면 0.49, 판 가운데 z ≈ 0.01. 폭 1.6 → 두 사람이 나란히 앉는다.
+ */
+const BENCH = { top: 0.49, sink: 0.01, forward: 0.1, seatX: 0.4, hw: 0.8, hd: 0.3 };
+
+function benchSpots(d: Decor): FurnitureSpot[] {
+  const gap = PLAYER_RADIUS + 0.12;
+  return [-1, 1].map((side, index) => {
+    const local = { x: side * BENCH.seatX, z: BENCH.forward };
+    const p = localToWorld(d.x, d.z, d.rotY, local.x, local.z);
+    // 일어나면 앉았던 자리 바로 앞 (광장 쪽)에 선다. 막혀 있으면 조금 더 앞으로
+    let stand: Pose = { x: p.x, z: p.z, rotY: d.rotY };
+    for (const extra of [0, 0.2, 0.4, 0.7]) {
+      const s = localToWorld(d.x, d.z, d.rotY, local.x, BENCH.hd + gap + extra);
+      if (!isCircleBlocked(s.x, s.z, PLAYER_RADIUS, WORLD_COLLIDERS)) {
+        stand = { x: s.x, z: s.z, rotY: d.rotY };
+        break;
+      }
+    }
+    return {
+      houseId: VILLAGE_SPACE,
+      furnitureId: d.id,
+      kind: 'bench' as const,
+      use: 'sit' as const,
+      index,
+      x: p.x,
+      z: p.z,
+      rotY: d.rotY,
+      y: BENCH.top - SIT_HIP - BENCH.sink,
+      offset: 0,
+      stand,
+    };
+  });
+}
+
+/** 앉을 수 있는 마을 벤치 (지금은 광장 벤치 5개) */
+export const OUTDOOR_BENCHES: readonly Decor[] = DECOR.filter((d) => d.kind === 'bench' && d.id.startsWith('plaza-bench-'));
+const BENCH_SPOTS: readonly FurnitureSpot[] = OUTDOOR_BENCHES.flatMap(benchSpots);
+
+/** 캐릭터 중심(x, z)에서 벤치 바닥 테두리까지 거리 (안에 있으면 0) */
+export function distanceToBench(d: Decor, x: number, z: number): number {
+  const l = worldToLocal(d.x, d.z, d.rotY, x, z);
+  return Math.hypot(Math.max(0, Math.abs(l.x) - BENCH.hw), Math.max(0, Math.abs(l.z) - BENCH.hd));
+}
+
+/** (x, z)에서 손이 닿는 가장 가까운 마을 벤치와 그 거리 */
+export function nearestOutdoorBench(x: number, z: number, range = FURNITURE_USE_RANGE): { bench: Decor; dist: number } | null {
+  let best: { bench: Decor; dist: number } | null = null;
+  for (const bench of OUTDOOR_BENCHES) {
+    const dist = distanceToBench(bench, x, z);
+    if (dist <= range && (!best || dist < best.dist)) best = { bench, dist };
+  }
+  return best;
+}
+
+export function getOutdoorBench(id: string): Decor | undefined {
+  return OUTDOOR_BENCHES.find((d) => d.id === id);
+}
+
+/** 이 집의 모든 앉기·눕기 자리 (마을이면 야외 벤치 자리, 모르는 공간이면 빈 목록) */
 export function furnitureSpotsFor(houseId: string): readonly FurnitureSpot[] {
+  if (houseId === VILLAGE_SPACE) return BENCH_SPOTS;
   const h = getHouseInterior(houseId);
   if (!h) return NO_SPOTS;
   const hit = cache.get(h);

@@ -93,6 +93,7 @@ import {
   type HomeInvitesSyncEvent,
   type HomeVisitorsEvent,
   type VisitHomeEvent,
+  VILLAGE_SPACE,
 } from '@little-forest/shared';
 import { AccessDeniedError, type AccessVerifier, type VerifiedAccess } from '../auth/accessVerifier';
 import type { ActivityRepo } from '../db/activityRepo';
@@ -731,7 +732,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.homeInvites.dropSession(sessionId, 'any');
     if (remember) {
       // 집 안에서 떠나도 저장은 마을 위치로 (실내 좌표는 DB 에 넣지 않는다)
-      const pose = this.houses.villagePose(player);
+      const pose = this.savedVillagePose(player);
       if (pose) void this.positions.leave({ userId: player.userId, ...pose });
       this.houses.forget(player.userId);
       this.lastHomeRequestAt.delete(player.userId);
@@ -792,15 +793,25 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       this.reject(client, { action, reason: INDOOR_REASON });
       return null;
     }
+    // 광장 벤치에 앉아 있는 동안에는 마을 활동을 하지 않는다 (먼저 일어나기)
+    if (p && isSeated(p)) {
+      this.reject(client, { action, reason: '앉거나 누운 채로는 할 수 없어요. 먼저 일어나 주세요.' });
+      return null;
+    }
     return p;
   }
 
   // ───────────── 저장 도우미 ─────────────
 
+  /** 저장할 마을 위치. 광장 벤치에 앉아 있으면 일어날 자리를 저장한다 (다음 입장 때 벤치 충돌체 안에서 시작하지 않게) */
+  private savedVillagePose(p: PlayerState) {
+    return p.space === VILLAGE_SPACE && isSeated(p) ? this.furniture.standPose(p) : this.houses.villagePose(p);
+  }
+
   /** 지금 방에 있는 사람들의 "마을" 위치 (주기 저장용 — 집 안이면 들어가기 전 마을 위치) */
   private activePositions() {
     return [...this.state.players.values()].flatMap((p) => {
-      const pose = this.houses.villagePose(p);
+      const pose = this.savedVillagePose(p);
       return pose ? [{ userId: p.userId, ...pose }] : [];
     });
   }

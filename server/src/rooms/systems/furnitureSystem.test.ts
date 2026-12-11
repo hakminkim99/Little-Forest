@@ -88,9 +88,9 @@ describe('가구 사용 — 거절', () => {
     expect(tryWith({ connected: false }).r.ok).toBe(false);
   });
 
-  it('마을(집 밖)에서는 거절', () => {
+  it('마을(집 밖)에서는 집 가구에 앉을 수 없다 (광장 벤치만)', () => {
     const { r } = tryWith({ space: '' });
-    expect(r).toEqual({ ok: false, reason: '집 안에서만 앉거나 누울 수 있어요.' });
+    expect(r).toEqual({ ok: false, reason: '여기에는 앉을 수 없어요.' });
   });
 
   it('다른 집의 가구는 거절 (가구 id 를 바꿔 보내도 소용없다)', () => {
@@ -260,5 +260,42 @@ describe('가구 사용 — 앉아 있는 동안 막히는 것', () => {
     expect(house.space).toBe('house-sky');
     house.furnitureAction = '';
     expect(houses.exit(house, T0 + 20)).toEqual({ ok: true, space: '' });
+  });
+});
+
+describe('광장 벤치에 앉기 (마을)', () => {
+  it('벤치 앞에서 앉으면 서버가 정한 벤치 자리로 옮겨지고, 일어나면 벤치 앞에 선다', () => {
+    const fs = new FurnitureSystem();
+    const body = nextTo('', 'plaza-bench-0', 1);
+    const r = fs.use('a', body, 'plaza-bench-0', 1, T0, false);
+    expect(r.ok).toBe(true);
+    const spot = findFurnitureSpot('', 'plaza-bench-0', 1)!;
+    expect(body).toMatchObject({ x: spot.x, z: spot.z, rotY: spot.rotY, furnitureAction: 'sit', furnitureId: 'plaza-bench-0', furnitureSpot: 1, moving: false });
+    const up = fs.leave('a', body, LATER);
+    expect(up.ok).toBe(true);
+    expect(body).toMatchObject({ x: spot.stand.x, z: spot.stand.z, furnitureAction: '' });
+  });
+
+  it('한 벤치에 두 명이 나란히, 같은 자리는 한 명만', () => {
+    const fs = new FurnitureSystem();
+    expect(fs.use('a', nextTo('', 'plaza-bench-3', 0), 'plaza-bench-3', 0, T0, false).ok).toBe(true);
+    expect(fs.use('b', nextTo('', 'plaza-bench-3', 0), 'plaza-bench-3', 0, T0, false)).toEqual({ ok: false, reason: '이미 사용 중이에요.' });
+    expect(fs.use('c', nextTo('', 'plaza-bench-3', 1), 'plaza-bench-3', 1, T0, false).ok).toBe(true);
+  });
+
+  it('멀리서·없는 자리·벤치가 아닌 소품·집 안에서 벤치 id 는 거절', () => {
+    const fs = new FurnitureSystem();
+    expect(fs.use('a', nextTo('', 'plaza-bench-0', 0, { x: 0, z: 0 }), 'plaza-bench-0', 0, T0, false)).toEqual({ ok: false, reason: '조금 더 가까이 가 주세요.' });
+    expect(fs.use('a', nextTo('', 'plaza-bench-0', 0), 'plaza-bench-0', 2, T0, false)).toEqual({ ok: false, reason: '없는 자리예요.' });
+    expect(fs.use('a', nextTo('', 'plaza-bench-0', 0), 'sign-forest', 0, T0, false)).toEqual({ ok: false, reason: '여기에는 앉을 수 없어요.' });
+    expect(fs.use('a', nextTo('', 'plaza-bench-0', 0, { space: 'house-sky' }), 'plaza-bench-0', 0, T0, false).ok).toBe(false);
+  });
+
+  it('앉아 있으면 점프가 안 된다', () => {
+    const fs = new FurnitureSystem();
+    const body = nextTo('', 'plaza-bench-0', 0);
+    fs.use('a', body, 'plaza-bench-0', 0, T0, false);
+    expect(isSeated(body)).toBe(true);
+    expect(new JumpSystem().tryJump('a', { ...body, jumpSeq: 0 }, T0 + 5000)).toBe('busy');
   });
 });
