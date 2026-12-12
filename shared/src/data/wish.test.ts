@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_RADIUS } from '../constants';
 import { circleOverlapsCollider } from '../world/colliders';
+import { nearestUsableFurniture } from '../world/furnitureUse';
 import { HOUSE_INTERIORS, INTERIOR_SPAWN_OFFSETS, getHouseInterior, isAtInteriorDoor } from '../world/interior';
 import { PLAZA } from '../world/layout';
 import {
@@ -62,6 +63,8 @@ describe('집 안의 은색 동전 (업데이트 1)', () => {
       for (const o of INTERIOR_SPAWN_OFFSETS) expect(Math.hypot(h.spawn.x + o - s.x, h.spawn.z - s.z), s.id).toBeGreaterThan(1.4);
       for (const f of h.furniture) expect(Math.hypot(h.origin.x + f.x - s.x, h.origin.z + f.z - s.z), `${s.id} ${f.kind}`).toBeGreaterThan(0.85);
       expect(s.reach).toBe(SILVER_COIN_REACH);
+      // 앉기·눕기 가구 가장자리에서 1.6 이상: 동전 곁에 서면 가구 버튼(가장자리 0.85 안)이 뜨지 않고 동전 버튼이 뜬다
+      expect(nearestUsableFurniture(h.id, s.x, s.z, 1.6), s.id).toBeNull();
     }
   });
 
