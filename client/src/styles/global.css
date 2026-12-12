@@ -3031,9 +3031,31 @@ button {
 }
 
 .quest-tracker.quest-hint {
-  cursor: default;
   font-size: 0.75rem;
   color: var(--brown-soft);
+}
+
+/* 업데이트 6-2: 진행 표시 = [제목·목표 (누르면 퀘스트 창)] + [▴/▾ 접기] */
+div.quest-tracker {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: default;
+}
+
+.quest-tracker-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .quest-tracker-title {
@@ -3041,8 +3063,14 @@ button {
 }
 
 .quest-tracker-fold {
+  flex-shrink: 0;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
   font-size: 0.7rem;
   color: var(--brown-soft);
+  cursor: pointer;
 }
 
 .quest-tracker-row.done {
@@ -3118,4 +3146,104 @@ button {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+/* ───────────── 업데이트 6-2: 퀘스트 일지 (Q 키 / 📜 버튼) ─────────────
+   창 모양·스크롤은 가방 창(.bag-panel)과 같다. 여기서는 안쪽 내용만 꾸민다. */
+.quest-journal-count {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(120, 90, 60, 0.12);
+  font-size: 0.75em;
+}
+
+.quest-journal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fffaf3;
+  border: 1px solid #f0dfc9;
+}
+
+.quest-journal-title {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.quest-journal-giver,
+.quest-journal-locked {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--brown-soft);
+}
+
+.quest-journal-line {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.quest-journal-guide {
+  margin: 0;
+  font-weight: 700;
+  color: var(--brown);
+}
+
+.quest-journal-ready {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #e6f5e8;
+  color: #3f8a4f;
+  font-weight: 700;
+}
+
+.quest-journal .quest-reward {
+  margin: 0;
+}
+
+.bag-panel ol.quest-journal-done {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quest-journal-done li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fffaf3;
+  border: 1px solid #f0dfc9;
+}
+
+.quest-journal-done-title {
+  font-weight: 700;
+}
+
+.quest-journal-done-meta {
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+}
+
+/* 📜 버튼: 보고할 수 있으면 작은 점 */
+.quest-button {
+  position: relative;
+}
+
+.quest-button-dot {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  color: #e0574f;
+  font-size: 0.7rem;
+  line-height: 1;
 }

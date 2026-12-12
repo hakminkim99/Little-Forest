@@ -14,6 +14,11 @@ import {
   type HomeFurniture,
   type MyHome,
 } from '@little-forest/shared';
+// activityStore 가 개발 모드에서 window 에 들여다보기 값을 단다 → 가짜 window (다른 클라 테스트와 같게)
+vi.hoisted(() => {
+  const g = globalThis as { window?: unknown };
+  g.window ??= { location: { protocol: 'http:', hostname: 'localhost', origin: 'http://localhost' } };
+});
 // 알림 창(socialStore)이 읽는 설정만 — 진짜 진행 상황 저장소는 서버 주소(window)를 읽으므로 대신한다
 vi.mock('../../progress/progressStore', () => ({ useProgressStore: { getState: () => ({ settings: { mutedUserIds: [] } }) } }));
 import { useHomeStore } from '../../net/homeStore';
@@ -33,6 +38,8 @@ import {
   withObjectParticle,
 } from './homeEditModel';
 import { HOME_EDIT_TIMEOUT_MS, handleEditKey, homeEditEnv, inOwnHome, useHomeEditStore } from './homeEditStore';
+import { handleQuestJournalKey } from '../../quest/questJournal';
+import { useUiStore } from '../../store/uiStore';
 
 const HOME_ID = '33333333-3333-4333-8333-333333333333';
 const template = getHomeTemplate(DEFAULT_HOME_TEMPLATE_ID)!;
@@ -507,6 +514,47 @@ describe('키 입력', () => {
       expect(edit().draft).toEqual(before);
     } finally {
       if (!had) delete g.HTMLElement;
+    }
+  });
+
+  // 업데이트 6-2: Q 는 퀘스트 일지 키이기도 하다. 편집 중에는 가로채기가 먼저 받아 회전만 해야 한다
+  it('편집 중 Q 는 가구만 돌리고 퀘스트 창을 열지 않는다 (편집이 끝나면 Q 로 열린다)', () => {
+    useUiStore.getState().closeQuestJournal();
+    atHome();
+    edit().startPlace('chair');
+    setKeyCapture(handleEditKey);
+    const off = onKeyPress((code) => void handleQuestJournalKey(code));
+    try {
+      const before = edit().draft!.rotStep;
+      key('KeyQ');
+      expect(edit().draft!.rotStep).toBe((before + 1) % 4);
+      expect(useUiStore.getState().questJournalOpen).toBe(false);
+      key('Escape');
+      expect(edit().target).toBeNull();
+      key('KeyQ');
+      expect(useUiStore.getState().questJournalOpen).toBe(true);
+    } finally {
+      off();
+      useUiStore.getState().closeQuestJournal();
+    }
+  });
+
+  it('채팅 입력창에서 q 를 쳐도 퀘스트 창이 열리지 않는다', () => {
+    useUiStore.getState().closeQuestJournal();
+    const off = onKeyPress((code) => void handleQuestJournalKey(code));
+    const g = globalThis as any;
+    const had = 'HTMLElement' in g;
+    class FakeElement {
+      tagName = 'INPUT';
+      isContentEditable = false;
+    }
+    g.HTMLElement = FakeElement;
+    try {
+      key('KeyQ', { target: new FakeElement() });
+      expect(useUiStore.getState().questJournalOpen).toBe(false);
+    } finally {
+      if (!had) delete g.HTMLElement;
+      off();
     }
   });
 

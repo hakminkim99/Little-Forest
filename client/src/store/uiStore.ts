@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { JournalTab } from '../quest/questJournal';
 
 /** 지금 가까이 있어서 상호작용할 수 있는 대상 */
 export interface InteractTarget {
@@ -35,6 +36,13 @@ interface UiState {
   bagOpen: boolean;
   setBagOpen: (open: boolean) => void;
 
+  /** 업데이트 6-2: 퀘스트 일지 창 (Q 키 / 📜 버튼) */
+  questJournalOpen: boolean;
+  /** 열 때 고른 탭 (null = 상태에 맞는 기본 탭) */
+  questJournalTab: JournalTab | null;
+  openQuestJournal: (tab?: JournalTab) => void;
+  closeQuestJournal: () => void;
+
   /** 내 집 손님 관리 창 (초대·보낸 초대·놀러 온 손님) — 내 집 안에서만 */
   guestPanelOpen: boolean;
   setGuestPanelOpen: (open: boolean) => void;
@@ -69,6 +77,11 @@ export const useUiStore = create<UiState>()((set) => ({
 
   bagOpen: false,
   setBagOpen: (bagOpen) => set({ bagOpen }),
+
+  questJournalOpen: false,
+  questJournalTab: null,
+  openQuestJournal: (tab) => set({ questJournalOpen: true, questJournalTab: tab ?? null }),
+  closeQuestJournal: () => set({ questJournalOpen: false, questJournalTab: null }),
 
   shopOpen: false,
   setShopOpen: (shopOpen) => set({ shopOpen }),

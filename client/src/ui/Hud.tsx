@@ -10,6 +10,7 @@ import { EmotePalette, SocialToasts } from './EmotePalette';
 import { BagPanel } from './BagPanel';
 import { ShopPanel } from './ShopPanel';
 import { QuestPanel, QuestTracker } from './QuestUi';
+import { QuestJournal } from './QuestJournal';
 import { closeShop } from '../shop/shopActions';
 import { HomeEditController, HomeEditPanel } from './HomeEditUi';
 import { GuestVisitBanner, HomeGuestButton, HomeGuestPanel, HomeInviteController, InvitePopup } from './HomeInviteUi';
@@ -37,6 +38,11 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   const bagOpen = useUiStore((s) => s.bagOpen);
   const setBagOpen = useUiStore((s) => s.setBagOpen);
   const shopOpen = useUiStore((s) => s.shopOpen);
+  // 업데이트 6-2: 퀘스트 일지 (Q 키 / 📜 버튼). 보고할 수 있는 부탁이 있으면 버튼에 점
+  const questJournalOpen = useUiStore((s) => s.questJournalOpen);
+  const openQuestJournal = useUiStore((s) => s.openQuestJournal);
+  const closeQuestJournal = useUiStore((s) => s.closeQuestJournal);
+  const questReady = useQuestStore((st) => st.state?.current?.status === 'ready_to_claim');
   // 관리자가 이름을 바꾸면 서버가 알려 준 새 이름으로
   const villageName = useProgressStore((s) => s.village?.name) ?? village.name;
   const currency = useProgressStore((s) => s.progress?.currency);
@@ -70,6 +76,19 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           <HomeGuestButton />
           <button type="button" className="hud-card bag-button" aria-label="가방 열기 (B)" onClick={() => setBagOpen(true)}>
             🎒 <span className="bag-button-coins">{CURRENCY.emoji} {currency ?? '–'}</span>
+          </button>
+          <button
+            type="button"
+            className="hud-card icon-button quest-button"
+            aria-label={questReady ? '퀘스트 열기 (Q) — 보고할 부탁이 있어요' : '퀘스트 열기 (Q)'}
+            onClick={() => openQuestJournal()}
+          >
+            📜
+            {questReady && (
+              <span className="quest-button-dot" aria-hidden>
+                ●
+              </span>
+            )}
           </button>
           <button type="button" className="hud-card icon-button" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
             ☰
@@ -125,6 +144,9 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
               <kbd>B</kbd> 가방
             </span>
             <span>
+              <kbd>Q</kbd> 퀘스트
+            </span>
+            <span>
               <kbd>Esc</kbd> 메뉴
             </span>
           </div>
@@ -149,6 +171,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {adminOpen && <AdminPanel village={{ ...village, name: villageName }} onClose={() => setAdminOpen(false)} />}
       {bagOpen && <BagPanel onClose={() => setBagOpen(false)} />}
       {shopOpen && <ShopPanel onClose={closeShop} />}
+      {questJournalOpen && <QuestJournal onClose={closeQuestJournal} />}
       <QuestPanel />
       <HomeGuestPanel />
     </div>
