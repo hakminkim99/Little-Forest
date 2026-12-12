@@ -22,6 +22,7 @@ import { localToWorld, worldToLocal, type Vec2 } from '../math';
 import type { MovementBounds, MovementOptions } from '../movement/stepMovement';
 import { isCircleBlocked, type Collider } from './colliders';
 import { BUILDINGS, doorstep, type Building } from './layout';
+import { MINE, isMineSpace } from './mine';
 
 /** 마을 공간 id */
 export const VILLAGE_SPACE = '';
@@ -416,6 +417,8 @@ export const CHARACTER_CLEARANCE = SPAWN_CLEARANCE;
 
 /** 이 공간에서 쓰는 이동 규칙 — 서버(최종 이동)와 클라(예측 이동)가 똑같이 쓴다 */
 export function movementOptionsFor(space: string): MovementOptions {
+  // 업데이트 3-A: 광산 동굴 (벽 + 바위 기둥 + 동굴 범위)
+  if (isMineSpace(space)) return { colliders: MINE.colliders, bounds: MINE.bounds };
   const interior = getHouseInterior(space);
   // 마을은 옵션 없이 = 기존 이동 규칙 그대로
   return interior ? { colliders: interior.colliders, bounds: interior.bounds } : {};

@@ -14,6 +14,11 @@ import {
   GARDEN_PLOTS,
   GARDEN_REACH,
   GATHER_SPOTS,
+  NO_COIN_MESSAGE,
+  PLAZA,
+  WISH,
+  WISH_LINES,
+  rollRespawnMsFor,
   MESSAGE,
   POND,
   ROOM_NAME,
@@ -23,6 +28,7 @@ import {
   type GatherStateEvent,
   type PlayerDataEvent,
   type RejectedEvent,
+  type QuestStateEvent,
   type SaveStatusEvent,
   type VillagerTalkEvent,
 } from '@little-forest/shared';
@@ -83,12 +89,13 @@ interface Joined {
   gather: GatherStateEvent[];
   rejected: RejectedEvent[];
   saves: SaveStatusEvent[];
+  quests: QuestStateEvent[];
 }
 
 async function join(token: string, village = villageId): Promise<Joined> {
   colyseus.sdk.auth.token = token;
   const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId: village })) as ClientRoom<any, any>;
-  const j: Joined = { room, data: [], talks: [], results: [], bites: 0, gather: [], rejected: [], saves: [] };
+  const j: Joined = { room, data: [], talks: [], results: [], bites: 0, gather: [], rejected: [], saves: [], quests: [] };
   room.onMessage(EVENT.PLAYER_DATA, (e: PlayerDataEvent) => j.data.push(e));
   room.onMessage(EVENT.VILLAGER_TALK, (e: VillagerTalkEvent) => j.talks.push(e));
   room.onMessage(EVENT.ACTIVITY_RESULT, (e: ActivityResultEvent) => j.results.push(e));
@@ -96,6 +103,7 @@ async function join(token: string, village = villageId): Promise<Joined> {
   room.onMessage(EVENT.GATHER_STATE, (e: GatherStateEvent) => j.gather.push(e));
   room.onMessage(EVENT.REJECTED, (e: RejectedEvent) => j.rejected.push(e));
   room.onMessage(EVENT.SAVE_STATUS, (e: SaveStatusEvent) => j.saves.push(e));
+  room.onMessage(EVENT.QUEST_STATE, (e: QuestStateEvent) => j.quests.push(e));
   for (const t of [EVENT.VILLAGE_INFO, EVENT.SOCIAL_HISTORY, EVENT.SOCIAL]) room.onMessage(t, () => undefined);
   await until(() => room.state?.players !== undefined && j.data.length > 0 && j.gather.length > 0);
   return j;
@@ -307,6 +315,22 @@ describe('낚시', () => {
     expect(await dbQty(m.userId, fish)).toBe(1);
     const col = await pg.query('select 1 from public.collection_entries where user_id = $1 and item_id = $2', [m.userId, fish]);
     expect(col.rows).toHaveLength(1);
+    await leaveAll(j, friend);
+  });
+
+  it('업데이트 2: 여울의 낚시 퀘스트를 진행 중이면, 낚은 물고기가 같은 흐름에서 진행도로 세져 나에게만 온다', async () => {
+    const m = await newMember('비밀친구');
+    await pg.query(`insert into public.player_quests (user_id, quest_id, status) values ($1, 'yeoul_pond_catch', 'active')`, [m.userId]);
+    const j = await join(m.token);
+    const friend = await join(owner.token);
+    const spot = pondSpot();
+    await teleport(j, spot.x, spot.z);
+    j.room.send(MESSAGE.FISH_CAST, {});
+    await until(() => me(j).action === 'fishBite');
+    j.room.send(MESSAGE.FISH_REEL, {});
+    await until(() => j.quests.some((q) => q.state.current?.progress.fish === 1));
+    expect(j.results.at(-1)).toMatchObject({ kind: 'fish', ok: true });
+    expect(friend.quests.some((q) => q.state.current?.questId === 'yeoul_pond_catch')).toBe(false);
     await leaveAll(j, friend);
   });
 
@@ -595,6 +619,218 @@ describe('채집 (Stage 5-1: 마을 공유 장소)', () => {
     expect(j.results).toHaveLength(0);
     expect(serverRoom(j)['activities'].unresolvedGatherCount).toBe(0);
     await leaveAll(j);
+  });
+});
+
+describe('나무 베기 (업데이트 4)', () => {
+  const trees = GATHER_SPOTS.filter((s) => s.kind === 'chopTree');
+  const depleted = (j: Joined) => [...(j.room.state.gatherDepleted?.keys?.() ?? [])] as string[];
+  const gatherResults = (j: Joined) => j.results.filter((r) => r.kind === 'gather');
+  async function standAtTree(j: Joined, spot: (typeof GATHER_SPOTS)[number]) {
+    const p = standableNear(spot.x, spot.z, 0.9, spot.reach);
+    await teleport(j, p.x, p.z);
+  }
+
+  it('베면 나뭇가지 10개, 도끼질 동작이 모두에게 보이고, 나무는 모두에게서 10~30분 동안 사라진다', async () => {
+    // 이 테스트만 실제 규칙(종류별 시간)으로
+    const saved = VillageRoom.timing;
+    VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: (r, kind) => rollRespawnMsFor(kind, r) };
+    try {
+      const am = await newMember('나무꾼');
+      const a = await join(am.token);
+      const b = await join((await newMember('구경나무')).token);
+      const tree = trees[0];
+      const before = await dbQty(am.userId, 'branch');
+      await standAtTree(a, tree);
+      a.room.send(MESSAGE.GATHER, { spotId: tree.id });
+      await until(() => b.room.state.players.get(a.room.sessionId)?.action === 'chop');
+      await until(() => gatherResults(a).length === 1);
+      expect(gatherResults(a)[0]).toMatchObject({ ok: true, reward: { items: [{ itemId: 'branch', quantity: 10 }], currency: 0 } });
+      expect(await dbQty(am.userId, 'branch')).toBe(before + 10);
+      await until(() => depleted(a).includes(tree.id) && depleted(b).includes(tree.id));
+      const at = serverRoom(a)['activities'].gatherNodes.respawnTimeOf(tree.id)!;
+      expect(at - Date.now()).toBeGreaterThan(60_000 * 9);
+      expect(at - Date.now()).toBeLessThanOrEqual(60_000 * 30);
+      await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = saved;
+    }
+  });
+
+  it('이미 베인 나무는 거절되고, 두 사람이 동시에 베면 한 명만 성공한다', async () => {
+    const members = await Promise.all(['동시도끼1', '동시도끼2'].map((n) => newMember(n)));
+    const js: Joined[] = [];
+    for (const m of members) js.push(await join(m.token));
+    const tree = trees[1];
+    for (const j of js) await standAtTree(j, tree);
+    for (const j of js) j.room.send(MESSAGE.GATHER, { spotId: tree.id });
+    await until(() => js.every((j) => gatherResults(j).length >= 1));
+    const oks = js.flatMap((j) => gatherResults(j).filter((r) => r.ok));
+    expect(oks).toHaveLength(1);
+    const got = await Promise.all(members.map((m) => dbQty(m.userId, 'branch')));
+    expect(got.sort((x, y) => x - y)).toEqual([0, 10]);
+    // 다시 시도해도 거절 (사라진 채)
+    const loser = js.find((j) => !gatherResults(j)[0].ok)!;
+    await sleep(2200);
+    loser.room.send(MESSAGE.GATHER, { spotId: tree.id });
+    await until(() => gatherResults(loser).length === 2);
+    expect(gatherResults(loser)[1].ok).toBe(false);
+    await leaveAll(...js);
+  });
+});
+
+describe('은색 동전과 분수 (업데이트 1)', () => {
+  const coins = GATHER_SPOTS.filter((s) => s.kind === 'silverCoin');
+  const depleted = (j: Joined) => [...(j.room.state.gatherDepleted?.keys?.() ?? [])] as string[];
+  const gatherResults = (j: Joined) => j.results.filter((r) => r.kind === 'gather');
+  const wishResults = (j: Joined) => j.results.filter((r) => r.kind === 'wish');
+  const wishRejects = (j: Joined) => j.rejected.filter((r) => r.action === 'wish');
+  const giveCoins = (userId: string, n: number) =>
+    pg.query(
+      `insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'silver_coin', $2)
+       on conflict (user_id, item_id) do update set quantity = excluded.quantity`,
+      [userId, n],
+    );
+  /** 서버에서 그 집 안으로 옮긴다 (입장 절차는 house.test 가 따로 확인) */
+  async function putInside(j: Joined, space: string, x: number, z: number) {
+    const p = serverRoom(j).state.players.get(j.room.sessionId)!;
+    p.space = space;
+    await teleport(j, x, z);
+  }
+  /** 분수 둘레의 설 수 있는 자리 */
+  const byFountain = () => standableNear(PLAZA.x, PLAZA.z, WISH.minDist + 0.2, WISH.maxDist - 0.2);
+
+  it('공용 집 안에서 주우면 가방에 은색 동전, 그 자리는 모두에게서 5~10분 동안 사라진다', async () => {
+    const saved = VillageRoom.timing;
+    VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: (r, kind) => rollRespawnMsFor(kind, r) };
+    try {
+      const am = await newMember('동전줍기');
+      const a = await join(am.token);
+      const b = await join((await newMember('동전구경')).token);
+      const coin = coins[0];
+      await putInside(a, coin.space!, coin.x + 0.3, coin.z);
+      a.room.send(MESSAGE.GATHER, { spotId: coin.id });
+      await until(() => gatherResults(a).length === 1);
+      expect(gatherResults(a)[0]).toMatchObject({ ok: true, reward: { items: [{ itemId: 'silver_coin', quantity: 1 }], currency: 0 } });
+      expect(await dbQty(am.userId, 'silver_coin')).toBe(1);
+      await until(() => qty(a, 'silver_coin') === 1);
+      await until(() => depleted(a).includes(coin.id) && depleted(b).includes(coin.id));
+      const at = serverRoom(a)['activities'].gatherNodes.respawnTimeOf(coin.id)!;
+      expect(at - Date.now()).toBeGreaterThan(60_000 * 4.9);
+      expect(at - Date.now()).toBeLessThanOrEqual(60_000 * 10);
+      await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = saved;
+    }
+  });
+
+  it('집 밖(마을)·다른 집·개인 집에서 실내 동전 id 로 요청하면 거절, 집 안에서 마을 채집물도 거절', async () => {
+    const am = await newMember('동전몰래');
+    const a = await join(am.token);
+    const coin = coins.find((c) => c.space === 'house-peach')!;
+    const tries: [string, number, number][] = [
+      ['', coin.x, coin.z], // 마을이지만 좌표만 동전 자리 (서버 위치는 실내 좌표)
+      ['', 0, 8],
+      ['house-sky', coin.x - 0, coin.z - 30], // 다른 집의 같은 자리
+      ['home:00000000-0000-4000-8000-000000000000', coin.x, coin.z],
+    ];
+    for (const [space, x, z] of tries) {
+      const p = serverRoom(a).state.players.get(a.room.sessionId)!;
+      p.space = space;
+      p.x = x;
+      p.z = z;
+      const before = a.rejected.length;
+      a.room.send(MESSAGE.GATHER, { spotId: coin.id });
+      await until(() => a.rejected.length > before);
+      expect(a.rejected.at(-1)!.action).toBe('gather');
+    }
+    // 집 안에서 마을 꽃 id
+    const flower = GATHER_SPOTS.find((s) => s.kind === 'flower')!;
+    await putInside(a, 'house-sky', 100, 0);
+    const before = a.rejected.length;
+    a.room.send(MESSAGE.GATHER, { spotId: flower.id });
+    await until(() => a.rejected.length > before);
+    expect(a.rejected.at(-1)!.reason).toContain('집 안에서는');
+    expect(gatherResults(a)).toHaveLength(0);
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(0);
+    expect(serverRoom(a)['activities'].gatherNodes.availability(coin.id)).toBe('available');
+    await leaveAll(a);
+  });
+
+  it('분수 둘레에서 던지면 동전이 1개 줄고 멘트가 나온다. 던지는 동작이 다른 사람에게도 보인다', async () => {
+    const am = await newMember('소원');
+    const a = await join(am.token);
+    const b = await join((await newMember('소원구경')).token);
+    await giveCoins(am.userId, 2);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => b.room.state.players.get(a.room.sessionId)?.action === 'throwCoin');
+    await until(() => wishResults(a).length === 1);
+    const r = wishResults(a)[0];
+    expect(r.ok).toBe(true);
+    const lines: readonly string[] = WISH_LINES;
+    expect(lines.includes(r.message) || r.message.startsWith('어? 분수 바닥에서 무언가 반짝여요!')).toBe(true);
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(1);
+    await until(() => qty(a, 'silver_coin') === 1);
+    // 분수를 바라본다
+    const p = serverRoom(a).state.players.get(a.room.sessionId)!;
+    expect(p.rotY).toBeCloseTo(Math.atan2(PLAZA.x - p.x, PLAZA.z - p.z), 5);
+    await leaveAll(a, b);
+  });
+
+  it('업데이트 2: 모모의 소원 퀘스트를 진행 중이면, 던진 동전이 진행도로 세진다 (동전이 없어 실패하면 세지 않음)', async () => {
+    const am = await newMember('소원셋');
+    await pg.query(`insert into public.player_quests (user_id, quest_id, status) values ($1, 'momo_fountain_wish', 'active')`, [am.userId]);
+    const a = await join(am.token);
+    await giveCoins(am.userId, 1);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => a.quests.some((q) => q.state.current?.progress.wish === 1));
+    // 대기 시간이 지난 뒤 동전 없이 던지면 실패, 진행도는 그대로
+    serverRoom(a)['activities'].wish['lastThrowAt'].clear();
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishResults(a).length === 2);
+    expect(wishResults(a)[1].ok).toBe(false);
+    const row = await pg.query<{ progress: Record<string, number> }>(`select progress from public.player_quests where user_id = $1`, [am.userId]);
+    expect(row.rows[0].progress).toEqual({ wish: 1 });
+    await leaveAll(a);
+  });
+
+  it('3초 안에 다시 던지면 거절, 동전이 0개면 거절 (안내 멘트), 분수에서 멀거나 집 안이면 거절', async () => {
+    const am = await newMember('연속소원');
+    const a = await join(am.token);
+    await giveCoins(am.userId, 1);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishResults(a).length === 1);
+    expect(wishResults(a)[0].ok).toBe(true);
+    // 곧바로 다시: 대기 시간
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 1);
+    expect(wishRejects(a)[0].retryInMs).toBeGreaterThan(0);
+    // 대기 시간이 지나도 동전이 없으면
+    await sleep(WISH.cooldownMs + 100);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishResults(a).length === 2);
+    expect(wishResults(a)[1]).toMatchObject({ ok: false, message: NO_COIN_MESSAGE });
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(0);
+    // 동전이 있어도 멀면 / 집 안이면 거절 (동전은 그대로)
+    await giveCoins(am.userId, 3);
+    const far = standableNear(PLAZA.x, PLAZA.z, WISH.maxDist + 1, WISH.maxDist + 3);
+    await teleport(a, far.x, far.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 2);
+    expect(wishRejects(a)[1].reason).toContain('분수 가까이');
+    await putInside(a, 'house-sky', 100, 0);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 3);
+    expect(wishRejects(a)[2].reason).toContain('집 안에서는');
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(3);
+    expect(wishResults(a)).toHaveLength(2);
+    await leaveAll(a);
   });
 });
 

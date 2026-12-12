@@ -11,12 +11,14 @@ import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { activityRepo, type GatherResult } from './activityRepo';
 import { questRepo, type QuestRepo } from './questRepo';
 import { shopRepo, type ShopRepo } from './shopRepo';
+import { wishRepo, type WishRepo } from './wishRepo';
 
 let pg: PGlite;
 let auth: LocalAuth;
 let quests: QuestRepo;
 let shop: ShopRepo;
 let acts: ReturnType<typeof activityRepo>;
+let wishes: WishRepo;
 let villageId = '';
 let n = 0;
 
@@ -46,13 +48,29 @@ let spotN = 0;
 const gather = (u: string, item: string, eventId?: string, spot = `t-spot-${++spotN}`): Promise<GatherResult> =>
   acts.gather(u, villageId, spot, { items: [{ itemId: item as Reward["items"][number]["itemId"], quantity: 1 }], currency: 0 }, 60, eventId);
 
+/** 낚시 한 번 (서버가 정한 물고기 그대로) */
+const fish = (u: string, item = 'minnow', eventId?: string) =>
+  acts.grantCatch(u, villageId, { items: [{ itemId: item as Reward['items'][number]['itemId'], quantity: 1 }], currency: 0 }, eventId);
+
+/** 은색 동전을 하나 넣고 분수에 던진다 */
+async function wish(u: string, eventId?: string) {
+  await pg.query(
+    `insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'silver_coin', 1)
+     on conflict (user_id, item_id) do update set quantity = public.inventory_items.quantity + 1`,
+    [u],
+  );
+  return wishes.throwCoin(u, villageId, { kind: 'none' }, eventId);
+}
+
 /** 1번부터 차례로 끝내 놓는다 (보상까지) */
-async function finishUpTo(u: string, last: number) {
-  for (const q of QUESTS.filter((x) => x.order <= last)) {
+async function finishUpTo(u: string, last: number, first = 1) {
+  for (const q of QUESTS.filter((x) => x.order >= first && x.order <= last)) {
     expect(await quests.start(u, villageId, q.giver)).toMatchObject({ ok: true, questId: q.id });
     for (const o of q.objectives) {
       for (let i = 0; i < o.target; i++) {
         if (o.event === 'gather') await gather(u, o.itemId!);
+        else if (o.event === 'fish') await fish(u);
+        else if (o.event === 'wish') await wish(u);
         else if (o.event === 'sell') {
           await pg.query(
             `insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'branch', 1)
@@ -77,19 +95,20 @@ beforeAll(async () => {
   quests = questRepo(local.db);
   shop = shopRepo(local.db);
   acts = activityRepo(local.db);
+  wishes = wishRepo(local.db);
   const owner = (await auth.createUser('quest-owner@test.local', 'password-1234', '촌장')).userId;
   villageId = (await pg.query<{ id: string }>(`insert into public.villages (name, owner_id) values ('퀘스트 마을', $1) returning id`, [owner])).rows[0].id;
 });
 
 describe('퀘스트 정의', () => {
-  it('DB 의 순서·주는 주민·보상·목표가 shared 의 정의와 정확히 같다 (보리 → 나루 → 포근이 → 포근이)', async () => {
+  it('DB 의 순서·주는 주민·보상·목표가 shared 의 정의와 정확히 같다 (보리 → 나루 → 포근이 → 포근이 → 모모 → 여울 → 곰돌 → 모모 → 여울 → 곰돌)', async () => {
     const defs = (await pg.query('select quest_id, quest_order, giver, reward_currency from public.quest_defs order by quest_order')).rows;
     expect(defs).toEqual(QUESTS.map((q) => ({ quest_id: q.id, quest_order: q.order, giver: q.giver, reward_currency: q.rewardCurrency })));
-    expect(defs.map((d: any) => d.giver)).toEqual(['bori', 'naru', 'pogeun', 'pogeun']);
+    expect(defs.map((d: any) => d.giver)).toEqual(['bori', 'naru', 'pogeun', 'pogeun', 'momo', 'yeoul', 'gomdol', 'momo', 'yeoul', 'gomdol']);
     const objs = (await pg.query('select quest_id, objective_id, event_type, item_id, target from public.quest_objectives order by quest_id, objective_id')).rows;
     const expected = QUESTS.flatMap((q) => q.objectives.map((o) => ({ quest_id: q.id, objective_id: o.id, event_type: o.event, item_id: o.itemId, target: o.target })));
     expect(objs).toEqual(expected.sort((a, b) => a.quest_id.localeCompare(b.quest_id) || a.objective_id.localeCompare(b.objective_id)));
-    expect(QUESTS.map((q) => q.rewardCurrency)).toEqual([20, 30, 40, 50]);
+    expect(QUESTS.map((q) => q.rewardCurrency)).toEqual([20, 30, 40, 50, 40, 45, 50, 40, 60, 80]);
   });
 });
 
@@ -131,13 +150,13 @@ describe('순서와 개인별 진행', () => {
     expect(await quests.start(a, villageId, 'naru')).toMatchObject({ ok: true, questId: 'gather_forest_materials' });
   });
 
-  it('네 퀘스트를 모두 끝내면 완료 이력 4개가 남고 다음은 없다', async () => {
+  it('네 퀘스트를 끝내면 완료 이력 4개, 다음은 모모의 5번 (업데이트 2). 열 개를 모두 끝내면 다음은 없다', async () => {
     const a = await newPlayer();
     await finishUpTo(a, 4);
     expect(await quests.getState(a)).toEqual({
       current: null,
       completed: ['gather_wildflowers', 'gather_forest_materials', 'sell_gathered_items', 'purchase_home_furniture'],
-      next: null,
+      next: 'momo_flower_bouquet',
     });
     expect((await rows(a)).map((r) => [r.quest_id, r.status, r.claimed_at !== null])).toEqual([
       ['gather_wildflowers', 'completed', true],
@@ -145,7 +164,72 @@ describe('순서와 개인별 진행', () => {
       ['sell_gathered_items', 'completed', true],
       ['purchase_home_furniture', 'completed', true],
     ]);
-    expect(await quests.start(a, villageId, 'pogeun')).toEqual({ ok: false, code: 'all_done' });
+    expect(await quests.start(a, villageId, 'pogeun')).toEqual({ ok: false, code: 'wrong_npc' });
+    const before = await currency(a);
+    await finishUpTo(a, 10, 5);
+    expect(await currency(a)).toBe(before + 40 + 45 + 50 + 40 + 60 + 80);
+    expect(await quests.getState(a)).toEqual({ current: null, completed: QUESTS.map((q) => q.id), next: null });
+    expect(await quests.start(a, villageId, 'gomdol')).toEqual({ ok: false, code: 'all_done' });
+  });
+});
+
+describe('업데이트 2: 낚시·소원·광석 연동', () => {
+  it('6번 낚시: 수락 뒤 성공한 낚시만 물고기 종류와 상관없이 세고, 같은 사건 id 는 한 번만. 3마리면 완료', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 5);
+    await fish(a); // 수락 전 낚시는 세지 않는다
+    expect(await quests.start(a, villageId, 'yeoul')).toMatchObject({ ok: true, questId: 'yeoul_pond_catch', state: { current: { progress: { fish: 0 } } } });
+    const ev = randomUUID();
+    const r = await fish(a, 'koi', ev);
+    expect(r).toMatchObject({ ok: true, quest: { current: { questId: 'yeoul_pond_catch', progress: { fish: 1 } } } });
+    expect(await fish(a, 'koi', ev)).not.toHaveProperty('quest');
+    expect((await quests.getState(a)).current?.progress).toEqual({ fish: 1 });
+    await fish(a, 'crucian');
+    await fish(a, 'minnow');
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'ready_to_claim', progress: { fish: 3 } });
+    // 채집은 낚시로 세지 않는다
+    expect(await gather(a, 'minnow')).not.toHaveProperty('quest');
+  });
+
+  it('낚시가 실패하면(마을 구성원 아님) 진행도도 오르지 않는다', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 5);
+    await quests.start(a, villageId, 'yeoul');
+    await pg.query('delete from public.village_members where user_id = $1', [a]);
+    expect(await fish(a)).toEqual({ ok: false, code: 'not_member' });
+    await pg.query('insert into public.village_members (village_id, user_id) values ($1, $2)', [villageId, a]);
+    expect((await quests.getState(a)).current?.progress).toEqual({ fish: 0 });
+    expect(await fish(a, 'minnow', null as never)).toEqual({ ok: false, code: 'bad_request' });
+  });
+
+  it('8번 소원: 동전이 실제로 줄어든 던지기만 센다. 동전이 없으면·같은 사건을 다시 보내면 세지 않는다', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 7);
+    expect(await quests.start(a, villageId, 'momo')).toMatchObject({ ok: true, questId: 'momo_fountain_wish' });
+    expect(await wishes.throwCoin(a, villageId, { kind: 'none' })).toEqual({ ok: false, code: 'no_coin' });
+    const ev = randomUUID();
+    expect(await wish(a, ev)).toMatchObject({ ok: true, quest: { current: { progress: { wish: 1 } } } });
+    const again = await wishes.throwCoin(a, villageId, { kind: 'none' }, ev);
+    expect(again).toMatchObject({ ok: true, duplicate: true });
+    expect(again).not.toHaveProperty('quest');
+    expect(await qty(a, 'silver_coin')).toBe(0);
+    await wish(a);
+    expect(await wish(a)).toMatchObject({ quest: { current: { status: 'ready_to_claim', progress: { wish: 3 } } } });
+    expect(await quests.claim(a, villageId, 'momo')).toMatchObject({ ok: true, reward: 40 });
+    expect(await quests.claim(a, villageId, 'momo')).toMatchObject({ ok: false });
+  });
+
+  it('9·10번 광석: 광산에서 캔 광석이 채집으로 세지고, 구리·철을 따로 센다', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 8);
+    await quests.start(a, villageId, 'yeoul');
+    for (let i = 0; i < 7; i++) await gather(a, 'copper_ore');
+    await gather(a, 'stone');
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { copper: 5, iron: 0 } });
+    for (let i = 0; i < 3; i++) await gather(a, 'iron_ore');
+    expect(await quests.claim(a, villageId, 'yeoul')).toMatchObject({ ok: true, reward: 60 });
+    await quests.start(a, villageId, 'gomdol');
+    expect(await gather(a, 'gold_ore')).toMatchObject({ quest: { current: { questId: 'gomdol_golden_gift', status: 'ready_to_claim' } } });
   });
 });
 
@@ -192,6 +276,16 @@ describe('채집 연동', () => {
     const again = await gather(a, 'wildflower', ev);
     expect(again.ok && again.quest).toBeUndefined();
     expect((await quests.getState(a)).current?.progress).toEqual({ wildflower: 1 });
+  });
+
+  it('나무 베기(업데이트 4)로 나뭇가지 10개를 한 번에 받으면 한 번에 세고, 목표(3)에서 멈춘다', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 1);
+    await quests.start(a, villageId, 'naru');
+    const r = await acts.gather(a, villageId, `t-spot-${++spotN}`, { items: [{ itemId: 'branch', quantity: 10 }], currency: 0 }, 60);
+    expect(r.ok).toBe(true);
+    expect(await qty(a, 'branch')).toBe(10);
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { mushroom: 0, branch: 3 } });
   });
 
   it('2번 퀘스트는 버섯·나뭇가지를 따로 세고, 둘 다 채워야 완료', async () => {
@@ -388,6 +482,8 @@ describe('보안 (RLS·권한)', () => {
         `select public.lf_quest_record('${a}', gen_random_uuid(), 'gather', '[{"itemId":"wildflower","quantity":5}]')`,
         `select public.lf_gather_tracked('${a}', '${villageId}', 'x', '{"items":[{"itemId":"wildflower","quantity":5}]}', 60, gen_random_uuid())`,
         `select public.lf_shop_sell_tracked('${a}', '${villageId}', gen_random_uuid(), 'branch', 1)`,
+        `select public.lf_grant_catch_tracked('${a}', '${villageId}', '{"items":[{"itemId":"koi","quantity":1}]}', gen_random_uuid())`,
+        `select public.lf_throw_coin_tracked('${a}', '${villageId}', gen_random_uuid(), 'acorn', 8)`,
         `select * from public.player_quests`,
         `select * from public.quest_events`,
         `select * from public.quest_defs`,
@@ -411,6 +507,7 @@ describe('보안 (RLS·권한)', () => {
     ).rows;
     expect(r).toEqual([
       { name: 'lf_gather_tracked', ok: true, definer: true },
+      { name: 'lf_grant_catch_tracked', ok: true, definer: true },
       { name: 'lf_quest_claim', ok: true, definer: true },
       { name: 'lf_quest_get_state', ok: true, definer: true },
       { name: 'lf_quest_lock', ok: false, definer: false },
@@ -419,6 +516,7 @@ describe('보안 (RLS·권한)', () => {
       { name: 'lf_quest_state_json', ok: false, definer: false },
       { name: 'lf_shop_buy_tracked', ok: true, definer: true },
       { name: 'lf_shop_sell_tracked', ok: true, definer: true },
+      { name: 'lf_throw_coin_tracked', ok: true, definer: true },
     ]);
     const cfg = (await pg.query<{ c: string[] | null }>(`select proconfig as c from pg_proc where proname like 'lf_quest%' or proname like '%_tracked'`)).rows;
     for (const c of cfg) expect(c.c).toContain('search_path=""');

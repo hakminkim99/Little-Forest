@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapSchema } from '@colyseus/schema';
-import { GATHER_RESPAWN_MAX_MS, GATHER_RESPAWN_MIN_MS, GATHER_SPOTS } from '@little-forest/shared';
+import { CHOP_RESPAWN_MAX_MS, CHOP_RESPAWN_MIN_MS, GATHER_RESPAWN_MAX_MS, GATHER_RESPAWN_MIN_MS, GATHER_SPOTS, ORE_ROCK_TABLE, isOreRockKind } from '@little-forest/shared';
 import { GatherSystem } from './gatherSystem';
 
 function setup(randomValue = 0.5) {
@@ -75,8 +75,17 @@ describe('GatherSystem (Stage 5-1)', () => {
     for (const s of GATHER_SPOTS) {
       sys.claim(s.id);
       const ms = sys.confirm(s.id);
-      expect(ms).toBeGreaterThanOrEqual(15_000);
-      expect(ms).toBeLessThanOrEqual(90_000);
+      // 나무 베기(업데이트 4)는 10~30분, 집 안 은색 동전(업데이트 1)은 5~10분, 광석 바위(3-B)는 표대로, 나머지는 15~90초
+      const ore = isOreRockKind(s.kind) ? ORE_ROCK_TABLE[s.kind] : null;
+      const [min, max] = ore
+        ? [ore.respawnMin * 60_000, ore.respawnMax * 60_000]
+        : s.kind === 'chopTree'
+          ? [600_000, 1_800_000]
+          : s.kind === 'silverCoin'
+            ? [300_000, 600_000]
+            : [15_000, 90_000];
+      expect(ms).toBeGreaterThanOrEqual(min);
+      expect(ms).toBeLessThanOrEqual(max);
     }
   });
 
@@ -166,5 +175,44 @@ describe('GatherSystem (Stage 5-1)', () => {
     expect(depleted.size).toBe(0);
     expect(sys.step(Number.MAX_SAFE_INTEGER)).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('GatherSystem — 나무 베기 (업데이트 4)', () => {
+  const chopTree = GATHER_SPOTS.find((s) => s.kind === 'chopTree')!;
+
+  it('베인 나무는 10~30분, 같은 순간의 다른 채집은 15~90초로 따로 정한다', () => {
+    for (const [r, chopMs, otherMs] of [
+      [0, CHOP_RESPAWN_MIN_MS, GATHER_RESPAWN_MIN_MS],
+      [0.999_999_999, CHOP_RESPAWN_MAX_MS, GATHER_RESPAWN_MAX_MS],
+    ] as const) {
+      const { sys, clock } = setup(r);
+      sys.claim(chopTree.id);
+      sys.claim(flower.id);
+      expect(sys.confirm(chopTree.id)).toBe(chopMs);
+      expect(sys.confirm(flower.id)).toBe(otherMs);
+      expect(sys.respawnTimeOf(chopTree.id)).toBe(clock.t + chopMs);
+    }
+  });
+
+  it('베인 나무는 10분이 지나기 전에는 다시 나타나지 않는다. 다시 벨 수도 없다', () => {
+    const { sys, clock, depleted } = setup(0);
+    expect(sys.claim(chopTree.id)).toBe(true);
+    sys.confirm(chopTree.id);
+    expect(sys.claim(chopTree.id)).toBe(false);
+    clock.t += CHOP_RESPAWN_MIN_MS - 1;
+    expect(sys.step()).toEqual([]);
+    expect(depleted.get(chopTree.id)).toBe(true);
+    clock.t += 1;
+    expect(sys.step()).toEqual([chopTree.id]);
+    expect(sys.claim(chopTree.id)).toBe(true);
+  });
+
+  it('주입한 respawnMs 는 장소를 함께 받는다', () => {
+    const seen: string[] = [];
+    const sys = new GatherSystem(new MapSchema<boolean>(), { now: () => 0, random: () => 0, respawnMs: (_r, spot) => (seen.push(spot.kind), 5) });
+    sys.claim(chopTree.id);
+    expect(sys.confirm(chopTree.id)).toBe(5);
+    expect(seen).toEqual(['chopTree']);
   });
 });

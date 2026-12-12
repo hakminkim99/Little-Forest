@@ -13,6 +13,7 @@ import {
 import { palette, pick } from '../../theme/palette';
 import { InstancedParts, SwayClock, type PartInstance } from './InstancedParts';
 import { GatherVisuals } from './GatherVisuals';
+import { TreeEffects, stumpOf, treePartsOf, useTreeChopState } from './ChoppableTrees';
 
 /**
  * 나무·바위·덤불·그루터기·꽃·풀포기·버섯.
@@ -42,7 +43,9 @@ export function Nature() {
     [],
   );
 
-  const parts = useMemo(() => buildNatureInstances(WORLD_PROPS.props), []);
+  // 나무 베기 (업데이트 4): 베인 나무는 그루터기만 — 바뀔 때만 다시 만든다
+  const chop = useTreeChopState();
+  const parts = useMemo(() => buildNatureInstances(WORLD_PROPS.props, chop.hidden, chop.chopped), [chop.hidden, chop.chopped]);
 
   return (
     <group>
@@ -64,11 +67,16 @@ export function Nature() {
       <InstancedParts geometry={geometries.mushroomCap} items={parts.mushroomCaps} />
       {/* 딸 수 있는 꽃·열매·도토리·솔방울 (내가 딴 것은 다시 자랄 때까지 숨김) */}
       <GatherVisuals stem={geometries.stem} bloom={geometries.bloom} fruit={geometries.fruit} />
+      {/* 베일 때 쓰러지는 나무 · 다시 자라는 나무 */}
+      <TreeEffects falling={chop.falling} growing={chop.growing} geometries={geometries} />
     </group>
   );
 }
 
-function buildNatureInstances(props: readonly ScatterProp[]) {
+/**
+ * hidden: 줄기·잎을 그리지 않을 나무 (베였거나 다시 자라는 연출 중), chopped: 그루터기를 그릴 나무 (베인 나무)
+ */
+function buildNatureInstances(props: readonly ScatterProp[], hidden: ReadonlySet<string>, chopped: ReadonlySet<string>) {
   const roundTrunks: PartInstance[] = [];
   const canopies: PartInstance[] = [];
   const canopyTops: PartInstance[] = [];
@@ -82,23 +90,25 @@ function buildNatureInstances(props: readonly ScatterProp[]) {
 
   for (const p of props) {
     const s = p.scale;
+    if ((p.kind === 'roundTree' || p.kind === 'pineTree') && hidden.has(p.id)) {
+      if (chopped.has(p.id)) stumps.push(stumpOf(p));
+      continue;
+    }
     switch (p.kind) {
       case 'roundTree': {
-        const leaf = pick(palette.leaf, p.variant);
-        roundTrunks.push({ x: p.x, z: p.z, scale: s, rotY: p.rotY });
-        canopies.push({ x: p.x, y: 2.0 * s, z: p.z, scale: [s, s * 0.92, s], rotY: p.rotY, color: leaf });
-        const ox = Math.cos(p.rotY) * 0.25 * s;
-        const oz = Math.sin(p.rotY) * 0.25 * s;
-        canopyTops.push({ x: p.x + ox, y: 2.8 * s, z: p.z + oz, scale: s, rotY: p.rotY * 2, color: pick(palette.leaf, p.variant + 1) });
+        const t = treePartsOf(p);
+        roundTrunks.push(t.trunk);
+        canopies.push(t.leaves[0]);
+        canopyTops.push(t.leaves[1]);
         // 열매(사과)는 GatherVisuals 가 그린다 (흔들어서 따면 사라졌다가 다시 열림)
         break;
       }
       case 'pineTree': {
-        const green = pick(palette.pine, p.variant);
-        pineTrunks.push({ x: p.x, z: p.z, scale: s });
-        pine1.push({ x: p.x, y: 1.45 * s, z: p.z, scale: s, rotY: p.rotY, color: green });
-        pine2.push({ x: p.x, y: 2.25 * s, z: p.z, scale: s, rotY: p.rotY + 0.4, color: green });
-        pine3.push({ x: p.x, y: 2.95 * s, z: p.z, scale: s, rotY: p.rotY + 0.8, color: green });
+        const t = treePartsOf(p);
+        pineTrunks.push(t.trunk);
+        pine1.push(t.leaves[0]);
+        pine2.push(t.leaves[1]);
+        pine3.push(t.leaves[2]);
         break;
       }
       case 'rock':

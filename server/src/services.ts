@@ -11,6 +11,7 @@ import { activityRepo, type ActivityRepo } from './db/activityRepo';
 import { homeRepo, type HomeRepo } from './db/homeRepo';
 import { shopRepo, type ShopRepo } from './db/shopRepo';
 import { questRepo, type QuestRepo } from './db/questRepo';
+import { wishRepo, type WishRepo } from './db/wishRepo';
 import { playerRepo, type PlayerRepo } from './db/playerRepo';
 import { villageRepo, type VillageRepo } from './db/villageRepo';
 import type { Db } from './db/db';
@@ -27,6 +28,8 @@ export interface Services {
   homes: HomeRepo;
   /** Stage 5-3: 도토리 상점 */
   shops: ShopRepo;
+  /** 업데이트 1: 분수에 은색 동전 던지기 */
+  wishes: WishRepo;
   /** Stage 5-4: 주민 연속 퀘스트 */
   quests: QuestRepo;
   verifyAccess: AccessVerifier;
@@ -51,5 +54,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), quests: questRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }

@@ -18,7 +18,9 @@ import {
   GARDEN_GROW_MS,
   GARDEN_PLOTS,
   GARDEN_REACH,
-  GATHER_ACTION_MS,
+  gatherActionFor,
+  rollRespawnMsFor,
+  type GatherKind,
   SEED_ITEM,
   SEED_REFILL,
   SEED_REFILL_COOLDOWN_S,
@@ -30,13 +32,13 @@ import {
   gatherReward,
   getCollectible,
   getGatherSpot,
+  gatherSpotSpace,
   getVillager,
   harvestReward,
   pickDialogue,
   plotNeedsWater,
   plotStage,
   rollFish,
-  rollGatherRespawnMs,
   withJosa,
   type ActivityResultEvent,
   type FishBiteEvent,
@@ -52,10 +54,17 @@ import {
   type VillagerAction,
   type VillagerId,
   type VillagerTalkEvent,
+  villageOnlyReason,
+  isOreRockKind,
+  MINE_ACTION_MS,
+  MINE_MOVE_TOLERANCE,
+  MINE_SPACE,
 } from '@little-forest/shared';
 import type { ActivityRepo, GatherResolveResult, GatherResult } from '../../db/activityRepo';
+import type { WishRepo } from '../../db/wishRepo';
 import { GardenPlotState, type PlayerState, type VillageState } from '../schema/VillageState';
 import { GatherSystem } from './gatherSystem';
+import { WishSystem } from './wishSystem';
 import type { VillagerSystem } from './villagerSystem';
 
 /** 테스트에서 기다리는 시간을 줄일 수 있도록 (운영 값은 shared 의 상수) */
@@ -63,13 +72,18 @@ export interface ActivityTiming {
   fishBiteDelayMs: (random: () => number) => number;
   reelWindowMs: number;
   gardenGrowMs: number;
-  /** 채집 장소가 다시 나타나기까지 (운영 = 15~90초 무작위) */
-  gatherRespawnMs: (random: Random) => number;
+  /** 채집 장소가 다시 나타나기까지 (장소 종류별) */
+  gatherRespawnMs: (random: Random, kind: GatherKind) => number;
   /** 채집 저장 응답을 기다리는 최대 시간 (Stage 5-6, 없으면 GATHER_SAVE_TIMEOUT_MS) */
   gatherSaveTimeoutMs?: number;
   /** 저장 결과를 모를 때 n 번째 재확인까지 기다리는 시간 (Stage 5-6, 없으면 gatherRecheckDelayMs) */
   gatherRecheckMs?: (attempt: number) => number;
+  /** 광석 바위 한 번 캐는 시간 (업데이트 3-B, 없으면 MINE_ACTION_MS) */
+  mineActionMs?: number;
 }
+
+/** 광석 캐기 기다림이 끝난 이유: 시간이 다 됨 / 걷기 시작함 / 방을 떠남 */
+type MineWaitEnd = 'done' | 'moved' | 'left';
 
 /** 채집 저장 응답을 이만큼 기다려도 안 오면 "결과를 모름"으로 본다 */
 export const GATHER_SAVE_TIMEOUT_MS = 10_000;
@@ -93,7 +107,7 @@ export const DEFAULT_TIMING: ActivityTiming = {
   fishBiteDelayMs: fishBiteDelay,
   reelWindowMs: FISHING.reelWindowMs,
   gardenGrowMs: GARDEN_GROW_MS,
-  gatherRespawnMs: rollGatherRespawnMs,
+  gatherRespawnMs: (random, kind) => rollRespawnMsFor(kind, random),
 };
 
 /**
@@ -106,6 +120,8 @@ export interface ActivityHost {
   villageId: string;
   state: VillageState;
   repo: ActivityRepo;
+  /** 업데이트 1: 분수에 은색 동전 던지기 (없으면 던질 수 없다) */
+  wishRepo?: WishRepo | null;
   villagers: VillagerSystem;
   timing: ActivityTiming;
   setTimeout(fn: () => void, ms: number): { clear(): void };
@@ -139,8 +155,12 @@ export class Activities {
   /** DB 작업 중인 사람 (sessionId) */
   private busy = new Set<string>();
   private actionTimers = new Map<string, { clear(): void }>();
+  /** 광석 캐는 중인 세션 → 끝나는 타이머와 기다리는 쪽 (업데이트 3-B) */
+  private mining = new Map<string, { timer: { clear(): void }; resolve: (how: MineWaitEnd) => void }>();
   /** 마을 공유 채집 장소 (Stage 5-1) */
   readonly gatherNodes: GatherSystem;
+  /** 업데이트 1: 분수에 은색 동전 던지기 (같은 사람 잠금·동작 표시를 함께 쓴다) */
+  readonly wish: WishSystem;
   /**
    * 저장 결과를 모르는 채집 (사건 id → 시도). 그 장소는 결과가 확인될 때까지 사라진 채로 둔다 (Stage 5-6).
    * 서버 메모리에만 둔다: 방이 닫히거나 서버가 다시 켜지면 모든 장소가 다시 나오는 기존 규칙 그대로.
@@ -152,7 +172,19 @@ export class Activities {
     this.gatherNodes = new GatherSystem(host.state.gatherDepleted, {
       now: () => host.now(),
       random: () => host.random(),
-      respawnMs: (random) => host.timing.gatherRespawnMs(random),
+      respawnMs: (random, spot) => host.timing.gatherRespawnMs(random, spot.kind),
+    });
+    this.wish = new WishSystem({
+      villageId: host.villageId,
+      repo: host.wishRepo ?? null,
+      now: () => host.now(),
+      random: () => host.random(),
+      isFishing: (sessionId) => this.fishing.has(sessionId),
+      begin: (sessionId) => this.begin(sessionId),
+      end: (sessionId) => this.end(sessionId),
+      setAction: (sessionId, player, action, ms) => this.setAction(sessionId, player, action, ms),
+      sendProgress: (userId, progress) => host.sendProgress(userId, progress),
+      saveFailed: (client, message, e) => this.saveFailed(client, message, e),
     });
   }
 
@@ -192,6 +224,8 @@ export class Activities {
   /** 서버 틱마다: 걷기 시작하면 하던 활동을 멈춘다 */
   onTick(sessionId: string, player: PlayerState, client: Client | undefined): void {
     if (!player.moving) return;
+    // 광석 캐기 중이면 캐기를 멈춘다 (결과 알림은 gather 가 보낸다)
+    this.finishMining(sessionId, 'moved');
     if (this.fishing.has(sessionId)) {
       this.stopFishing(sessionId, player);
       client?.send(EVENT.ACTIVITY_RESULT, { kind: 'fish', ok: false, message: '움직여서 낚싯대를 거뒀어요.' } satisfies ActivityResultEvent);
@@ -201,6 +235,7 @@ export class Activities {
   }
 
   removeSession(sessionId: string): void {
+    this.finishMining(sessionId, 'left');
     const s = this.fishing.get(sessionId);
     s?.timers.forEach((t) => t.clear());
     this.fishing.delete(sessionId);
@@ -306,6 +341,8 @@ export class Activities {
         reward,
         newEntries: r.newEntries,
       } satisfies ActivityResultEvent);
+      // 업데이트 2: 여울의 "연못의 비밀 친구" 진행도 (나에게만)
+      if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
     } catch (e) {
       this.saveFailed(client, '잡은 물고기를 저장하지 못했어요. 다시 낚아 주세요.', e);
     } finally {
@@ -321,14 +358,22 @@ export class Activities {
 
   /**
    * 채집 요청 (Stage 5-1). 클라가 보내는 것은 장소 id 뿐이고, 나머지는 모두 서버가 확인·결정한다.
-   * 확인: 공용 정의에 있는 장소인가 → 앉거나 누워 있지 않은가 → 서버 위치로 손이 닿는가
+   * 확인: 공용 정의에 있는 장소인가 → 그 장소가 있는 공간에 지금 있는가(업데이트 1: 집 안 동전은 그 집 안에서만,
+   *      마을 채집물은 마을에서만) → 앉거나 누워 있지 않은가 → 서버 위치로 손이 닿는가
    *      → 하던 활동(낚시·다른 저장)이 없는가 → 지금 나와 있는가(마을 공유).
-   * 마을 안인지는 VillageRoom 이 먼저 확인한다 (집 안이면 여기까지 오지 않는다).
    */
   async gather(client: Client, player: PlayerState, spotId: string): Promise<void> {
     const spot = getGatherSpot(spotId);
     if (!spot) return reject(client, { action: 'gather', reason: '여기에서는 딸 수 있는 게 없어요.' });
-    if (player.furnitureAction) return reject(client, { action: 'gather', reason: '앉거나 누운 채로는 딸 수 없어요.' });
+    const spotSpace = gatherSpotSpace(spot);
+    if (spotSpace !== player.space) {
+      return reject(client, {
+        action: 'gather',
+        reason:
+          spotSpace === '' ? villageOnlyReason(player.space) : spotSpace === MINE_SPACE ? '광산 안에서만 캘 수 있어요.' : '여기에서는 주울 수 있는 게 없어요.',
+      });
+    }
+    if (player.furnitureAction) return reject(client, { action: 'gather', reason: '앉거나 누운 채로는 딸 수 없어요. 먼저 일어나 주세요.' });
     if (Math.hypot(player.x - spot.x, player.z - spot.z) > spot.reach + 0.5) {
       return reject(client, { action: 'gather', reason: '조금 더 가까이 가 주세요.' });
     }
@@ -354,7 +399,7 @@ export class Activities {
       client.send(EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
         ok: false,
-        message: '누군가 먼저 따 갔어요. 조금 지나면 다시 자라요.',
+        message: isOreRockKind(spot.kind) ? '누군가 먼저 캐고 있거나 이미 캤어요. 조금 지나면 다시 생겨요.' : '누군가 먼저 따 갔어요. 조금 지나면 다시 자라요.',
       } satisfies ActivityResultEvent);
       return;
     }
@@ -363,8 +408,33 @@ export class Activities {
     if (isFlower) this.flowerPickAt.set(player.userId, this.host.now());
     try {
       player.rotY = Math.atan2(spot.x - player.x, spot.z - player.z);
-      this.setAction(client.sessionId, player, 'gather', GATHER_ACTION_MS);
+      // 나무 베기는 도끼질(2초), 나머지는 손 뻗기
+      const motion = gatherActionFor(spot.kind);
+      this.setAction(client.sessionId, player, motion.action, motion.ms);
       const reward = gatherReward(spot, () => this.host.random());
+      // 업데이트 3-B: 광석 바위는 곡괭이질이 끝날 때까지(서버 시계) 기다린 뒤에만 보상을 준다.
+      // 바위는 위의 claim 으로 맡아 두었으므로 그동안 다른 사람이 캘 수 없다. 걷거나 떠나면 멈추고 바위는 그대로.
+      if (isOreRockKind(spot.kind)) {
+        const start = { x: player.x, z: player.z };
+        const how = await this.waitMining(client.sessionId);
+        const ok =
+          how === 'done' &&
+          player.connected &&
+          player.space === MINE_SPACE &&
+          Math.hypot(player.x - start.x, player.z - start.z) <= MINE_MOVE_TOLERANCE &&
+          Math.hypot(player.x - spot.x, player.z - spot.z) <= spot.reach + 0.5;
+        if (!ok) {
+          if (player.action === 'mine') this.setAction(client.sessionId, player, '');
+          if (how !== 'left') {
+            client.send(EVENT.ACTIVITY_RESULT, {
+              kind: 'gather',
+              ok: false,
+              message: '움직여서 캐기를 멈췄어요. 바위는 그대로 있어요.',
+            } satisfies ActivityResultEvent);
+          }
+          return; // outcome = 'released' → finally 에서 바위를 되돌린다
+        }
+      }
       // 이 채집 시도 하나의 사건 id (서버가 만든다). 재확인도 같은 id 로 한다
       const eventId = randomUUID();
       let r: GatherResult;
@@ -582,6 +652,22 @@ export class Activities {
     s?.timers.forEach((t) => t.clear());
     this.fishing.delete(sessionId);
     if (player.action === 'fishing' || player.action === 'fishBite') this.setAction(sessionId, player, '');
+  }
+
+  /** 광석 캐기: 정해진 시간이 지나거나(done), 걷기 시작하거나(moved), 방을 떠나면(left) 끝난다 */
+  private waitMining(sessionId: string): Promise<MineWaitEnd> {
+    return new Promise((resolve) => {
+      const timer = this.host.setTimeout(() => this.finishMining(sessionId, 'done'), this.host.timing.mineActionMs ?? MINE_ACTION_MS);
+      this.mining.set(sessionId, { timer, resolve });
+    });
+  }
+
+  private finishMining(sessionId: string, how: MineWaitEnd): void {
+    const m = this.mining.get(sessionId);
+    if (!m) return;
+    this.mining.delete(sessionId);
+    m.timer.clear();
+    m.resolve(how);
   }
 
   /** 캐릭터 동작 표시 (ms 가 있으면 그 뒤 저절로 끝남) */

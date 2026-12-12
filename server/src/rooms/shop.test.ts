@@ -195,6 +195,20 @@ describe('판매·구매', () => {
     await j.room.leave();
   });
 
+  it('업데이트 3-C: 광석을 팔면 정해진 가격으로 도토리가 늘고 가방에서 줄어든다. 가진 것보다 많이는 못 판다', async () => {
+    const m = await newMember('광석장수', 0, { stone: 5, copper_ore: 2, gold_ore: 1, diamond: 1 });
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'stone', quantity: 5 })).toMatchObject({ ok: true, unitPrice: 1, total: 5 });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'copper_ore', quantity: 2 })).toMatchObject({ ok: true, unitPrice: 3, total: 6 });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'gold_ore', quantity: 1 })).toMatchObject({ ok: true, unitPrice: 20, total: 20 });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'diamond', quantity: 2 })).toMatchObject({ ok: false, code: 'not_enough_items' });
+    expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'diamond', quantity: 1 })).toMatchObject({ ok: true, unitPrice: 60, total: 60 });
+    expect(await currency(m.userId)).toBe(91);
+    for (const id of ['stone', 'copper_ore', 'gold_ore', 'diamond']) expect(await qty(m.userId, id), id).toBe(0);
+    await j.room.leave();
+  });
+
   it('보유량보다 많이 팔기·도토리 부족·없는 상품·범위 밖 수량은 거절되고 값이 그대로', async () => {
     const m = await newMember('실수쟁이', 30, { mushroom: 1 });
     const j = await join(m.token);

@@ -5,7 +5,17 @@ import { BRIDGE, BUILDINGS, DECOR, GARDEN, HOME_GATE, PATHS, PLAZA, POND, RIVER,
 import { WORLD_PROPS } from '../world/props';
 import { SPAWN_POINTS } from '../world/spawn';
 import {
+  CHOP_ACTION_MS,
+  CHOP_BRANCH_COUNT,
+  CHOP_RESPAWN_MAX_MS,
+  CHOP_RESPAWN_MIN_MS,
   FISHING,
+  GATHER_ACTION_MS,
+  GATHER_RESPAWN_MAX_MS,
+  GATHER_RESPAWN_MIN_MS,
+  gatherActionFor,
+  rollChopRespawnMs,
+  rollRespawnMsFor,
   GARDEN_GROW_MS,
   GARDEN_PLOTS,
   GATHER_SPOTS,
@@ -60,7 +70,8 @@ describe('채집 장소', () => {
     expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
   });
   it('모든 장소는 근처에 설 수 있는 자리가 있다 (손이 닿음)', () => {
-    for (const s of GATHER_SPOTS) {
+    // 집 안 은색 동전(업데이트 1)은 마을 충돌이 아니라 그 집 안 충돌로 따로 본다 (wish.test.ts)
+    for (const s of GATHER_SPOTS.filter((g) => !g.space)) {
       let ok = false;
       for (let a = 0; a < Math.PI * 2 && !ok; a += 0.3) {
         for (let r = 0.3; r <= s.reach && !ok; r += 0.2) {
@@ -168,7 +179,7 @@ describe('채집 장소 다시 나타나기 (Stage 5-1)', () => {
 
 describe('땅 채집물 (Stage 5-2)', () => {
   const ground = GATHER_SPOTS.filter((s) => isGroundGatherKind(s.kind));
-  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind));
+  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree' && s.kind !== 'silverCoin' && !s.id.startsWith('ore-'));
   const d = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
   it('들꽃·버섯·나뭇가지가 8곳씩, id 는 겹치지 않고 종류 이름으로 시작한다', () => {
@@ -178,7 +189,7 @@ describe('땅 채집물 (Stage 5-2)', () => {
     }
     expect(ground).toHaveLength(24);
     expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
-    expect(GATHER_SPOTS).toHaveLength(178 + 24);
+    expect(GATHER_SPOTS).toHaveLength(178 + 24 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6 + 27);
   });
 
   it('기존 178곳은 id·자리·손 닿는 거리가 그대로다 (main 과 같은 값)', () => {
@@ -207,7 +218,8 @@ describe('땅 채집물 (Stage 5-2)', () => {
       for (const p of SPAWN_POINTS) expect(d(s, p), s.id).toBeGreaterThan(1.4);
       for (const v of VILLAGERS) expect(d(s, v.home), `${s.id} ${v.id}`).toBeGreaterThan(1.4);
       for (const f of WORLD_PROPS.flowers) expect(d(s, f), `${s.id} ${f.id}`).toBeGreaterThan(0.5);
-      for (const o of GATHER_SPOTS) if (o !== s) expect(d(s, o), `${s.id} ${o.id}`).toBeGreaterThan(Math.min(o.reach, s.reach) + 1);
+      // 벨 수 있는 나무(업데이트 4)는 원래 있던 나무라 빼고 본다 — 버섯·나뭇가지는 일부러 나무 그늘에 있다 (가까운 쪽이 먼저 잡힌다)
+      for (const o of GATHER_SPOTS) if (o !== s && o.kind !== 'chopTree') expect(d(s, o), `${s.id} ${o.id}`).toBeGreaterThan(Math.min(o.reach, s.reach) + 1);
     }
   });
 
@@ -295,5 +307,64 @@ describe('새 주민 나루·보리 (Stage 5-2)', () => {
       }
       expect(pickDialogue(id, { ...base, visits: 2, sinceLastTalkMs: 1000 }).join(' ')).toContain('숲지기');
     }
+  });
+});
+
+describe('나무 베기 (업데이트 4)', () => {
+  const chop = GATHER_SPOTS.filter((s) => s.kind === 'chopTree');
+  const props = new Map(WORLD_PROPS.props.map((p) => [p.id, p]));
+
+  it('벨 수 있는 나무는 채집 나무(열매·도토리·솔방울)가 아닌 나머지 둥근 나무·소나무 전부', () => {
+    expect(chop.length).toBeGreaterThan(40);
+    const ids = new Set(GATHER_SPOTS.map((s) => s.id));
+    expect(ids.size).toBe(GATHER_SPOTS.length); // 한 나무가 두 종류로 겹치지 않는다
+    for (const p of WORLD_PROPS.props) {
+      if (p.kind !== 'roundTree' && p.kind !== 'pineTree') continue;
+      expect(getGatherSpot(p.id), p.id).toBeTruthy();
+    }
+    for (const s of chop) {
+      const p = props.get(s.id)!;
+      expect(['roundTree', 'pineTree']).toContain(p.kind);
+      expect(p.kind === 'pineTree' && p.variant === 0).toBe(false);
+      expect(p.kind === 'roundTree' && p.variant === 0).toBe(false);
+      expect(p.kind === 'roundTree' && p.variant === 1 && p.z < -11.5).toBe(false);
+    }
+    // 기존 채집 나무 수는 그대로
+    expect(GATHER_SPOTS.filter((s) => s.kind === 'fruitTree')).toHaveLength(6);
+    expect(GATHER_SPOTS.filter((s) => s.kind === 'oakTree')).toHaveLength(4);
+    expect(GATHER_SPOTS.filter((s) => s.kind === 'pineTree')).toHaveLength(9);
+  });
+
+  it('보상은 나뭇가지 정확히 10개 (난수와 상관없이)', () => {
+    expect(CHOP_BRANCH_COUNT).toBe(10);
+    for (const r of [0, 0.5, 0.999]) expect(gatherReward(chop[0], () => r)).toEqual({ items: [{ itemId: 'branch', quantity: 10 }], currency: 0 });
+  });
+
+  it('다시 자라는 시간은 항상 10~30분 (random 0 / 1 직전 포함)', () => {
+    expect([CHOP_RESPAWN_MIN_MS, CHOP_RESPAWN_MAX_MS]).toEqual([600_000, 1_800_000]);
+    expect(rollChopRespawnMs(() => 0)).toBe(600_000);
+    expect(rollChopRespawnMs(() => 0.999_999_999)).toBe(1_800_000);
+    expect(rollChopRespawnMs(() => 1)).toBe(1_800_000);
+    expect(rollChopRespawnMs(() => -1)).toBe(600_000);
+    for (let i = 0; i < 1000; i++) {
+      const ms = rollChopRespawnMs(Math.random);
+      expect(ms).toBeGreaterThanOrEqual(600_000);
+      expect(ms).toBeLessThanOrEqual(1_800_000);
+    }
+  });
+
+  it('다른 채집은 15~90초 그대로, 나무 베기만 10~30분', () => {
+    expect([GATHER_RESPAWN_MIN_MS, GATHER_RESPAWN_MAX_MS]).toEqual([15_000, 90_000]);
+    for (const kind of ['flower', 'fruitTree', 'berryBush', 'oakTree', 'pineTree', 'wildflower', 'mushroom', 'branch'] as const) {
+      expect(rollRespawnMsFor(kind, () => 0)).toBe(15_000);
+      expect(rollRespawnMsFor(kind, () => 0.999_999_999)).toBe(90_000);
+    }
+    expect(rollRespawnMsFor('chopTree', () => 0)).toBe(600_000);
+  });
+
+  it('도끼질 동작은 2초, 다른 채집은 기존 손 뻗기', () => {
+    expect(gatherActionFor('chopTree')).toEqual({ action: 'chop', ms: CHOP_ACTION_MS });
+    expect(CHOP_ACTION_MS).toBe(2000);
+    expect(gatherActionFor('flower')).toEqual({ action: 'gather', ms: GATHER_ACTION_MS });
   });
 });

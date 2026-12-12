@@ -68,8 +68,14 @@ export function activityRepo(db: Db) {
     // Stage 5-6: 응답을 못 받은 채집 시도의 결과 확인. 저장되지 않았으면 그 사건 id 를 "지급하지 않음"으로 확정한다
     resolveGather: (userId: string, eventId: string, spotId: string) =>
       db.rpc<GatherResolveResult>('lf_gather_resolve', { p_user: userId, p_event: eventId, p_spot: spotId }),
-    grantCatch: (userId: string, villageId: string, reward: Reward) =>
-      db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress }>>('lf_grant_catch', { p_user: userId, p_village: villageId, p_reward: reward }),
+    // 업데이트 2: 낚시 지급과 퀘스트 기록('fish')을 한 트랜잭션으로. 사건 id 는 서버가 만든다 (진행도는 한 번만)
+    grantCatch: (userId: string, villageId: string, reward: Reward, eventId: string = randomUUID()) =>
+      db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress; quest?: QuestState }>>('lf_grant_catch_tracked', {
+        p_user: userId,
+        p_village: villageId,
+        p_reward: reward,
+        p_event: eventId,
+      }),
     gardenGet: (villageId: string) => db.rpc<Result<{ now: number; plots: GardenPlot[] }>>('lf_garden_get', { p_village: villageId }),
     gardenPlant: (userId: string, villageId: string, plotId: string, seedItem: string, flowerId: string) =>
       db.rpc<Result<{ plot: GardenPlot; progress: PlayerProgress }>>('lf_garden_plant', {

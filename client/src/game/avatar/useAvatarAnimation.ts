@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { MOVE_SPEED, jumpProgress, type Emote } from '@little-forest/shared';
+import { MINE_ACTION_MS, MOVE_SPEED, jumpProgress, type Emote } from '@little-forest/shared';
 import type { AnimalKind, AvatarMotionRef } from './types';
 
 /** 애니메이션으로 움직일 몸의 부분들 (모델이 ref 로 채워 준다) */
@@ -20,10 +20,14 @@ export interface AvatarRig {
   /** 손에 드는 도구 (활동할 때만 보임) */
   rod: THREE.Group | null;
   can: THREE.Group | null;
+  /** 도끼 (나무 베기, 업데이트 4) */
+  axe: THREE.Group | null;
+  /** 곡괭이 (업데이트 3-B 광석 캐기) */
+  pick: THREE.Group | null;
 }
 
 export function createEmptyRig(): AvatarRig {
-  return { root: null, body: null, head: null, eyes: null, armL: null, armR: null, legL: null, legR: null, earL: null, earR: null, tail: null, rod: null, can: null };
+  return { root: null, body: null, head: null, eyes: null, armL: null, armR: null, legL: null, legR: null, earL: null, earR: null, tail: null, rod: null, can: null, axe: null, pick: null };
 }
 
 /**
@@ -46,6 +50,8 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     poseTime: 0,
     lastEmote: '' as Emote | '',
     lastAction: '',
+    /** 도끼질 자세에 든 도구: 나무 베기 = 도끼, 광석 캐기 = 곡괭이 (동작이 끝나 자세가 풀리는 동안에도 유지) */
+    tool: 'axe' as 'axe' | 'pick',
     actionTime: 0,
     /** 몸이 바라보는 방향(월드)과 회전 속도 — 돌 때 몸을 살짝 기울인다 */
     lastYaw: null as number | null,
@@ -138,6 +144,8 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     if (action !== s.lastAction) {
       s.lastAction = action;
       s.actionTime = 0;
+      if (action === 'chop') s.tool = 'axe';
+      else if (action === 'mine') s.tool = 'pick';
     }
     s.actionTime += dt;
     const actionPose = ACTION_POSE[action];
@@ -149,7 +157,7 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
       s.pose[key] += (target - s.pose[key]) * blend;
     }
     applyPoses(rig, s.pose, t, s.poseTime);
-    applyActionPoses(rig, s.pose, t, s.actionTime, action === 'fishBite');
+    applyActionPoses(rig, s.pose, t, s.actionTime, action === 'fishBite', s.tool === 'pick' ? MINE_SWING_S : CHOP_SWING_S);
     // 가구 자세: 걷기·대기·감정·활동 자세 위에 마지막으로 덮는다 (우선순위가 가장 높음)
     const seatBlend = 1 - Math.exp(-8 * dt);
     s.seated += ((furniture === 'sit' ? 1 : 0) - s.seated) * seatBlend;
@@ -163,6 +171,8 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     // 도구는 그 활동을 할 때만 손에 든다
     if (rig.rod) rig.rod.visible = s.pose.fish > 0.3;
     if (rig.can) rig.can.visible = s.pose.water > 0.3;
+    if (rig.axe) rig.axe.visible = s.pose.chop > 0.3 && s.tool === 'axe';
+    if (rig.pick) rig.pick.visible = s.pose.chop > 0.3 && s.tool === 'pick';
     const squint = Math.max(s.pose.laugh, s.pose.dance * 0.6, s.pose.cheer);
     const closed = Math.max(s.pose.nap, s.pose.stretch * 0.9);
 
@@ -263,15 +273,19 @@ function applyJumpPose(rig: AvatarRig, j: number, t: number) {
 
 type BodyEmote = 'wave' | 'laugh' | 'dance' | 'sit';
 /** 활동·주민 행동 자세 (8단계) */
-type ActionPose = 'fish' | 'gather' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap';
+type ActionPose = 'fish' | 'gather' | 'chop' | 'throwCoin' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap';
 type Pose = BodyEmote | ActionPose;
-const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap'];
+const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'chop', 'throwCoin', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap'];
 
 /** 서버가 보낸 action 이름 → 자세 */
 const ACTION_POSE: Record<string, Pose | undefined> = {
   fishing: 'fish',
   fishBite: 'fish',
   gather: 'gather',
+  chop: 'chop',
+  // 업데이트 3-B: 광석 캐기는 도끼질과 같은 자세로 곡괭이를 세 번 내려친다
+  mine: 'chop',
+  throwCoin: 'throwCoin',
   plant: 'plant',
   water: 'water',
   harvest: 'cheer',
@@ -285,6 +299,12 @@ const ACTION_POSE: Record<string, Pose | undefined> = {
 };
 
 const mix = (from: number, to: number, k: number) => from + (to - from) * k;
+/** 도끼질 한 번의 길이 (초). 나무 베기 동작 2초 동안 세 번 */
+export const CHOP_SWING_S = 0.65;
+/** 곡괭이질 한 번의 길이 (초). 광석 캐기 동작(2.4초) 동안 세 번 — 바위에 금이 가는 시각과 맞춘다 */
+export const MINE_SWING_S = MINE_ACTION_MS / 3 / 1000;
+/** 동전 던지기 (업데이트 1): 팔을 뒤로 젖혔다가 이 시각(초)에 앞으로 휙 — 동전이 손을 떠나는 순간 */
+export const COIN_RELEASE_S = 0.42;
 
 /**
  * 감정 표현 자세를 기본 동작(걷기·대기) 위에 섞는다.
@@ -353,7 +373,7 @@ function applyPoses(rig: AvatarRig, pose: Record<Pose, number>, t: number, since
  * 활동·주민 행동 자세.
  * 팔은 rotation.x 를 음수로 하면 앞으로 들린다 (-1.6 ≈ 수평으로 앞).
  */
-function applyActionPoses(rig: AvatarRig, pose: Record<Pose, number>, t: number, since: number, bite: boolean) {
+function applyActionPoses(rig: AvatarRig, pose: Record<Pose, number>, t: number, since: number, bite: boolean, swingS = CHOP_SWING_S) {
   const { root, body, head, armL, armR, legL, legR, earL, earR } = rig;
 
   // 낚시: 두 손으로 낚싯대를 앞으로. 입질이 오면 낚싯대가 파르르
@@ -379,6 +399,43 @@ function applyActionPoses(rig: AvatarRig, pose: Record<Pose, number>, t: number,
     if (armL) armL.rotation.x = mix(armL.rotation.x, -1.2 - pick, ga);
     if (body) body.rotation.x = mix(body.rotation.x, 0.15, ga);
     if (head) head.rotation.x = mix(head.rotation.x, 0.2, ga);
+  }
+
+  // 나무 베기 (업데이트 4): 두 손으로 도끼를 머리 위로 들었다가 쿵! 세 번 내려친다 (한 번에 약 0.65초)
+  const ch0 = pose.chop;
+  if (ch0 > 0.001) {
+    const phase = (since % swingS) / swingS; // 0~1
+    // 0~0.6: 천천히 들어 올림, 0.6~0.75: 빠르게 내려침, 나머지: 잠깐 멈춤
+    const up = phase < 0.6 ? phase / 0.6 : phase < 0.75 ? 1 - (phase - 0.6) / 0.15 : 0;
+    const eased = up * up * (3 - 2 * up);
+    const armX = mix(-0.7, -2.7, eased);
+    if (armR) {
+      armR.rotation.x = mix(armR.rotation.x, armX, ch0);
+      armR.rotation.z = mix(armR.rotation.z, 0.15, ch0);
+    }
+    if (armL) {
+      armL.rotation.x = mix(armL.rotation.x, armX + 0.1, ch0);
+      armL.rotation.z = mix(armL.rotation.z, -0.15, ch0);
+    }
+    if (body) body.rotation.x = mix(body.rotation.x, mix(0.22, -0.12, eased), ch0);
+    if (head) head.rotation.x = mix(head.rotation.x, 0.15, ch0);
+  }
+
+  // 동전 던지기 (업데이트 1): 오른팔을 뒤로 젖혔다가 분수 쪽으로 휙 튕겨 던지고, 잠깐 손을 앞으로 둔 채 바라본다
+  const tc = pose.throwCoin;
+  if (tc > 0.001) {
+    const wind = Math.min(since / 0.3, 1); // 0~0.3초: 뒤로 젖히기
+    const fling = since < 0.3 ? 0 : Math.min((since - 0.3) / (COIN_RELEASE_S - 0.3 + 0.06), 1); // 앞으로 휙
+    const back = wind * wind * (3 - 2 * wind);
+    const fwd = fling * fling * (3 - 2 * fling);
+    const armX = mix(mix(-0.2, 0.75, back), -2.05, fwd);
+    if (armR) {
+      armR.rotation.x = mix(armR.rotation.x, armX, tc);
+      armR.rotation.z = mix(armR.rotation.z, 0.25, tc);
+    }
+    if (armL) armL.rotation.x = mix(armL.rotation.x, mix(0, -0.6, back) * (1 - fwd) + 0.25 * fwd, tc);
+    if (body) body.rotation.x = mix(body.rotation.x, mix(-0.1 * back, 0.14, fwd), tc);
+    if (head) head.rotation.x = mix(head.rotation.x, mix(-0.12, 0.05, fwd), tc);
   }
 
   // 심기: 쪼그려 앉아 두 손으로 흙을 토닥토닥

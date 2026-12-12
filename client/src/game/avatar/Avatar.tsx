@@ -8,6 +8,9 @@ import { NameTag } from './NameTag';
 import { EmoteBubble } from './EmoteBubble';
 import { ChatBubble } from './ChatBubble';
 import type { ChatBubble as ChatBubbleData } from '../../social/socialStore';
+import { playSfx } from '../../sound/soundscape';
+import { CHOP_SWING_S } from './useAvatarAnimation';
+import { CoinToss } from './CoinToss';
 
 interface AvatarProps {
   appearance: ModelAppearance;
@@ -106,6 +109,10 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
         </group>
         {fishing && <FishingLine bite={action === 'fishBite'} />}
         {action === 'water' && <WaterDrops />}
+        {/* 나무 베기: 내 캐릭터가 도끼를 내려칠 때마다 쿵 (다른 사람 도끼 소리는 내지 않는다) */}
+        {action === 'chop' && isLocal && <ChopThuds />}
+        {/* 분수에 동전 던지기 (업데이트 1): 모두의 화면에서 동전이 포물선으로 날아가 퐁 */}
+        {action === 'throwCoin' && <CoinToss isLocal={isLocal} />}
         {/* 이름표·말풍선: 앉으면 같이 올라가고, 누우면 얼굴 위로 내려온다 (눕지는 않음) */}
         <group ref={tags}>
           {showName && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} />}
@@ -232,4 +239,20 @@ function WaterDrops() {
       ))}
     </group>
   );
+}
+
+/** 도끼를 내려치는 순간(한 번의 0.6~0.75 구간)마다 쿵 소리. 동작 시간(2초) 동안 세 번 */
+function ChopThuds() {
+  const start = useRef<number | null>(null);
+  const played = useRef(0);
+  useFrame(({ clock }) => {
+    if (start.current === null) start.current = clock.elapsedTime;
+    const since = clock.elapsedTime - start.current;
+    const hitAt = (n: number) => n * CHOP_SWING_S + CHOP_SWING_S * 0.72;
+    if (played.current < 3 && since >= hitAt(played.current)) {
+      played.current += 1;
+      playSfx('chop');
+    }
+  });
+  return null;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { findPlaceAt, getHouseInterior } from '@little-forest/shared';
+import { findPlaceAt, getHouseInterior, isMineSpace } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { interiorPlaceName } from '../../net/guestHomeStore';
@@ -25,6 +25,8 @@ const PORTRAIT_DISTANCE = 12;
 const INDOOR_VIEW = { pitch: 0.72, distance: 8.5 };
 const INDOOR_PORTRAIT_DISTANCE = 10;
 const VILLAGE_LIMITS = { pitchMin: PITCH_MIN, pitchMax: PITCH_MAX, distMin: DIST_MIN, distMax: DIST_MAX };
+/** 광산 안에서 화면 위에 보이는 장소 이름 */
+const MINE_PLACE_NAME = '⛏️ 광산';
 const INDOOR_LIMITS = { pitchMin: 0.5, pitchMax: 1.25, distMin: 3.5, distMax: 11.5 };
 
 /**
@@ -128,8 +130,11 @@ export function CameraRig() {
     if (cameraFocus.follow) focus.copy(cameraFocus.follow.position);
 
     // 마을 ↔ 집 안: 모드마다 시점을 따로 둔다. 들어갈 때 마을 시점을 기억했다가 나올 때 그대로 되돌린다
-    const interior = getHouseInterior(useNetworkStore.getState().selfSpace);
-    const indoor = interior !== null;
+    const selfSpace = useNetworkStore.getState().selfSpace;
+    const interior = getHouseInterior(selfSpace);
+    // 업데이트 3-A: 광산도 실내처럼 가까운 시점 (벽이 낮은 동굴이라 같은 각도로 내려다본다)
+    const inMine = isMineSpace(selfSpace);
+    const indoor = interior !== null || inMine;
     let snap = cameraFocus.snapRequested;
     cameraFocus.snapRequested = false;
     if (indoor !== indoorMode.current) {
@@ -204,7 +209,9 @@ export function CameraRig() {
     // 현재 장소 이름 (UI 리렌더를 줄이려고 0.25초마다)
     if (clock.elapsedTime - lastPlaceCheck.current > 0.25) {
       lastPlaceCheck.current = clock.elapsedTime;
-      setPlaceName(interior ? interiorPlaceName(interior.id, interior.building.name) : (findPlaceAt(focus.x, focus.z)?.name ?? null));
+      setPlaceName(
+        interior ? interiorPlaceName(interior.id, interior.building.name) : inMine ? MINE_PLACE_NAME : (findPlaceAt(focus.x, focus.z)?.name ?? null),
+      );
     }
 
     if (import.meta.env.DEV) {

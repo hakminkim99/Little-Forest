@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react';
-import { CURRENCY, SHOP_KEEPER_ID, getQuest, getVillager, questInteraction, type PlayerQuest, type QuestDef } from '@little-forest/shared';
+import { CURRENCY, SHOP_KEEPER_ID, fillQuestName, getQuest, getVillager, questInteraction, type PlayerQuest, type QuestDef } from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
 import { acceptQuest, claimQuest, closeQuestPanel, nextQuestFromSameVillager } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
@@ -41,6 +41,8 @@ export function QuestPanel() {
   const pending = useQuestStore((s) => s.pending);
   const notice = useQuestStore((s) => s.notice);
   const online = useNetworkStore((s) => s.status === 'connected');
+  // 대사 속 {name} → 내 이름 (업데이트 2: 모모의 부탁처럼 이름을 부르는 대사)
+  const myName = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.name ?? '');
   if (!panel) return null;
   const def = getVillager(panel.villagerId);
   const it = questInteraction(state, panel.villagerId);
@@ -55,6 +57,7 @@ export function QuestPanel() {
   else if (panel.mode === 'claim') lines = [quest.readyLine];
   else if (panel.mode === 'thanks') lines = [quest.afterClaim];
   else lines = [quest.inProgress];
+  lines = lines.map((l) => fillQuestName(l, myName));
 
   return (
     <div className="dialogue-wrap">

@@ -289,6 +289,11 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.GATHER, { spotId });
   }
 
+  /** 업데이트 1: 광장 분수에 은색 동전 던지기 (거리·개수·멘트는 서버가 정해 ACTIVITY_RESULT 로 답한다) */
+  throwCoin(): boolean {
+    return this.sendIfConnected(MESSAGE.THROW_COIN, {});
+  }
+
   /** Stage 5-3: 포근이의 상점 열기 (서버가 거리·공간을 확인하고 SHOP_STATE 로 답한다) */
   shopOpen(): boolean {
     return this.sendIfConnected(MESSAGE.SHOP_OPEN, {});
@@ -329,6 +334,15 @@ export class VillageConnection {
   /** 집에서 마을로 나가기 요청 (공용 집·개인 집 모두) */
   exitHouse(): boolean {
     return this.sendIfConnected(MESSAGE.EXIT_HOUSE);
+  }
+
+  /** 업데이트 3-A: 광산에 들어가기 / 마을로 나가기 요청 (내용 없음 — 입구·출구 앞인지는 서버가 확인하고 SPACE_RESULT 로 답한다) */
+  enterMine(): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_MINE);
+  }
+
+  exitMine(): boolean {
+    return this.sendIfConnected(MESSAGE.EXIT_MINE);
   }
 
   /** 가구의 몇 번 자리에 앉기·눕기 요청 (위치·방향·높이는 서버가 공용 가구 데이터로 정한다) */

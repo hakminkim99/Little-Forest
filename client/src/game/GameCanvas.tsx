@@ -19,6 +19,8 @@ import { SceneReady } from './SceneReady';
 import { useUiStore } from '../store/uiStore';
 import { useCurrentInterior } from './space/useCurrentInterior';
 import { HomeGate } from './world/places/HomeGate';
+import { MineCave } from './world/mine/MineCave';
+import { MineEntrance } from './world/mine/MineEntrance';
 import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
 
 /**
@@ -29,7 +31,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const showColliders = useUiStore((s) => s.showColliders);
   // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
-  const { interior, indoors } = useCurrentInterior();
+  const { interior, indoors, mine } = useCurrentInterior();
   const editingId = useHiddenFurnitureId();
   const hiddenFurnitureId = interior && isHomeSpace(interior.id) ? editingId : null;
 
@@ -41,12 +43,13 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }}
       onCreated={({ gl }) => gl.setClearColor(palette.skyHorizon)}
     >
-      {indoors ? <color attach="background" args={[INTERIOR_BACKDROP]} /> : <fog attach="fog" args={[palette.fog, 70, 170]} />}
+      {indoors ? <color attach="background" args={[mine ? palette.mineHole : INTERIOR_BACKDROP]} /> : <fog attach="fog" args={[palette.fog, 70, 170]} />}
       <group visible={!indoors}>
         <SkyDome />
         <Clouds />
         <World />
         <HomeGate />
+        <MineEntrance />
       </group>
       {!indoors && <Lighting />}
       {!indoors && <PlacedDecorations />}
@@ -59,6 +62,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
           hiddenFurnitureId={hiddenFurnitureId}
         />
       )}
+      {/* 업데이트 3-A: 광산 동굴 (광산 안에 있을 때만) */}
+      {mine && <MineCave />}
       {/* 개인 집 4-4단계: 꾸미기 미리 보기 (내 집 안에서 편집 중일 때만) */}
       {interior && isHomeSpace(interior.id) && <HomeEditPreview interior={interior} />}
       {/* 순서 중요: 캐릭터가 먼저 움직이고 카메라가 같은 프레임에 따라간다 */}

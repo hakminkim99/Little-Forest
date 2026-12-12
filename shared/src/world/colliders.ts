@@ -6,6 +6,7 @@ import { PLAYER_RADIUS, WORLD } from '../constants';
 import { densifyPolyline, localToWorld, worldToLocal } from '../math';
 import { BRIDGE, BUILDINGS, DECOR, DECOR_COLLIDERS, GARDEN, HOME_GATE, HOME_GATE_POST_R, HOME_GATE_POST_X, PLAZA, POND, RIVER } from './layout';
 import { PROP_COLLIDER_RADIUS, WORLD_PROPS, type GeneratedWorldProps } from './props';
+import { MINE_ENTRANCE_COLLIDER } from './mine';
 
 export type ColliderTag = 'building' | 'tree' | 'rock' | 'bush' | 'stump' | 'water' | 'fountain' | 'decor' | 'garden' | 'bridgeRail' | 'wall' | 'furniture';
 
@@ -52,6 +53,9 @@ export function buildWorldColliders(worldProps: GeneratedWorldProps = WORLD_PROP
     if (shape.type === 'circle') colliders.push({ type: 'circle', x: d.x, z: d.z, r: shape.r, tag: 'decor' });
     else colliders.push({ type: 'box', x: d.x, z: d.z, hw: shape.hw, hd: shape.hd, rotY: d.rotY, tag: 'decor' });
   }
+
+  // 광산 입구 바위 언덕 (업데이트 3-A). 굴 앞은 비어 있어 다가갈 수 있다
+  colliders.push(MINE_ENTRANCE_COLLIDER);
 
   // 개인 집 입구의 두 기둥 (문 사이는 지나갈 수 있다)
   for (const side of [-1, 1]) {
