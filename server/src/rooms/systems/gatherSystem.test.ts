@@ -75,9 +75,10 @@ describe('GatherSystem (Stage 5-1)', () => {
     for (const s of GATHER_SPOTS) {
       sys.claim(s.id);
       const ms = sys.confirm(s.id);
-      // 나무 베기(업데이트 4)만 10~30분
-      expect(ms).toBeGreaterThanOrEqual(s.kind === 'chopTree' ? 600_000 : 15_000);
-      expect(ms).toBeLessThanOrEqual(s.kind === 'chopTree' ? 1_800_000 : 90_000);
+      // 나무 베기(업데이트 4)는 10~30분, 집 안 은색 동전(업데이트 1)은 5~10분, 나머지는 15~90초
+      const [min, max] = s.kind === 'chopTree' ? [600_000, 1_800_000] : s.kind === 'silverCoin' ? [300_000, 600_000] : [15_000, 90_000];
+      expect(ms).toBeGreaterThanOrEqual(min);
+      expect(ms).toBeLessThanOrEqual(max);
     }
   });
 

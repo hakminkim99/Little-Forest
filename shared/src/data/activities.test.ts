@@ -70,7 +70,8 @@ describe('채집 장소', () => {
     expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
   });
   it('모든 장소는 근처에 설 수 있는 자리가 있다 (손이 닿음)', () => {
-    for (const s of GATHER_SPOTS) {
+    // 집 안 은색 동전(업데이트 1)은 마을 충돌이 아니라 그 집 안 충돌로 따로 본다 (wish.test.ts)
+    for (const s of GATHER_SPOTS.filter((g) => !g.space)) {
       let ok = false;
       for (let a = 0; a < Math.PI * 2 && !ok; a += 0.3) {
         for (let r = 0.3; r <= s.reach && !ok; r += 0.2) {
@@ -178,7 +179,7 @@ describe('채집 장소 다시 나타나기 (Stage 5-1)', () => {
 
 describe('땅 채집물 (Stage 5-2)', () => {
   const ground = GATHER_SPOTS.filter((s) => isGroundGatherKind(s.kind));
-  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree');
+  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree' && s.kind !== 'silverCoin');
   const d = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
   it('들꽃·버섯·나뭇가지가 8곳씩, id 는 겹치지 않고 종류 이름으로 시작한다', () => {
@@ -188,7 +189,7 @@ describe('땅 채집물 (Stage 5-2)', () => {
     }
     expect(ground).toHaveLength(24);
     expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
-    expect(GATHER_SPOTS).toHaveLength(178 + 24 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length);
+    expect(GATHER_SPOTS).toHaveLength(178 + 24 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6);
   });
 
   it('기존 178곳은 id·자리·손 닿는 거리가 그대로다 (main 과 같은 값)', () => {

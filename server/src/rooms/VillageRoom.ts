@@ -99,6 +99,7 @@ import { AccessDeniedError, type AccessVerifier, type VerifiedAccess } from '../
 import type { ActivityRepo } from '../db/activityRepo';
 import type { HomeRepo } from '../db/homeRepo';
 import type { ShopRepo } from '../db/shopRepo';
+import type { WishRepo } from '../db/wishRepo';
 import type { QuestRepo } from '../db/questRepo';
 import type { PlacedDecorationRow, PlayerRepo } from '../db/playerRepo';
 import { DecorationState, PlayerState, VillageState } from './schema/VillageState';
@@ -245,6 +246,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static homeRepo: HomeRepo | null = null;
   /** Stage 5-3: 도토리 상점 */
   static shopRepo: ShopRepo | null = null;
+  /** 업데이트 1: 분수에 은색 동전 던지기 */
+  static wishRepo: WishRepo | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 */
   static questRepo: QuestRepo | null = null;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
@@ -427,9 +430,14 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       const player = this.activePlayer(client);
       if (player) this.activities.cancelFishing(client, player);
     }),
+    // 업데이트 1: 집 안 은색 동전도 같은 메시지 → 공간(마을/그 집) 확인은 Activities.gather 가 장소 정의로 한다
     [MESSAGE.GATHER]: validate(GatherSchema, (client: Client, { spotId }) => {
-      const player = this.villagePlayer(client, 'gather');
+      const player = this.activePlayer(client);
       if (player) void this.activities.gather(client, player, spotId).catch((e) => console.error('[gather]', e));
+    }),
+    [MESSAGE.THROW_COIN]: validate(EmptySchema, (client: Client) => {
+      const player = this.villagePlayer(client, 'wish');
+      if (player) void this.activities.wish.throwCoin(client, player).catch((e) => console.error('[wish]', e));
     }),
     [MESSAGE.GARDEN]: validate(GardenSchema, (client: Client, { plotId, action }) => {
       const player = this.villagePlayer(client, 'garden');
@@ -507,6 +515,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       villageId: this.villageId,
       state: this.state,
       repo: VillageRoom.activityRepo,
+      wishRepo: VillageRoom.wishRepo,
       villagers: this.villagers,
       timing: VillageRoom.timing,
       setTimeout: (fn, ms) => this.clock.setTimeout(fn, ms),

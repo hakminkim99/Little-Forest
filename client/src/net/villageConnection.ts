@@ -289,6 +289,11 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.GATHER, { spotId });
   }
 
+  /** 업데이트 1: 광장 분수에 은색 동전 던지기 (거리·개수·멘트는 서버가 정해 ACTIVITY_RESULT 로 답한다) */
+  throwCoin(): boolean {
+    return this.sendIfConnected(MESSAGE.THROW_COIN, {});
+  }
+
   /** Stage 5-3: 포근이의 상점 열기 (서버가 거리·공간을 확인하고 SHOP_STATE 로 답한다) */
   shopOpen(): boolean {
     return this.sendIfConnected(MESSAGE.SHOP_OPEN, {});

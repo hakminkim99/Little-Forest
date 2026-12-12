@@ -39,6 +39,10 @@ export const palette = {
   bank: '#ead9ad',
   lily: '#8fcf88',
 
+  // 업데이트 1: 은색 동전 (밝은 회색 + 약한 금속 광택)
+  silverCoin: '#d9dee6',
+  silverCoinShine: '#ffffff',
+
   // 나무
   trunk: '#a9785a',
   leaf: ['#8fd07c', '#a5da80', '#7fc79a', '#b8de7c'],

@@ -32,6 +32,7 @@ import {
   gatherReward,
   getCollectible,
   getGatherSpot,
+  gatherSpotSpace,
   getVillager,
   harvestReward,
   pickDialogue,
@@ -55,8 +56,10 @@ import {
   type VillagerTalkEvent,
 } from '@little-forest/shared';
 import type { ActivityRepo, GatherResolveResult, GatherResult } from '../../db/activityRepo';
+import type { WishRepo } from '../../db/wishRepo';
 import { GardenPlotState, type PlayerState, type VillageState } from '../schema/VillageState';
 import { GatherSystem } from './gatherSystem';
+import { WishSystem } from './wishSystem';
 import type { VillagerSystem } from './villagerSystem';
 
 /** 테스트에서 기다리는 시간을 줄일 수 있도록 (운영 값은 shared 의 상수) */
@@ -64,7 +67,6 @@ export interface ActivityTiming {
   fishBiteDelayMs: (random: () => number) => number;
   reelWindowMs: number;
   gardenGrowMs: number;
-  /** 채집 장소가 다시 나타나기까지 (운영 = 15~90초 무작위) */
   /** 채집 장소가 다시 나타나기까지 (장소 종류별) */
   gatherRespawnMs: (random: Random, kind: GatherKind) => number;
   /** 채집 저장 응답을 기다리는 최대 시간 (Stage 5-6, 없으면 GATHER_SAVE_TIMEOUT_MS) */
@@ -108,6 +110,8 @@ export interface ActivityHost {
   villageId: string;
   state: VillageState;
   repo: ActivityRepo;
+  /** 업데이트 1: 분수에 은색 동전 던지기 (없으면 던질 수 없다) */
+  wishRepo?: WishRepo | null;
   villagers: VillagerSystem;
   timing: ActivityTiming;
   setTimeout(fn: () => void, ms: number): { clear(): void };
@@ -143,6 +147,8 @@ export class Activities {
   private actionTimers = new Map<string, { clear(): void }>();
   /** 마을 공유 채집 장소 (Stage 5-1) */
   readonly gatherNodes: GatherSystem;
+  /** 업데이트 1: 분수에 은색 동전 던지기 (같은 사람 잠금·동작 표시를 함께 쓴다) */
+  readonly wish: WishSystem;
   /**
    * 저장 결과를 모르는 채집 (사건 id → 시도). 그 장소는 결과가 확인될 때까지 사라진 채로 둔다 (Stage 5-6).
    * 서버 메모리에만 둔다: 방이 닫히거나 서버가 다시 켜지면 모든 장소가 다시 나오는 기존 규칙 그대로.
@@ -155,6 +161,18 @@ export class Activities {
       now: () => host.now(),
       random: () => host.random(),
       respawnMs: (random, spot) => host.timing.gatherRespawnMs(random, spot.kind),
+    });
+    this.wish = new WishSystem({
+      villageId: host.villageId,
+      repo: host.wishRepo ?? null,
+      now: () => host.now(),
+      random: () => host.random(),
+      isFishing: (sessionId) => this.fishing.has(sessionId),
+      begin: (sessionId) => this.begin(sessionId),
+      end: (sessionId) => this.end(sessionId),
+      setAction: (sessionId, player, action, ms) => this.setAction(sessionId, player, action, ms),
+      sendProgress: (userId, progress) => host.sendProgress(userId, progress),
+      saveFailed: (client, message, e) => this.saveFailed(client, message, e),
     });
   }
 
@@ -323,14 +341,21 @@ export class Activities {
 
   /**
    * 채집 요청 (Stage 5-1). 클라가 보내는 것은 장소 id 뿐이고, 나머지는 모두 서버가 확인·결정한다.
-   * 확인: 공용 정의에 있는 장소인가 → 앉거나 누워 있지 않은가 → 서버 위치로 손이 닿는가
+   * 확인: 공용 정의에 있는 장소인가 → 그 장소가 있는 공간에 지금 있는가(업데이트 1: 집 안 동전은 그 집 안에서만,
+   *      마을 채집물은 마을에서만) → 앉거나 누워 있지 않은가 → 서버 위치로 손이 닿는가
    *      → 하던 활동(낚시·다른 저장)이 없는가 → 지금 나와 있는가(마을 공유).
-   * 마을 안인지는 VillageRoom 이 먼저 확인한다 (집 안이면 여기까지 오지 않는다).
    */
   async gather(client: Client, player: PlayerState, spotId: string): Promise<void> {
     const spot = getGatherSpot(spotId);
     if (!spot) return reject(client, { action: 'gather', reason: '여기에서는 딸 수 있는 게 없어요.' });
-    if (player.furnitureAction) return reject(client, { action: 'gather', reason: '앉거나 누운 채로는 딸 수 없어요.' });
+    const spotSpace = gatherSpotSpace(spot);
+    if (spotSpace !== player.space) {
+      return reject(client, {
+        action: 'gather',
+        reason: spotSpace === '' ? '집 안에서는 할 수 없어요. 마을에 나가서 해 주세요.' : '여기에서는 주울 수 있는 게 없어요.',
+      });
+    }
+    if (player.furnitureAction) return reject(client, { action: 'gather', reason: '앉거나 누운 채로는 딸 수 없어요. 먼저 일어나 주세요.' });
     if (Math.hypot(player.x - spot.x, player.z - spot.z) > spot.reach + 0.5) {
       return reject(client, { action: 'gather', reason: '조금 더 가까이 가 주세요.' });
     }

@@ -43,6 +43,7 @@ export function createGameServer(env: ServerEnv, services: Services) {
   VillageRoom.activityRepo = services.activities;
   VillageRoom.homeRepo = services.homes;
   VillageRoom.shopRepo = services.shops;
+  VillageRoom.wishRepo = services.wishes;
   VillageRoom.questRepo = services.quests;
   restrictCors(env.CLIENT_ORIGINS);
 

@@ -170,7 +170,8 @@ export interface GardenMessage {
 
 /** S→C `activityResult` — 나에게만: 낚시·채집·텃밭 결과 (얻은 것은 DB 에 저장된 뒤에 온다) */
 export interface ActivityResultEvent {
-  kind: 'fish' | 'gather' | 'garden';
+  /** wish: 분수에 은색 동전 던지기 (업데이트 1) */
+  kind: 'fish' | 'gather' | 'garden' | 'wish';
   ok: boolean;
   message: string;
   reward?: Reward;
@@ -238,6 +239,8 @@ export const MESSAGE = {
   FISH_CANCEL: 'fishCancel',
   GATHER: 'gather',
   GARDEN: 'garden',
+  /** 업데이트 1: 광장 분수에 은색 동전 던지기 (내용 없음 — 거리·개수·결과는 서버가 정한다) */
+  THROW_COIN: 'throwCoin',
   /** 점프 요청 (내용 없음 — 높이·시간은 서버·공용 상수로 정한다) */
   JUMP: 'jump',
   /** 집에 들어가기 (EnterHouseMessage) */
@@ -615,7 +618,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

@@ -6,6 +6,7 @@
  */
 import { WORLD_PROPS } from '../world/props';
 import { GARDEN, POND } from '../world/layout';
+import { HOUSE_INTERIORS } from '../world/interior';
 import { localToWorld, worldToLocal } from '../math';
 import type { CollectibleId, Reward } from './items';
 
@@ -63,7 +64,7 @@ export function fishBiteDelay(random: Random): number {
 
 // ───────────── 채집 ─────────────
 
-export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree' | 'wildflower' | 'mushroom' | 'branch' | 'chopTree';
+export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree' | 'wildflower' | 'mushroom' | 'branch' | 'chopTree' | 'silverCoin';
 
 export interface GatherSpot {
   id: string;
@@ -75,6 +76,16 @@ export interface GatherSpot {
   /** 꽃 색 번호 (꽃만) */
   color?: number;
   scale: number;
+  /**
+   * 이 장소가 있는 공간 (업데이트 1). 없으면 마을. 집 안 은색 동전은 그 집의 공간 id(= 건물 id).
+   * 서버는 "그 사람이 지금 이 공간에 있는지"를 확인한다 → 집 밖에서 실내 장소 id 로 요청하면 거절.
+   */
+  space?: string;
+}
+
+/** 채집 장소가 있는 공간 ('' = 마을) */
+export function gatherSpotSpace(spot: GatherSpot): string {
+  return spot.space ?? '';
 }
 
 export const GATHER_INFO: Record<GatherKind, { label: string }> = {
@@ -87,6 +98,7 @@ export const GATHER_INFO: Record<GatherKind, { label: string }> = {
   mushroom: { label: '버섯 따기' },
   branch: { label: '나뭇가지 줍기' },
   chopTree: { label: '나무 베기 🪓' },
+  silverCoin: { label: '동전 줍기 🪙' },
 };
 
 /** 땅에서 줍는 채집물 (Stage 5-2) → 얻는 아이템 (한 번에 1개) */
@@ -158,9 +170,37 @@ export function rollChopRespawnMs(random: Random): number {
   return Math.min(ms, CHOP_RESPAWN_MAX_MS);
 }
 
-/** 채집 장소 종류별 다시 나타나는 시간: 나무 베기 10~30분, 나머지는 15~90초 */
+// ───────────── 집 안의 은색 동전 (업데이트 1) ─────────────
+
+/** 동전에 손이 닿는 거리 */
+export const SILVER_COIN_REACH = 1.1;
+/** 주운 동전이 다시 나타나기까지 (서버가 이 범위에서 고르게 무작위로 정한다) */
+export const SILVER_COIN_RESPAWN_MIN_MS = 5 * 60_000;
+export const SILVER_COIN_RESPAWN_MAX_MS = 10 * 60_000;
+
+/** 동전이 다시 나타나기까지 걸리는 시간 (ms). random() 은 0 이상 1 미만 */
+export function rollSilverCoinRespawnMs(random: Random): number {
+  const r = Math.min(Math.max(random(), 0), 1);
+  const ms = SILVER_COIN_RESPAWN_MIN_MS + Math.floor(r * (SILVER_COIN_RESPAWN_MAX_MS - SILVER_COIN_RESPAWN_MIN_MS + 1));
+  return Math.min(ms, SILVER_COIN_RESPAWN_MAX_MS);
+}
+
+/**
+ * 공용 집 안의 동전 자리 (방 가운데 기준 좌표, 집마다 3곳).
+ * 가구·현관문·들어온 자리 후보와 떨어져 있고 걸어서 닿을 수 있다 (shared 테스트가 확인).
+ * 개인 집에는 넣지 않았다: 채집 장소 상태(gatherDepleted)는 마을 모두가 함께 쓰는 고정 목록인데,
+ * 개인 집은 집마다 따로 생기는 공간이라 "집 주인 전용 동전"을 만들려면 사람별 저장 구조가 새로 필요하다.
+ */
+const SILVER_COIN_COORDS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  'house-sky': [[-1.4, -0.2], [4.1, 2.5], [1.2, -1.6]],
+  'house-peach': [[-1.0, -0.6], [4.2, -1.6], [0.4, -2.6]],
+};
+
+/** 채집 장소 종류별 다시 나타나는 시간: 나무 베기 10~30분, 은색 동전 5~10분, 나머지는 15~90초 */
 export function rollRespawnMsFor(kind: GatherKind, random: Random): number {
-  return kind === 'chopTree' ? rollChopRespawnMs(random) : rollGatherRespawnMs(random);
+  if (kind === 'chopTree') return rollChopRespawnMs(random);
+  if (kind === 'silverCoin') return rollSilverCoinRespawnMs(random);
+  return rollGatherRespawnMs(random);
 }
 
 /** 채집 동작 이름과 시간 (나무 베기는 도끼질, 나머지는 손 뻗기) */
@@ -175,6 +215,7 @@ const FOREST_EDGE_Z = -11.5;
  * - 꽃밭의 꽃 / 열매 나무(둥근 나무 variant 0) / 숲속 도토리나무(둥근 나무 variant 1)
  * - 산딸기 덤불(덤불 variant 0) / 숲속 소나무(variant 0)
  * - 나무 베기(업데이트 4): 위의 채집 나무가 아닌 나머지 둥근 나무·소나무 전부
+ * - 은색 동전(업데이트 1): 공용 집 안 (space = 집 id)
  */
 export function buildGatherSpots(): GatherSpot[] {
   const spots: GatherSpot[] = [];
@@ -203,6 +244,12 @@ export function buildGatherSpots(): GatherSpot[] {
   for (const p of WORLD_PROPS.props) {
     if ((p.kind !== 'roundTree' && p.kind !== 'pineTree') || taken.has(p.id)) continue;
     spots.push({ id: p.id, kind: 'chopTree', x: p.x, z: p.z, reach: 0.45 * p.scale + 1.25, scale: p.scale });
+  }
+  // 업데이트 1: 공용 집 안의 은색 동전 (id: 'coin-<집 id>-<번호>', 좌표는 월드 좌표로 바꿔 둔다)
+  for (const h of HOUSE_INTERIORS) {
+    (SILVER_COIN_COORDS[h.id] ?? []).forEach(([lx, lz], i) => {
+      spots.push({ id: `coin-${h.id}-${i}`, kind: 'silverCoin', x: h.origin.x + lx, z: h.origin.z + lz, reach: SILVER_COIN_REACH, scale: 1, space: h.id });
+    });
   }
   return spots;
 }
@@ -247,6 +294,8 @@ export function gatherReward(spot: GatherSpot, random: Random): Reward {
       return { items: [{ itemId: GROUND_GATHER_ITEMS[spot.kind], quantity: 1 }], currency: 0 };
     case 'chopTree':
       return { items: [{ itemId: 'branch', quantity: CHOP_BRANCH_COUNT }], currency: 0 };
+    case 'silverCoin':
+      return { items: [{ itemId: 'silver_coin', quantity: 1 }], currency: 0 };
   }
 }
 
@@ -336,7 +385,7 @@ export function nearestGardenPlot(x: number, z: number): GardenPlotDef | null {
 
 // ───────────── 활동 동작 (다른 사람에게도 보이는 캐릭터 동작) ─────────────
 
-export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'water', 'plant', 'harvest'] as const;
+export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'throwCoin', 'water', 'plant', 'harvest'] as const;
 export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
 export function isPlayerAction(v: unknown): v is PlayerAction {
   return typeof v === 'string' && (PLAYER_ACTIONS as readonly string[]).includes(v);

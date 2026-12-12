@@ -25,3 +25,4 @@ export * from './data/activities';
 export * from './data/villagers';
 export * from './data/shop';
 export * from './data/quests';
+export * from './data/wish';

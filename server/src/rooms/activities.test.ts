@@ -14,6 +14,10 @@ import {
   GARDEN_PLOTS,
   GARDEN_REACH,
   GATHER_SPOTS,
+  NO_COIN_MESSAGE,
+  PLAZA,
+  WISH,
+  WISH_LINES,
   rollRespawnMsFor,
   MESSAGE,
   POND,
@@ -653,6 +657,142 @@ describe('나무 베기 (업데이트 4)', () => {
     await until(() => gatherResults(loser).length === 2);
     expect(gatherResults(loser)[1].ok).toBe(false);
     await leaveAll(...js);
+  });
+});
+
+describe('은색 동전과 분수 (업데이트 1)', () => {
+  const coins = GATHER_SPOTS.filter((s) => s.kind === 'silverCoin');
+  const depleted = (j: Joined) => [...(j.room.state.gatherDepleted?.keys?.() ?? [])] as string[];
+  const gatherResults = (j: Joined) => j.results.filter((r) => r.kind === 'gather');
+  const wishResults = (j: Joined) => j.results.filter((r) => r.kind === 'wish');
+  const wishRejects = (j: Joined) => j.rejected.filter((r) => r.action === 'wish');
+  const giveCoins = (userId: string, n: number) =>
+    pg.query(
+      `insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'silver_coin', $2)
+       on conflict (user_id, item_id) do update set quantity = excluded.quantity`,
+      [userId, n],
+    );
+  /** 서버에서 그 집 안으로 옮긴다 (입장 절차는 house.test 가 따로 확인) */
+  async function putInside(j: Joined, space: string, x: number, z: number) {
+    const p = serverRoom(j).state.players.get(j.room.sessionId)!;
+    p.space = space;
+    await teleport(j, x, z);
+  }
+  /** 분수 둘레의 설 수 있는 자리 */
+  const byFountain = () => standableNear(PLAZA.x, PLAZA.z, WISH.minDist + 0.2, WISH.maxDist - 0.2);
+
+  it('공용 집 안에서 주우면 가방에 은색 동전, 그 자리는 모두에게서 5~10분 동안 사라진다', async () => {
+    const saved = VillageRoom.timing;
+    VillageRoom.timing = { ...VillageRoom.timing, gatherRespawnMs: (r, kind) => rollRespawnMsFor(kind, r) };
+    try {
+      const am = await newMember('동전줍기');
+      const a = await join(am.token);
+      const b = await join((await newMember('동전구경')).token);
+      const coin = coins[0];
+      await putInside(a, coin.space!, coin.x + 0.3, coin.z);
+      a.room.send(MESSAGE.GATHER, { spotId: coin.id });
+      await until(() => gatherResults(a).length === 1);
+      expect(gatherResults(a)[0]).toMatchObject({ ok: true, reward: { items: [{ itemId: 'silver_coin', quantity: 1 }], currency: 0 } });
+      expect(await dbQty(am.userId, 'silver_coin')).toBe(1);
+      await until(() => qty(a, 'silver_coin') === 1);
+      await until(() => depleted(a).includes(coin.id) && depleted(b).includes(coin.id));
+      const at = serverRoom(a)['activities'].gatherNodes.respawnTimeOf(coin.id)!;
+      expect(at - Date.now()).toBeGreaterThan(60_000 * 4.9);
+      expect(at - Date.now()).toBeLessThanOrEqual(60_000 * 10);
+      await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = saved;
+    }
+  });
+
+  it('집 밖(마을)·다른 집·개인 집에서 실내 동전 id 로 요청하면 거절, 집 안에서 마을 채집물도 거절', async () => {
+    const am = await newMember('동전몰래');
+    const a = await join(am.token);
+    const coin = coins.find((c) => c.space === 'house-peach')!;
+    const tries: [string, number, number][] = [
+      ['', coin.x, coin.z], // 마을이지만 좌표만 동전 자리 (서버 위치는 실내 좌표)
+      ['', 0, 8],
+      ['house-sky', coin.x - 0, coin.z - 30], // 다른 집의 같은 자리
+      ['home:00000000-0000-4000-8000-000000000000', coin.x, coin.z],
+    ];
+    for (const [space, x, z] of tries) {
+      const p = serverRoom(a).state.players.get(a.room.sessionId)!;
+      p.space = space;
+      p.x = x;
+      p.z = z;
+      const before = a.rejected.length;
+      a.room.send(MESSAGE.GATHER, { spotId: coin.id });
+      await until(() => a.rejected.length > before);
+      expect(a.rejected.at(-1)!.action).toBe('gather');
+    }
+    // 집 안에서 마을 꽃 id
+    const flower = GATHER_SPOTS.find((s) => s.kind === 'flower')!;
+    await putInside(a, 'house-sky', 100, 0);
+    const before = a.rejected.length;
+    a.room.send(MESSAGE.GATHER, { spotId: flower.id });
+    await until(() => a.rejected.length > before);
+    expect(a.rejected.at(-1)!.reason).toContain('집 안에서는');
+    expect(gatherResults(a)).toHaveLength(0);
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(0);
+    expect(serverRoom(a)['activities'].gatherNodes.availability(coin.id)).toBe('available');
+    await leaveAll(a);
+  });
+
+  it('분수 둘레에서 던지면 동전이 1개 줄고 멘트가 나온다. 던지는 동작이 다른 사람에게도 보인다', async () => {
+    const am = await newMember('소원');
+    const a = await join(am.token);
+    const b = await join((await newMember('소원구경')).token);
+    await giveCoins(am.userId, 2);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => b.room.state.players.get(a.room.sessionId)?.action === 'throwCoin');
+    await until(() => wishResults(a).length === 1);
+    const r = wishResults(a)[0];
+    expect(r.ok).toBe(true);
+    const lines: readonly string[] = WISH_LINES;
+    expect(lines.includes(r.message) || r.message.startsWith('어? 분수 바닥에서 무언가 반짝여요!')).toBe(true);
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(1);
+    await until(() => qty(a, 'silver_coin') === 1);
+    // 분수를 바라본다
+    const p = serverRoom(a).state.players.get(a.room.sessionId)!;
+    expect(p.rotY).toBeCloseTo(Math.atan2(PLAZA.x - p.x, PLAZA.z - p.z), 5);
+    await leaveAll(a, b);
+  });
+
+  it('3초 안에 다시 던지면 거절, 동전이 0개면 거절 (안내 멘트), 분수에서 멀거나 집 안이면 거절', async () => {
+    const am = await newMember('연속소원');
+    const a = await join(am.token);
+    await giveCoins(am.userId, 1);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishResults(a).length === 1);
+    expect(wishResults(a)[0].ok).toBe(true);
+    // 곧바로 다시: 대기 시간
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 1);
+    expect(wishRejects(a)[0].retryInMs).toBeGreaterThan(0);
+    // 대기 시간이 지나도 동전이 없으면
+    await sleep(WISH.cooldownMs + 100);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishResults(a).length === 2);
+    expect(wishResults(a)[1]).toMatchObject({ ok: false, message: NO_COIN_MESSAGE });
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(0);
+    // 동전이 있어도 멀면 / 집 안이면 거절 (동전은 그대로)
+    await giveCoins(am.userId, 3);
+    const far = standableNear(PLAZA.x, PLAZA.z, WISH.maxDist + 1, WISH.maxDist + 3);
+    await teleport(a, far.x, far.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 2);
+    expect(wishRejects(a)[1].reason).toContain('분수 가까이');
+    await putInside(a, 'house-sky', 100, 0);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 3);
+    expect(wishRejects(a)[2].reason).toContain('집 안에서는');
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(3);
+    expect(wishResults(a)).toHaveLength(2);
+    await leaveAll(a);
   });
 });
 

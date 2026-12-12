@@ -148,7 +148,8 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
       playSfx(e.kind === 'fish' ? 'splash' : 'pickup');
       pushReward(set, e.message, e.reward, e.newEntries ?? []);
     } else if (e.message) {
-      if (e.ok) playSfx(e.kind === 'garden' ? 'water' : 'pickup');
+      // 분수 소원은 동전이 물에 떨어질 때 "퐁" 소리가 난다 (CoinToss) → 여기서는 소리 없이 멘트만
+      if (e.ok && e.kind !== 'wish') playSfx(e.kind === 'garden' ? 'water' : 'pickup');
       toastMessage(e.message, e.ok);
     }
   },

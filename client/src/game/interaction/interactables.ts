@@ -1,5 +1,8 @@
 import {
   DECOR,
+  FOUNTAIN,
+  NO_COIN_MESSAGE,
+  SILVER_COIN_ITEM,
   DECORATION_REMOVE_RANGE,
   GARDEN_PLOTS,
   GATHER_INFO,
@@ -11,6 +14,8 @@ import {
   TALK_RANGE,
   VILLAGERS,
   canFishFrom,
+  canThrowCoinFrom,
+  gatherSpotSpace,
   flowerItemFor,
   getCollectible,
   getDecoration,
@@ -76,6 +81,8 @@ const VILLAGER_PREFIX = 'villager:';
 const GATHER_PREFIX = 'gather:';
 const GARDEN_PREFIX = 'garden:';
 const FISH_PREFIX = 'fish:';
+/** 업데이트 1: 광장 분수에 은색 동전 던지기 ("wish:<가진 개수>" — 개수가 바뀌면 버튼 글자도 바뀐다) */
+const WISH_PREFIX = 'wish:';
 /** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서) */
 const DOOR_PREFIX = 'door:';
 /** 문은 같은 거리의 표지판·장식물보다 먼저 */
@@ -152,10 +159,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     // 캐릭터끼리는 겹칠 수 있어서 친구가 문보다 가까울 수 있다 → 문 범위 안이면 문이 먼저
     if (isAtInteriorDoor(interior, x, z)) return { id: `${DOOR_PREFIX}exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
     const taken: TakenSeat[] = net.players.filter((p) => !p.isSelf && p.space === interior.id && p.furnitureAction);
-    const seat = net.status === 'connected' ? furnitureTarget(interior.id, x, z, taken) : null;
-    // 친구가 가구보다 확실히 가까우면 인사, 아니면 가구
-    const friend = nearestFriend(x, z, interior.id, seat ? seat.dist : Infinity);
-    return friend?.target ?? seat?.target ?? null;
+    const connected = net.status === 'connected';
+    const seat = connected ? furnitureTarget(interior.id, x, z, taken) : null;
+    // 업데이트 1: 이 집 바닥의 은색 동전 (누가 주워 사라진 동전은 빼고)
+    const coin = connected ? nearestCoin(interior.id, x, z) : null;
+    // 친구가 가구·동전보다 확실히 가까우면 인사, 아니면 더 가까운 쪽 (같으면 동전)
+    const friend = nearestFriend(x, z, interior.id, Math.min(seat ? seat.dist : Infinity, coin ? coin.dist : Infinity));
+    if (friend) return friend.target;
+    if (coin && (!seat || coin.dist <= seat.dist)) return coin.target;
+    return seat?.target ?? null;
   }
 
   // 마을: 광장 벤치에 앉아 있으면 "일어나기"만
@@ -186,7 +198,7 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     // 꽃·열매 (누가 따서 사라진 곳은 다시 나타날 때까지 제외 — 마을 공유)
     const { gatherDepleted } = useActivityStore.getState();
     for (const spot of GATHER_SPOTS) {
-      if (Math.abs(spot.x - x) > 3 || Math.abs(spot.z - z) > 3) continue;
+      if (spot.space || Math.abs(spot.x - x) > 3 || Math.abs(spot.z - z) > 3) continue;
       const d = Math.hypot(x - spot.x, z - spot.z);
       if (d > spot.reach || d >= bestDist || gatherDepleted.has(spot.id)) continue;
       const label =
@@ -209,6 +221,13 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
 
     // 연못가: 낚싯대 던지기 (다른 게 더 가까우면 그것 먼저)
     if (!best && canFishFrom(x, z)) best = { id: `${FISH_PREFIX}cast`, actionLabel: '낚싯대 던지기 🎣' };
+
+    // 업데이트 1: 광장 분수 둘레 → 은색 동전 던지기 (벤치·주민·친구가 아주 가까우면 그쪽이 먼저)
+    if (canThrowCoinFrom(x, z) && WISH_PRIORITY_DIST < bestDist) {
+      const coins = itemCount(SILVER_COIN_ITEM);
+      best = { id: `${WISH_PREFIX}${coins}`, actionLabel: `은색 동전 던지기 🪙 (${coins}개)` };
+      bestDist = WISH_PRIORITY_DIST;
+    }
 
     // 주민 (가장 우선 — 말을 걸 수 있는 거리면)
     for (const v of VILLAGERS) {
@@ -261,6 +280,22 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
   return best;
 }
 
+/** 분수 버튼의 우선순위 거리: 분수 둘레 어디에 서 있어도 같다 (이보다 가까운 벤치·주민·친구가 먼저) */
+const WISH_PRIORITY_DIST = 0.9;
+
+/** 이 집 안에서 손이 닿는 가장 가까운 은색 동전 (업데이트 1) */
+function nearestCoin(space: string, x: number, z: number): { target: InteractTarget; dist: number } | null {
+  const { gatherDepleted } = useActivityStore.getState();
+  let found: { target: InteractTarget; dist: number } | null = null;
+  for (const spot of GATHER_SPOTS) {
+    if (spot.kind !== 'silverCoin' || gatherSpotSpace(spot) !== space || gatherDepleted.has(spot.id)) continue;
+    const d = Math.hypot(x - spot.x, z - spot.z);
+    if (d > spot.reach || (found && d >= found.dist)) continue;
+    found = { target: { id: GATHER_PREFIX + spot.id, actionLabel: GATHER_INFO.silverCoin.label }, dist: d };
+  }
+  return found;
+}
+
 /** 같은 공간(space)에 있는 가장 가까운 친구 — 인사 대상 (연결이 잠깐 끊긴 친구는 제외) */
 function nearestFriend(x: number, z: number, space: string, bestDist: number): { target: InteractTarget; dist: number } | null {
   const { status, players } = useNetworkStore.getState();
@@ -293,6 +328,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(VILLAGER_PREFIX)) return talkTo(target.id.slice(VILLAGER_PREFIX.length) as VillagerId);
   if (target.id.startsWith(FISH_PREFIX)) return fish(target.id.slice(FISH_PREFIX.length));
   if (target.id.startsWith(GATHER_PREFIX)) return gather(target.id.slice(GATHER_PREFIX.length));
+  if (target.id.startsWith(WISH_PREFIX)) return throwCoin(target.id);
   if (target.id.startsWith(GARDEN_PREFIX)) {
     const [plotId, action] = target.id.slice(GARDEN_PREFIX.length).split(':');
     return gardenAction(plotId, action);
@@ -408,6 +444,17 @@ function gather(spotId: string): boolean {
   if (!getVillageConnection()?.gather(spotId)) return offline();
   const spot = GATHER_SPOTS.find((s) => s.id === spotId);
   if (spot) localFacing.target = { x: spot.x, z: spot.z };
+  return true;
+}
+
+/** 분수에 은색 동전 던지기 (업데이트 1). 동전이 없으면 안내만 — 실제 개수·거리는 서버가 다시 확인한다 */
+function throwCoin(sourceId: string): boolean {
+  if (itemCount(SILVER_COIN_ITEM) <= 0) {
+    useUiStore.getState().setMessage({ sourceId, title: '⛲ 광장 분수', text: NO_COIN_MESSAGE });
+    return true;
+  }
+  if (!getVillageConnection()?.throwCoin()) return offline();
+  localFacing.target = { x: FOUNTAIN.x, z: FOUNTAIN.z };
   return true;
 }
 

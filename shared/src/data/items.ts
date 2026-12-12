@@ -43,6 +43,8 @@ export const COLLECTIBLES = [
   { id: 'wildflower', name: '들꽃', emoji: '💐', description: '마을 외곽 풀밭에 소복이 핀 작은 들꽃 다발.', category: 'flower', sellable: true },
   { id: 'mushroom', name: '버섯', emoji: '🍄', description: '숲속 나무 그늘에서 몽글몽글 자라난 버섯.', category: 'nature', sellable: true },
   { id: 'branch', name: '나뭇가지', emoji: '🪵', description: '숲길과 나무 아래에 떨어진 잔가지.', category: 'nature', sellable: true },
+  // 업데이트 1: 공용 집 안에서 줍는 동전. 광장 분수에 던지는 용도뿐 (팔 수 없고 도토리로 바꿀 수 없다)
+  { id: 'silver_coin', name: '은색 동전', emoji: '🪙', description: '집 안에서 찾은 반짝이는 은색 동전. 광장 분수에 던지면 소원을 빌 수 있대요.', category: 'nature' },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 

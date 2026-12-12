@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GATHER_SPOTS, VILLAGERS, isCircleBlocked } from '@little-forest/shared';
+import { GATHER_SPOTS, NO_COIN_MESSAGE, PLAZA, VILLAGERS, WISH, isCircleBlocked } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
 const gather = vi.fn(() => true);
-vi.mock('../../net/villageConnection', () => ({ getVillageConnection: () => ({ talk, gather, buffers: new Map() }) }));
+const throwCoin = vi.fn(() => true);
+vi.mock('../../net/villageConnection', () => ({ getVillageConnection: () => ({ talk, gather, throwCoin, buffers: new Map() }) }));
 vi.mock('../../sound/soundscape', () => ({ playSfx: () => undefined }));
 const memoryStorage = () => {
   const m = new Map<string, string>();
@@ -14,7 +15,9 @@ vi.stubGlobal('window', { location: { protocol: 'http:', hostname: 'localhost', 
 vi.stubGlobal('sessionStorage', memoryStorage());
 vi.stubGlobal('localStorage', memoryStorage());
 
-const { findInteractable } = await import('./interactables');
+const { findInteractable, interactWithCurrentTarget } = await import('./interactables');
+const { useProgressStore } = await import('../../progress/progressStore');
+const { useUiStore } = await import('../../store/uiStore');
 const { useActivityStore, villagerShown } = await import('../../activity/activityStore');
 const { useNetworkStore } = await import('../../net/networkStore');
 
@@ -59,5 +62,41 @@ describe('새 주민·땅 채집물 안내 버튼 (Stage 5-2)', () => {
       expect(findInteractable(p.x, p.z)?.id ?? '').not.toBe(`gather:${spot.id}`);
       useActivityStore.getState().setGatherDepleted(new Set());
     }
+  });
+});
+
+describe('은색 동전과 분수 (업데이트 1)', () => {
+  const setCoins = (n: number) =>
+    useProgressStore.setState({ progress: { currency: 0, inventory: n ? [{ itemId: 'silver_coin', quantity: n }] : [], decorations: [], collection: [] } } as never);
+
+  it('공용 집 안: 동전 옆에서 "동전 줍기", 누가 주우면 사라진다. 마을에서는 실내 동전이 안 잡힌다', () => {
+    const coin = GATHER_SPOTS.find((s) => s.kind === 'silverCoin')!;
+    useNetworkStore.setState({ selfSpace: coin.space } as never);
+    expect(findInteractable(coin.x + 0.4, coin.z)).toEqual({ id: `gather:${coin.id}`, actionLabel: '동전 줍기 🪙' });
+    useActivityStore.getState().setGatherDepleted(new Set([coin.id]));
+    expect(findInteractable(coin.x + 0.4, coin.z)?.id ?? '').not.toBe(`gather:${coin.id}`);
+    useActivityStore.getState().setGatherDepleted(new Set());
+    // 다른 집이면 안 잡힌다
+    useNetworkStore.setState({ selfSpace: coin.space === 'house-sky' ? 'house-peach' : 'house-sky' } as never);
+    expect(findInteractable(coin.x + 0.4, coin.z)?.id ?? '').not.toBe(`gather:${coin.id}`);
+    useNetworkStore.setState({ selfSpace: '' } as never);
+    expect(findInteractable(coin.x + 0.4, coin.z)?.id ?? '').not.toBe(`gather:${coin.id}`);
+  });
+
+  it('분수 둘레에서 "은색 동전 던지기 🪙 (n개)", 멀면 안 보인다. 동전이 없으면 보내지 않고 안내한다', () => {
+    const at = { x: PLAZA.x, z: PLAZA.z + (WISH.minDist + WISH.maxDist) / 2 };
+    setCoins(2);
+    expect(findInteractable(at.x, at.z)).toEqual({ id: 'wish:2', actionLabel: '은색 동전 던지기 🪙 (2개)' });
+    expect(findInteractable(PLAZA.x, PLAZA.z + WISH.maxDist + 0.6)?.id ?? '').not.toMatch(/^wish:/);
+    useUiStore.setState({ interactTarget: findInteractable(at.x, at.z) } as never);
+    expect(interactWithCurrentTarget()).toBe(true);
+    expect(throwCoin).toHaveBeenCalledTimes(1);
+    setCoins(0);
+    const empty = findInteractable(at.x, at.z)!;
+    expect(empty).toEqual({ id: 'wish:0', actionLabel: '은색 동전 던지기 🪙 (0개)' });
+    useUiStore.setState({ interactTarget: empty } as never);
+    expect(interactWithCurrentTarget()).toBe(true);
+    expect(throwCoin).toHaveBeenCalledTimes(1);
+    expect(useUiStore.getState().message?.text).toBe(NO_COIN_MESSAGE);
   });
 });

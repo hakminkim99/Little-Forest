@@ -7,6 +7,7 @@ import { Window, type HouseStyle } from '../places/House';
 import { StaticMerge } from '../StaticMerge';
 import { FurnitureSet } from './furniture/Furniture';
 import { useWallFade } from './wallFade';
+import { SilverCoins } from './SilverCoins';
 
 /**
  * 집 내부 (업데이트: 집 입장·퇴장 → 집 내부 가구).
@@ -53,6 +54,10 @@ export function HouseInterior({ interior, style, hiddenFurnitureId = null }: { i
       <FadingWall side="right" style={style} />
       {/* 가구 (집마다 다른 배치). 옮기는 중인 가구를 빼면 key 가 바뀌어 다시 합친다 (StaticMerge 는 처음 한 번만 합침) */}
       <FurnitureSet key={hiddenFurnitureId ?? ''} interior={interior} hiddenId={hiddenFurnitureId} />
+      {/* 업데이트 1: 은색 동전 (공용 집만 — 좌표가 월드 좌표라 방 이동을 되돌려 그린다) */}
+      <group position={[-origin.x, 0, -origin.z]}>
+        <SilverCoins interiorId={interior.id} />
+      </group>
     </group>
   );
 }

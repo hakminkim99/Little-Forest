@@ -266,9 +266,9 @@ function applyJumpPose(rig: AvatarRig, j: number, t: number) {
 
 type BodyEmote = 'wave' | 'laugh' | 'dance' | 'sit';
 /** 활동·주민 행동 자세 (8단계) */
-type ActionPose = 'fish' | 'gather' | 'chop' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap';
+type ActionPose = 'fish' | 'gather' | 'chop' | 'throwCoin' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap';
 type Pose = BodyEmote | ActionPose;
-const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'chop', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap'];
+const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'chop', 'throwCoin', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap'];
 
 /** 서버가 보낸 action 이름 → 자세 */
 const ACTION_POSE: Record<string, Pose | undefined> = {
@@ -276,6 +276,7 @@ const ACTION_POSE: Record<string, Pose | undefined> = {
   fishBite: 'fish',
   gather: 'gather',
   chop: 'chop',
+  throwCoin: 'throwCoin',
   plant: 'plant',
   water: 'water',
   harvest: 'cheer',
@@ -291,6 +292,8 @@ const ACTION_POSE: Record<string, Pose | undefined> = {
 const mix = (from: number, to: number, k: number) => from + (to - from) * k;
 /** 도끼질 한 번의 길이 (초). 나무 베기 동작 2초 동안 세 번 */
 export const CHOP_SWING_S = 0.65;
+/** 동전 던지기 (업데이트 1): 팔을 뒤로 젖혔다가 이 시각(초)에 앞으로 휙 — 동전이 손을 떠나는 순간 */
+export const COIN_RELEASE_S = 0.42;
 
 /**
  * 감정 표현 자세를 기본 동작(걷기·대기) 위에 섞는다.
@@ -405,6 +408,23 @@ function applyActionPoses(rig: AvatarRig, pose: Record<Pose, number>, t: number,
     }
     if (body) body.rotation.x = mix(body.rotation.x, mix(0.22, -0.12, eased), ch0);
     if (head) head.rotation.x = mix(head.rotation.x, 0.15, ch0);
+  }
+
+  // 동전 던지기 (업데이트 1): 오른팔을 뒤로 젖혔다가 분수 쪽으로 휙 튕겨 던지고, 잠깐 손을 앞으로 둔 채 바라본다
+  const tc = pose.throwCoin;
+  if (tc > 0.001) {
+    const wind = Math.min(since / 0.3, 1); // 0~0.3초: 뒤로 젖히기
+    const fling = since < 0.3 ? 0 : Math.min((since - 0.3) / (COIN_RELEASE_S - 0.3 + 0.06), 1); // 앞으로 휙
+    const back = wind * wind * (3 - 2 * wind);
+    const fwd = fling * fling * (3 - 2 * fling);
+    const armX = mix(mix(-0.2, 0.75, back), -2.05, fwd);
+    if (armR) {
+      armR.rotation.x = mix(armR.rotation.x, armX, tc);
+      armR.rotation.z = mix(armR.rotation.z, 0.25, tc);
+    }
+    if (armL) armL.rotation.x = mix(armL.rotation.x, mix(0, -0.6, back) * (1 - fwd) + 0.25 * fwd, tc);
+    if (body) body.rotation.x = mix(body.rotation.x, mix(-0.1 * back, 0.14, fwd), tc);
+    if (head) head.rotation.x = mix(head.rotation.x, mix(-0.12, 0.05, fwd), tc);
   }
 
   // 심기: 쪼그려 앉아 두 손으로 흙을 토닥토닥
