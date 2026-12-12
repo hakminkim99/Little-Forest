@@ -9,7 +9,23 @@ import { distanceToPolyline } from '../math';
 import { isCircleBlocked, circleOverlapsCollider } from './colliders';
 import { HOUSE_INTERIORS, isVillagePosition, movementOptionsFor } from './interior';
 import {
+  GATHER_INFO,
+  MINE_ACTION_MS,
+  ORE_ROCK_REACH,
+  ORE_ROCK_TABLE,
+  gatherActionFor,
+  gatherReward,
+  getGatherSpot,
+  oreReward,
+  rollRespawnMsFor,
+} from '../data/activities';
+import { getCollectible } from '../data/items';
+import {
   MINE,
+  MINE_ORE_ROCKS,
+  MINE_PILLARS,
+  ORE_ROCK_KINDS,
+  ORE_ROCK_RADIUS,
   MINE_ENTRANCE,
   MINE_ENTRANCE_COLLIDER,
   MINE_SPACE,
@@ -22,6 +38,30 @@ import {
 
 const rules = movementOptionsFor(MINE_SPACE);
 const blockedInMine = (x: number, z: number) => rules.colliders!.some((c) => circleOverlapsCollider(x, z, PLAYER_RADIUS, c));
+
+/** 들어온 자리에서 걸어서 갈 수 있는 격자 칸들 (0.25 간격 BFS) */
+function walkable(): { x: number; z: number }[] {
+  const step = 0.25;
+  const b = MINE.bounds;
+  const key = (x: number, z: number) => `${x.toFixed(2)},${z.toFixed(2)}`;
+  const start = { x: MINE.spawn.x, z: MINE.spawn.z };
+  const seen = new Set([key(start.x, start.z)]);
+  const queue = [start];
+  const out = [start];
+  while (queue.length) {
+    const c = queue.shift()!;
+    for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+      const n = { x: c.x + dx, z: c.z + dz };
+      if (n.x < b.minX + PLAYER_RADIUS || n.x > b.maxX - PLAYER_RADIUS || n.z < b.minZ + PLAYER_RADIUS || n.z > b.maxZ - PLAYER_RADIUS) continue;
+      const k = key(n.x, n.z);
+      if (seen.has(k) || blockedInMine(n.x, n.z)) continue;
+      seen.add(k);
+      queue.push(n);
+      out.push(n);
+    }
+  }
+  return out;
+}
 
 describe('광산 공간 (업데이트 3-A)', () => {
   it('광산 이동 규칙은 동굴의 벽·기둥·범위를 쓰고, 다른 공간과 좌표가 겹치지 않는다', () => {
@@ -41,28 +81,9 @@ describe('광산 공간 (업데이트 3-A)', () => {
     for (const dx of [1.1, -1.1, 2.2, -2.2]) expect(blockedInMine(MINE.spawn.x + dx, MINE.spawn.z)).toBe(false);
   });
 
-  it('입구에서 동굴 가장 안쪽까지 걸어갈 수 있다 (길이 막혀 있지 않다)', () => {
-    // 격자 위에서 막히지 않은 칸끼리 이어 보기 (BFS)
-    const step = 0.5;
-    const b = MINE.bounds;
-    const key = (x: number, z: number) => `${x.toFixed(2)},${z.toFixed(2)}`;
-    const start = { x: MINE.spawn.x, z: MINE.spawn.z };
-    const seen = new Set([key(start.x, start.z)]);
-    const queue = [start];
-    let deepest = start.z;
-    while (queue.length) {
-      const c = queue.shift()!;
-      deepest = Math.min(deepest, c.z);
-      for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
-        const n = { x: c.x + dx, z: c.z + dz };
-        if (n.x < b.minX + PLAYER_RADIUS || n.x > b.maxX - PLAYER_RADIUS || n.z < b.minZ + PLAYER_RADIUS || n.z > b.maxZ - PLAYER_RADIUS) continue;
-        const k = key(n.x, n.z);
-        if (seen.has(k) || blockedInMine(n.x, n.z)) continue;
-        seen.add(k);
-        queue.push(n);
-      }
-    }
-    expect(deepest).toBeLessThan(b.minZ + 2);
+  it('입구에서 동굴 가장 안쪽까지 걸어갈 수 있다 (광석 바위가 있어도 길이 막혀 있지 않다)', () => {
+    const reach = walkable();
+    expect(Math.min(...reach.map((c) => c.z))).toBeLessThan(MINE.bounds.minZ + 2);
   });
 
   it('벽 밖으로는 나갈 수 없다 (같은 방향으로 오래 걸어도 동굴 안)', () => {
@@ -101,5 +122,81 @@ describe('마을의 광산 입구 (업데이트 3-A)', () => {
   it('마을 전용 안내 문구는 광산과 집을 구분한다', () => {
     expect(villageOnlyReason(MINE_SPACE)).toBe('광산 안에서는 할 수 없어요. 마을에 나가서 해 주세요.');
     expect(villageOnlyReason('house-sky', '거래할 수')).toBe('집 안에서는 거래할 수 없어요. 마을에 나가서 해 주세요.');
+  });
+});
+
+describe('광석 바위 (업데이트 3-B)', () => {
+  const spots = MINE_ORE_ROCKS.map((_, i) => getGatherSpot(`ore-${i}`)!);
+  const count = (k: string) => MINE_ORE_ROCKS.filter((r) => r.kind === k).length;
+
+  it('광산 안에 27곳, 모두 공간이 mine 이고 이름표·광석 아이템이 있다', () => {
+    expect(spots).toHaveLength(27);
+    for (const s of spots) {
+      expect(s.space).toBe(MINE_SPACE);
+      expect(isInsideMine(s.x, s.z)).toBe(true);
+      expect(GATHER_INFO[s.kind].label).toContain('⛏️');
+    }
+    for (const k of ORE_ROCK_KINDS) expect(getCollectible(ORE_ROCK_TABLE[k].itemId)?.category).toBe('ore');
+    expect(count('stoneRock')).toBe(7);
+    expect(count('copperRock')).toBe(5);
+    expect(count('coalRock')).toBe(3);
+    expect(count('ironRock')).toBe(7);
+    expect(count('goldRock')).toBe(3);
+    expect(count('diamondRock')).toBe(2);
+  });
+
+  it('금·다이아는 가장 깊은 곳(z < -5)에만, 돌·구리·석탄은 입구 쪽 절반에만 있다', () => {
+    for (const r of MINE_ORE_ROCKS) {
+      if (r.kind === 'goldRock' || r.kind === 'diamondRock') expect(r.z).toBeLessThan(-5);
+      if (r.kind === 'stoneRock' || r.kind === 'copperRock' || r.kind === 'coalRock') expect(r.z).toBeGreaterThan(0);
+    }
+  });
+
+  it('기둥·벽·서로·들어온 자리·출구와 겹치지 않고, 모든 바위에 걸어서 손이 닿는다', () => {
+    const { width: w, depth: d } = { width: MINE.bounds.maxX - MINE.bounds.minX, depth: MINE.bounds.maxZ - MINE.bounds.minZ };
+    for (const r of MINE_ORE_ROCKS) {
+      expect(Math.abs(r.x) + ORE_ROCK_RADIUS).toBeLessThan(w / 2);
+      expect(Math.abs(r.z) + ORE_ROCK_RADIUS).toBeLessThan(d / 2);
+      for (const p of MINE_PILLARS) expect(Math.hypot(p.x - r.x, p.z - r.z)).toBeGreaterThan(p.r + ORE_ROCK_RADIUS + 0.3);
+      for (const o of MINE_ORE_ROCKS) if (o !== r) expect(Math.hypot(o.x - r.x, o.z - r.z)).toBeGreaterThan(ORE_ROCK_RADIUS * 2 + 0.6);
+    }
+    // 들어온 자리(옆자리 포함)와 출구 앞은 비어 있다
+    for (const dx of [0, 1.1, -1.1, 2.2, -2.2]) expect(blockedInMine(MINE.spawn.x + dx, MINE.spawn.z)).toBe(false);
+    expect(blockedInMine(MINE.exit.x, MINE.exit.z - 0.6)).toBe(false);
+    const cells = walkable();
+    for (const s of spots) expect(cells.some((c) => Math.hypot(c.x - s.x, c.z - s.z) <= ORE_ROCK_REACH - 0.1), s.id).toBe(true);
+  });
+
+  it('보상: 바위별 광석 개수 범위 + 30% 확률로 돌멩이 1개', () => {
+    for (const k of ORE_ROCK_KINDS) {
+      const t = ORE_ROCK_TABLE[k];
+      const low = oreReward(k, () => 0); // 최소 개수 + 돌멩이 보너스(0 < 0.3)
+      const high = oreReward(k, () => 0.999); // 최대 개수, 보너스 없음
+      const main = (r: typeof low) => r.items.find((i) => i.itemId === t.itemId)!.quantity;
+      if (t.itemId === 'stone') {
+        expect(main(low)).toBe(t.min + 1);
+        expect(main(high)).toBe(t.max);
+      } else {
+        expect(main(low)).toBe(t.min);
+        expect(low.items).toContainEqual({ itemId: 'stone', quantity: 1 });
+        expect(main(high)).toBe(t.max);
+        expect(high.items).toHaveLength(1);
+      }
+      expect(low.currency).toBe(0);
+    }
+    expect(ORE_ROCK_TABLE.goldRock).toMatchObject({ min: 1, max: 1 });
+    expect(ORE_ROCK_TABLE.diamondRock).toMatchObject({ min: 1, max: 1 });
+    // gatherReward 도 같은 표를 쓴다
+    const diamond = spots.find((s) => s.kind === 'diamondRock')!;
+    expect(gatherReward(diamond, () => 0.999).items).toEqual([{ itemId: 'diamond', quantity: 1 }]);
+  });
+
+  it('다시 나타나는 시간: 일반 2~5분, 금 5~10분, 다이아 10~20분. 캐는 동작은 곡괭이질 2.4초', () => {
+    const range = (k: (typeof ORE_ROCK_KINDS)[number]) => [rollRespawnMsFor(k, () => 0), rollRespawnMsFor(k, () => 1)];
+    for (const k of ['stoneRock', 'coalRock', 'copperRock', 'ironRock'] as const) expect(range(k)).toEqual([2 * 60_000, 5 * 60_000]);
+    expect(range('goldRock')).toEqual([5 * 60_000, 10 * 60_000]);
+    expect(range('diamondRock')).toEqual([10 * 60_000, 20 * 60_000]);
+    expect(gatherActionFor('ironRock')).toEqual({ action: 'mine', ms: MINE_ACTION_MS });
+    expect(MINE_ACTION_MS).toBe(2400);
   });
 });

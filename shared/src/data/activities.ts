@@ -7,6 +7,7 @@
 import { WORLD_PROPS } from '../world/props';
 import { GARDEN, POND } from '../world/layout';
 import { HOUSE_INTERIORS } from '../world/interior';
+import { MINE_ORE_ROCKS, MINE_ORIGIN, MINE_SPACE, ORE_ROCK_KINDS, type OreRockKind } from '../world/mine';
 import { localToWorld, worldToLocal } from '../math';
 import type { CollectibleId, Reward } from './items';
 
@@ -64,7 +65,18 @@ export function fishBiteDelay(random: Random): number {
 
 // ───────────── 채집 ─────────────
 
-export type GatherKind = 'flower' | 'fruitTree' | 'berryBush' | 'oakTree' | 'pineTree' | 'wildflower' | 'mushroom' | 'branch' | 'chopTree' | 'silverCoin';
+export type GatherKind =
+  | 'flower'
+  | 'fruitTree'
+  | 'berryBush'
+  | 'oakTree'
+  | 'pineTree'
+  | 'wildflower'
+  | 'mushroom'
+  | 'branch'
+  | 'chopTree'
+  | 'silverCoin'
+  | OreRockKind;
 
 export interface GatherSpot {
   id: string;
@@ -99,6 +111,12 @@ export const GATHER_INFO: Record<GatherKind, { label: string }> = {
   branch: { label: '나뭇가지 줍기' },
   chopTree: { label: '나무 베기 🪓' },
   silverCoin: { label: '동전 줍기 🪙' },
+  stoneRock: { label: '돌 캐기 ⛏️' },
+  coalRock: { label: '석탄 캐기 ⛏️' },
+  copperRock: { label: '구리 광석 캐기 ⛏️' },
+  ironRock: { label: '철 광석 캐기 ⛏️' },
+  goldRock: { label: '금 광석 캐기 ⛏️' },
+  diamondRock: { label: '다이아몬드 캐기 ⛏️' },
 };
 
 /** 땅에서 줍는 채집물 (Stage 5-2) → 얻는 아이템 (한 번에 1개) */
@@ -197,16 +215,70 @@ const SILVER_COIN_COORDS: Readonly<Record<string, readonly (readonly [number, nu
   'house-peach': [[-1.0, -0.6], [3.8, 2.2], [0.4, -2.6]],
 };
 
-/** 채집 장소 종류별 다시 나타나는 시간: 나무 베기 10~30분, 은색 동전 5~10분, 나머지는 15~90초 */
+// ───────────── 광산의 광석 바위 (업데이트 3-B) ─────────────
+
+/** 광석 바위에 손(곡괭이)이 닿는 거리 (바위 반지름 + 캐릭터 + 여유) */
+export const ORE_ROCK_REACH = 1.35;
+/**
+ * 한 번 캐는 데 걸리는 시간 (곡괭이를 3번 휘두른다). 서버는 캐기를 시작한 뒤 이 시간이 지나야 보상을 준다.
+ * 곡괭이 아이템은 지금은 요구하지 않는다 (나중에 상점 도구로 넣으면 여기서 도구별로 시간을 줄일 수 있다).
+ */
+export const MINE_ACTION_MS = 2400;
+/** 캐는 동안 이만큼 넘게 움직이면 캐기를 멈춘다 */
+export const MINE_MOVE_TOLERANCE = 0.6;
+/** 모든 바위에서 돌멩이 1개를 더 받을 확률 */
+export const ORE_BONUS_STONE_CHANCE = 0.3;
+
+/** 바위별 보상 (min~max 개) 과 다시 나타나는 시간 (분, min~max) */
+export const ORE_ROCK_TABLE: Record<OreRockKind, { itemId: CollectibleId; min: number; max: number; respawnMin: number; respawnMax: number }> = {
+  stoneRock: { itemId: 'stone', min: 1, max: 3, respawnMin: 2, respawnMax: 5 },
+  coalRock: { itemId: 'coal', min: 1, max: 2, respawnMin: 2, respawnMax: 5 },
+  copperRock: { itemId: 'copper_ore', min: 1, max: 3, respawnMin: 2, respawnMax: 5 },
+  ironRock: { itemId: 'iron_ore', min: 1, max: 2, respawnMin: 2, respawnMax: 5 },
+  goldRock: { itemId: 'gold_ore', min: 1, max: 1, respawnMin: 5, respawnMax: 10 },
+  diamondRock: { itemId: 'diamond', min: 1, max: 1, respawnMin: 10, respawnMax: 20 },
+};
+
+export function isOreRockKind(kind: string): kind is OreRockKind {
+  return (ORE_ROCK_KINDS as readonly string[]).includes(kind);
+}
+
+/** 범위 안에서 고르게 고른 정수 (random() 은 0 이상 1 미만) */
+function rollInt(min: number, max: number, random: Random): number {
+  const r = Math.min(Math.max(random(), 0), 1);
+  return Math.min(max, min + Math.floor(r * (max - min + 1)));
+}
+
+/** 캔 바위가 다시 나타나기까지 (ms) */
+export function rollOreRespawnMs(kind: OreRockKind, random: Random): number {
+  const t = ORE_ROCK_TABLE[kind];
+  return rollInt(t.respawnMin * 60_000, t.respawnMax * 60_000, random);
+}
+
+/** 광석 바위 보상: 그 바위의 광석 + 30% 확률로 돌멩이 1개 (돌바위면 돌멩이 개수에 더한다) */
+export function oreReward(kind: OreRockKind, random: Random): Reward {
+  const t = ORE_ROCK_TABLE[kind];
+  const qty = rollInt(t.min, t.max, random);
+  const bonus = random() < ORE_BONUS_STONE_CHANCE ? 1 : 0;
+  if (t.itemId === 'stone') return { items: [{ itemId: 'stone', quantity: qty + bonus }], currency: 0 };
+  const items: Reward['items'] = [{ itemId: t.itemId, quantity: qty }];
+  if (bonus) items.push({ itemId: 'stone', quantity: 1 });
+  return { items, currency: 0 };
+}
+
+/** 채집 장소 종류별 다시 나타나는 시간: 나무 베기 10~30분, 은색 동전 5~10분, 광석 바위는 표대로, 나머지는 15~90초 */
 export function rollRespawnMsFor(kind: GatherKind, random: Random): number {
   if (kind === 'chopTree') return rollChopRespawnMs(random);
   if (kind === 'silverCoin') return rollSilverCoinRespawnMs(random);
+  if (isOreRockKind(kind)) return rollOreRespawnMs(kind, random);
   return rollGatherRespawnMs(random);
 }
 
-/** 채집 동작 이름과 시간 (나무 베기는 도끼질, 나머지는 손 뻗기) */
-export function gatherActionFor(kind: GatherKind): { action: 'chop' | 'gather'; ms: number } {
-  return kind === 'chopTree' ? { action: 'chop', ms: CHOP_ACTION_MS } : { action: 'gather', ms: GATHER_ACTION_MS };
+/** 채집 동작 이름과 시간 (나무 베기는 도끼질, 광석 바위는 곡괭이질, 나머지는 손 뻗기) */
+export function gatherActionFor(kind: GatherKind): { action: 'chop' | 'mine' | 'gather'; ms: number } {
+  if (kind === 'chopTree') return { action: 'chop', ms: CHOP_ACTION_MS };
+  if (isOreRockKind(kind)) return { action: 'mine', ms: MINE_ACTION_MS };
+  return { action: 'gather', ms: GATHER_ACTION_MS };
 }
 
 const FOREST_EDGE_Z = -11.5;
@@ -217,6 +289,7 @@ const FOREST_EDGE_Z = -11.5;
  * - 산딸기 덤불(덤불 variant 0) / 숲속 소나무(variant 0)
  * - 나무 베기(업데이트 4): 위의 채집 나무가 아닌 나머지 둥근 나무·소나무 전부
  * - 은색 동전(업데이트 1): 공용 집 안 (space = 집 id)
+ * - 광석 바위(업데이트 3-B): 광산 안 (space = 'mine')
  */
 export function buildGatherSpots(): GatherSpot[] {
   const spots: GatherSpot[] = [];
@@ -252,6 +325,10 @@ export function buildGatherSpots(): GatherSpot[] {
       spots.push({ id: `coin-${h.id}-${i}`, kind: 'silverCoin', x: h.origin.x + lx, z: h.origin.z + lz, reach: SILVER_COIN_REACH, scale: 1, space: h.id });
     });
   }
+  // 업데이트 3-B: 광산의 광석 바위 (id: 'ore-<번호>', space = 'mine', 좌표는 월드 좌표로)
+  MINE_ORE_ROCKS.forEach((r, i) => {
+    spots.push({ id: `ore-${i}`, kind: r.kind, x: MINE_ORIGIN.x + r.x, z: MINE_ORIGIN.z + r.z, reach: ORE_ROCK_REACH, scale: 1, space: MINE_SPACE });
+  });
   return spots;
 }
 
@@ -297,6 +374,13 @@ export function gatherReward(spot: GatherSpot, random: Random): Reward {
       return { items: [{ itemId: 'branch', quantity: CHOP_BRANCH_COUNT }], currency: 0 };
     case 'silverCoin':
       return { items: [{ itemId: 'silver_coin', quantity: 1 }], currency: 0 };
+    case 'stoneRock':
+    case 'coalRock':
+    case 'copperRock':
+    case 'ironRock':
+    case 'goldRock':
+    case 'diamondRock':
+      return oreReward(spot.kind, random);
   }
 }
 
@@ -386,7 +470,7 @@ export function nearestGardenPlot(x: number, z: number): GardenPlotDef | null {
 
 // ───────────── 활동 동작 (다른 사람에게도 보이는 캐릭터 동작) ─────────────
 
-export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'throwCoin', 'water', 'plant', 'harvest'] as const;
+export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'mine', 'throwCoin', 'water', 'plant', 'harvest'] as const;
 export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
 export function isPlayerAction(v: unknown): v is PlayerAction {
   return typeof v === 'string' && (PLAYER_ACTIONS as readonly string[]).includes(v);

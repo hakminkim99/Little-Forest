@@ -27,6 +27,7 @@ import {
   isAtMineEntrance,
   isAtMineExit,
   isMineSpace,
+  isOreRockKind,
   mineEntrancePoint,
   isAtInteriorDoor,
   nearestGardenPlot,
@@ -34,6 +35,7 @@ import {
   withJosa,
   type VillagerId,
 } from '@little-forest/shared';
+import { startLocalMining } from '../world/mine/miningState';
 import { useActivityStore, villagerShown } from '../../activity/activityStore';
 import { playSfx } from '../../sound/soundscape';
 import { useProgressStore } from '../../progress/progressStore';
@@ -160,7 +162,10 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
   // 광산(업데이트 3-A): 출구로 나가기 + 같은 광산 안 친구에게 인사하기
   if (isMineSpace(net.selfSpace)) {
     if (isAtMineExit(x, z)) return { id: `${DOOR_PREFIX}mine-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
-    return nearestFriend(x, z, net.selfSpace, Infinity)?.target ?? null;
+    // 3-B: 손이 닿는 광석 바위 (친구가 바위보다 확실히 가까우면 인사)
+    const rock = net.status === 'connected' ? nearestSpaceSpot(net.selfSpace, x, z) : null;
+    const friend = nearestFriend(x, z, net.selfSpace, rock ? rock.dist : Infinity);
+    return friend?.target ?? rock?.target ?? null;
   }
   const interior = getHouseInterior(net.selfSpace);
   if (interior) {
@@ -172,7 +177,7 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     const connected = net.status === 'connected';
     const seat = connected ? furnitureTarget(interior.id, x, z, taken) : null;
     // 업데이트 1: 이 집 바닥의 은색 동전 (누가 주워 사라진 동전은 빼고)
-    const coin = connected ? nearestCoin(interior.id, x, z) : null;
+    const coin = connected ? nearestSpaceSpot(interior.id, x, z) : null;
     // 친구가 가구·동전보다 확실히 가까우면 인사, 아니면 더 가까운 쪽 (같으면 동전)
     const friend = nearestFriend(x, z, interior.id, Math.min(seat ? seat.dist : Infinity, coin ? coin.dist : Infinity));
     if (friend) return friend.target;
@@ -302,15 +307,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
 /** 분수 버튼의 우선순위 거리: 분수 둘레 어디에 서 있어도 같다 (이보다 가까운 벤치·주민·친구가 먼저) */
 const WISH_PRIORITY_DIST = 0.9;
 
-/** 이 집 안에서 손이 닿는 가장 가까운 은색 동전 (업데이트 1) */
-function nearestCoin(space: string, x: number, z: number): { target: InteractTarget; dist: number } | null {
+/** 이 공간(집·광산) 안에서 손이 닿는 가장 가까운 채집 장소 — 집 안 은색 동전(업데이트 1), 광산 광석 바위(3-B) */
+function nearestSpaceSpot(space: string, x: number, z: number): { target: InteractTarget; dist: number } | null {
   const { gatherDepleted } = useActivityStore.getState();
   let found: { target: InteractTarget; dist: number } | null = null;
   for (const spot of GATHER_SPOTS) {
-    if (spot.kind !== 'silverCoin' || gatherSpotSpace(spot) !== space || gatherDepleted.has(spot.id)) continue;
+    if (gatherSpotSpace(spot) !== space || gatherDepleted.has(spot.id)) continue;
     const d = Math.hypot(x - spot.x, z - spot.z);
     if (d > spot.reach || (found && d >= found.dist)) continue;
-    found = { target: { id: GATHER_PREFIX + spot.id, actionLabel: GATHER_INFO.silverCoin.label }, dist: d };
+    found = { target: { id: GATHER_PREFIX + spot.id, actionLabel: GATHER_INFO[spot.kind].label }, dist: d };
   }
   return found;
 }
@@ -471,6 +476,8 @@ function gather(spotId: string): boolean {
   if (!getVillageConnection()?.gather(spotId)) return offline();
   const spot = GATHER_SPOTS.find((s) => s.id === spotId);
   if (spot) localFacing.target = { x: spot.x, z: spot.z };
+  // 3-B: 광석 바위는 금이 가는 표시를 그리려고 어느 바위를 언제부터 캐는지 기억한다 (성공 여부는 서버가 정한다)
+  if (spot && isOreRockKind(spot.kind)) startLocalMining(spot.id);
   return true;
 }
 

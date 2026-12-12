@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GATHER_SPOTS, MINE, MINE_SPACE, NO_COIN_MESSAGE, PLAZA, VILLAGERS, WISH, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
+import { GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, VILLAGERS, WISH, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
@@ -109,9 +109,23 @@ describe('광산 입구·출구 (업데이트 3-A)', () => {
     expect(findInteractable(step.x + 4, step.z + 4)?.id ?? '').not.toBe('door:mine');
     useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
     expect(findInteractable(MINE.exit.x, MINE.exit.z - 0.6)).toMatchObject({ id: 'door:mine-exit', actionLabel: '마을로 나가기' });
-    expect(findInteractable(MINE.origin.x, MINE.origin.z)).toBeNull();
+    expect(findInteractable(MINE.origin.x, MINE.origin.z - 5)).toBeNull();
     // 광산 안에서는 마을 입구 좌표에 서 있어도(있을 수 없지만) 마을 버튼이 나오지 않는다
     expect(findInteractable(step.x, step.z)?.id ?? '').not.toBe('door:mine');
     useNetworkStore.setState({ selfSpace: '' } as never);
+  });
+});
+
+describe('광석 바위 (업데이트 3-B)', () => {
+  it('광산 안 바위 옆에서 "○○ 캐기 ⛏️", 누가 캐면 사라진다. 마을에서는 광석 바위가 안 잡힌다', () => {
+    const rock = getGatherSpot('ore-25')!; // 다이아바위
+    const at = { x: rock.x + 1.1, z: rock.z };
+    useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
+    expect(findInteractable(at.x, at.z)).toEqual({ id: 'gather:ore-25', actionLabel: '다이아몬드 캐기 ⛏️' });
+    useActivityStore.getState().setGatherDepleted(new Set(['ore-25']));
+    expect(findInteractable(at.x, at.z)).toBeNull();
+    useActivityStore.getState().setGatherDepleted(new Set());
+    useNetworkStore.setState({ selfSpace: '' } as never);
+    expect(findInteractable(at.x, at.z)?.id ?? '').not.toBe('gather:ore-25');
   });
 });

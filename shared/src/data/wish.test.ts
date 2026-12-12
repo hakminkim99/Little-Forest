@@ -45,9 +45,9 @@ describe('집 안의 은색 동전 (업데이트 1)', () => {
     // DB 의 채집 장소 id 규칙 (gather_cooldowns.spot_id)
     for (const s of coins) expect(s.id).toMatch(/^[a-zA-Z0-9_-]{1,40}$/);
     // 마을 채집 장소는 공간이 없다 (마을)
-    for (const s of GATHER_SPOTS.filter((g) => g.kind !== 'silverCoin')) expect(gatherSpotSpace(s)).toBe('');
+    for (const s of GATHER_SPOTS.filter((g) => g.kind !== 'silverCoin' && !g.id.startsWith('ore-'))) expect(gatherSpotSpace(s)).toBe('');
     // 기존 장소 순서 뒤에 붙는다
-    expect(GATHER_SPOTS.slice(-6)).toEqual(coins);
+    expect(GATHER_SPOTS.filter((s) => !s.id.startsWith('ore-')).slice(-6)).toEqual(coins);
   });
 
   it('방 안 걸을 수 있는 곳: 가구와 겹치지 않고, 현관문·들어온 자리 후보와 떨어져 있고, 손이 닿는다', () => {

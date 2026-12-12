@@ -1,6 +1,7 @@
 /**
  * 업데이트 3: 광산 필드.
  * 3-A: 광산 공간(동굴 크기·벽·바위 기둥·이동 범위·출구·들어온 자리)과 마을 쪽 광산 입구.
+ * 3-B: 광석 바위 자리 (MINE_ORE_ROCKS). 바위는 캐서 사라져도 돌무더기가 남으므로 충돌체는 늘 있다.
  *  - 공간 id 'mine'. 집처럼 별도 공간이라, 광산 안 사람은 마을에 보이지 않고 마을 활동은 서버가 거절한다.
  *  - 좌표는 마을·공용 집(100,0)(100,30)·개인 집(100,-40)과 멀리 떨어진 (-100, 0) 둘레.
  *  - 서버(최종 이동)와 클라(예측 이동)가 같은 충돌체·범위를 쓴다 (movementOptionsFor('mine')).
@@ -40,6 +41,53 @@ export const MINE_PILLARS: readonly { x: number; z: number; r: number }[] = [
   { x: 6.9, z: -13.5, r: 1.3 },
 ];
 
+/** 광석 바위 종류 (채집 종류 GatherKind 에 그대로 들어간다) */
+export const ORE_ROCK_KINDS = ['stoneRock', 'coalRock', 'copperRock', 'ironRock', 'goldRock', 'diamondRock'] as const;
+export type OreRockKind = (typeof ORE_ROCK_KINDS)[number];
+
+/** 광석 바위 충돌 반지름 */
+export const ORE_ROCK_RADIUS = 0.55;
+
+/**
+ * 광석 바위 27곳 (동굴 로컬 좌표). 깊을수록 귀하다 (입구 = +z, 가장 깊은 곳 = -z):
+ *  - 입구 쪽(z 5~14): 돌 5 · 구리 4 · 석탄 3
+ *  - 가운데(z -3~5): 철 5 · 돌 2 · 구리 1
+ *  - 가장 깊은 곳(z -5 아래): 철 2 · 금 3 · 다이아 2
+ * 기둥·벽 바위·랜턴·버팀목·들어온 자리·출구와 떨어져 있고, 모든 바위에 걸어서 닿을 수 있다 (shared 테스트가 확인).
+ */
+export const MINE_ORE_ROCKS: readonly { kind: OreRockKind; x: number; z: number }[] = [
+  // 입구 쪽
+  { kind: 'stoneRock', x: -5.6, z: 13.6 },
+  { kind: 'stoneRock', x: 5.6, z: 13.4 },
+  { kind: 'stoneRock', x: -1.4, z: 9.3 },
+  { kind: 'stoneRock', x: 0.6, z: 5.4 },
+  { kind: 'stoneRock', x: -2.6, z: 10.8 },
+  { kind: 'copperRock', x: -5.5, z: 9.3 },
+  { kind: 'copperRock', x: 5.3, z: 6.6 },
+  { kind: 'copperRock', x: 2.6, z: 8.8 },
+  { kind: 'copperRock', x: 2.4, z: 6.4 },
+  { kind: 'coalRock', x: 5.5, z: 11.2 },
+  { kind: 'coalRock', x: -4.8, z: 5.0 },
+  { kind: 'coalRock', x: -3.6, z: 12.9 },
+  // 가운데
+  { kind: 'ironRock', x: -4.6, z: -0.6 },
+  { kind: 'ironRock', x: 5.6, z: 0.6 },
+  { kind: 'ironRock', x: 0.6, z: -2.6 },
+  { kind: 'ironRock', x: 4.2, z: -1.4 },
+  { kind: 'ironRock', x: -0.8, z: 3.2 },
+  { kind: 'stoneRock', x: 5.4, z: 4.8 },
+  { kind: 'stoneRock', x: -4.6, z: 2.4 },
+  { kind: 'copperRock', x: 0.4, z: 1.0 },
+  // 가장 깊은 곳
+  { kind: 'ironRock', x: -4.6, z: -6.4 },
+  { kind: 'ironRock', x: 5.4, z: -5.8 },
+  { kind: 'goldRock', x: -4.2, z: -12.0 },
+  { kind: 'goldRock', x: 5.4, z: -11.4 },
+  { kind: 'goldRock', x: 0.6, z: -8.2 },
+  { kind: 'diamondRock', x: -0.8, z: -14.4 },
+  { kind: 'diamondRock', x: 3.0, z: -13.9 },
+];
+
 export interface MineCave {
   id: string;
   origin: Vec2;
@@ -65,6 +113,8 @@ function buildMine(): MineCave {
       wall(o.x - w / 2 - t / 2, o.z, t / 2, d / 2 + t),
       wall(o.x + w / 2 + t / 2, o.z, t / 2, d / 2 + t),
       ...MINE_PILLARS.map((p): Collider => ({ type: 'circle', x: o.x + p.x, z: o.z + p.z, r: p.r, tag: 'rock' })),
+      // 3-B: 광석 바위 (캐서 사라져도 돌무더기가 남는다)
+      ...MINE_ORE_ROCKS.map((r): Collider => ({ type: 'circle', x: o.x + r.x, z: o.z + r.z, r: ORE_ROCK_RADIUS, tag: 'rock' })),
     ],
     exit: { x: o.x, z: o.z + d / 2 },
     spawn: { x: o.x, z: o.z + d / 2 - SPAWN_INSET, rotY: Math.PI },

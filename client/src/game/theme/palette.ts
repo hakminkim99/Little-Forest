@@ -50,6 +50,9 @@ export const palette = {
   mineHole: '#17110e',
   mineLantern: '#ffc66e',
   mineRail: '#8a8f99',
+  // 업데이트 3-B: 광석 바위에 박힌 색 점
+  ore: { stoneRock: '#a39a92', coalRock: '#2b2725', copperRock: '#e3874a', ironRock: '#d9c7a8', goldRock: '#f5cf45', diamondRock: '#7fe0f2' },
+  oreCrack: '#2a221e',
 
   // 나무
   trunk: '#a9785a',

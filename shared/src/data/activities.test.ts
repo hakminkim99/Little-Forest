@@ -179,7 +179,7 @@ describe('채집 장소 다시 나타나기 (Stage 5-1)', () => {
 
 describe('땅 채집물 (Stage 5-2)', () => {
   const ground = GATHER_SPOTS.filter((s) => isGroundGatherKind(s.kind));
-  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree' && s.kind !== 'silverCoin');
+  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree' && s.kind !== 'silverCoin' && !s.id.startsWith('ore-'));
   const d = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
   it('들꽃·버섯·나뭇가지가 8곳씩, id 는 겹치지 않고 종류 이름으로 시작한다', () => {
@@ -189,7 +189,7 @@ describe('땅 채집물 (Stage 5-2)', () => {
     }
     expect(ground).toHaveLength(24);
     expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
-    expect(GATHER_SPOTS).toHaveLength(178 + 24 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6);
+    expect(GATHER_SPOTS).toHaveLength(178 + 24 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6 + 27);
   });
 
   it('기존 178곳은 id·자리·손 닿는 거리가 그대로다 (main 과 같은 값)', () => {

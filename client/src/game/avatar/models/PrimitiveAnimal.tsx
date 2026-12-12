@@ -160,6 +160,23 @@ function HeldTools({ rig }: { rig: AvatarRig }) {
           <Soft color="#c9cfd6" roughness={0.35} />
         </mesh>
       </group>
+      {/* 곡괭이 (업데이트 3-B 광석 캐기): 손잡이는 팔 방향, 끝에 양쪽으로 뾰족한 쇠머리 */}
+      <group ref={(g) => void (rig.pick = g)} visible={false}>
+        <mesh position={[0, -0.32, 0]}>
+          <cylinderGeometry args={[0.018, 0.022, 0.72, 6]} />
+          <Soft color="#9c6b45" roughness={0.6} />
+        </mesh>
+        <mesh position={[0, -0.64, 0]} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[0.025, 0.025, 0.42, 6]} />
+          <Soft color="#aeb5bf" roughness={0.35} />
+        </mesh>
+        {[-1, 1].map((side) => (
+          <mesh key={side} position={[0, -0.64, side * 0.24]} rotation-x={side * (Math.PI / 2)}>
+            <coneGeometry args={[0.028, 0.1, 6]} />
+            <Soft color="#c9cfd6" roughness={0.35} />
+          </mesh>
+        ))}
+      </group>
       {/* 물뿌리개 */}
       <group ref={(g) => void (rig.can = g)} visible={false} rotation-x={Math.PI / 2}>
         <mesh position={[0, 0, -0.08]} castShadow>

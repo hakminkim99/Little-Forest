@@ -3,6 +3,7 @@ import { MINE, MINE_PILLARS, MINE_ROOM } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { StaticMerge } from '../StaticMerge';
+import { OreRocks } from './OreRocks';
 
 /**
  * 광산 동굴 (업데이트 3-A). 크기·바위 기둥·출구 위치는 shared/world/mine.ts 가 정하고(서버 충돌과 같은 값), 여기서는 그리기만 한다.
@@ -48,6 +49,10 @@ export const MineCave = memo(function MineCave() {
           <LanternPost key={`${x}${z}`} x={x} z={z} />
         ))}
       </StaticMerge>
+      {/* 3-B: 광석 바위 (캐면 돌무더기로 바뀌므로 합치지 않는다) */}
+      <group position={[-MINE.origin.x, 0, -MINE.origin.z]}>
+        <OreRocks />
+      </group>
     </group>
   );
 });

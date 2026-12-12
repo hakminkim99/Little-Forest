@@ -18,6 +18,8 @@ import {
   getBuilding,
   isInsideMine,
   mineDoorstep,
+  getGatherSpot,
+  type ActivityResultEvent,
   type PlayerDataEvent,
   type RejectedEvent,
   type SpaceResultEvent,
@@ -28,7 +30,7 @@ import { loadEnv } from '../config/env';
 import { openLocalDatabase } from '../db/pgliteDb';
 import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { withDb } from '../services';
-import type { VillageRoom } from './VillageRoom';
+import { VillageRoom } from './VillageRoom';
 
 const BASE = 'http://localhost:2568';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -71,17 +73,19 @@ interface Joined {
   room: ClientRoom<any, any>;
   rejected: RejectedEvent[];
   results: SpaceResultEvent[];
+  activity: ActivityResultEvent[];
 }
 
 async function join(m: Member): Promise<Joined> {
   colyseus.sdk.auth.token = m.token;
   const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId })) as ClientRoom<any, any>;
-  const j: Joined = { room, rejected: [], results: [] };
+  const j: Joined = { room, rejected: [], results: [], activity: [] };
   let gotData = false;
   room.onMessage(EVENT.PLAYER_DATA, (_: PlayerDataEvent) => (gotData = true));
   room.onMessage(EVENT.REJECTED, (e: RejectedEvent) => j.rejected.push(e));
   room.onMessage(EVENT.SPACE_RESULT, (e: SpaceResultEvent) => j.results.push(e));
-  for (const t of [EVENT.VILLAGE_INFO, EVENT.SOCIAL_HISTORY, EVENT.SOCIAL, EVENT.GATHER_STATE, EVENT.SAVE_STATUS]) room.onMessage(t, () => undefined);
+  room.onMessage(EVENT.ACTIVITY_RESULT, (e: ActivityResultEvent) => j.activity.push(e));
+  for (const t of [EVENT.VILLAGE_INFO, EVENT.SOCIAL_HISTORY, EVENT.SOCIAL, EVENT.GATHER_STATE, EVENT.SAVE_STATUS, EVENT.QUEST_STATE]) room.onMessage(t, () => undefined);
   await until(() => room.state?.players !== undefined && gotData);
   return j;
 }
@@ -332,5 +336,123 @@ describe('광산과 저장·재접속 (업데이트 3-A)', () => {
     expect(serverPlayer(second).z).toBeCloseTo(before.z, 3);
     await second.room.leave();
     await first.room.leave().catch(() => undefined);
+  });
+});
+
+describe('광석 캐기 (실제 서버, 업데이트 3-B)', () => {
+  const MINE_MS = 600;
+  let saved: typeof VillageRoom.timing;
+  beforeAll(() => {
+    saved = VillageRoom.timing;
+    VillageRoom.timing = { ...VillageRoom.timing, mineActionMs: MINE_MS, gatherRespawnMs: () => 60_000 };
+  });
+  afterAll(() => {
+    VillageRoom.timing = saved;
+  });
+
+  const depleted = (j: Joined) => [...(j.room.state.gatherDepleted?.keys?.() ?? [])] as string[];
+  async function itemQty(userId: string, itemId: string): Promise<number> {
+    const r = await pg.query<{ quantity: number }>('select quantity from public.inventory_items where user_id = $1 and item_id = $2', [userId, itemId]);
+    return r.rows[0]?.quantity ?? 0;
+  }
+  /** 바위 옆 (동굴 가운데 쪽으로 1.1) 에 세운다 */
+  function besideRock(j: Joined, spotId: string, side = 0) {
+    const s = getGatherSpot(spotId)!;
+    const dir = s.x < MINE.origin.x ? 1 : -1;
+    placeAt(j, s.x + dir * 1.1, s.z + side * 0.3, 0);
+  }
+  async function inMine(name: string) {
+    const m = await newMember(name);
+    const j = await join(m);
+    placeAtMine(j);
+    await sleep(80);
+    expect((await enterMine(j)).ok).toBe(true);
+    return { m, j };
+  }
+  async function nextActivity(j: Joined, n: number) {
+    await until(() => j.activity.length > n);
+    return j.activity[n];
+  }
+
+  it('곡괭이질이 끝난 뒤(서버 시계)에만 광석이 들어오고, 바위는 모두에게서 사라진다 (마을 사람 화면 포함)', async () => {
+    const { m, j: a } = await inMine('광부A');
+    const watcher = await join(await newMember('마을사람'));
+    besideRock(a, 'ore-25'); // 다이아바위 (가장 깊은 곳)
+    await sleep(80);
+    a.room.send(MESSAGE.GATHER, { spotId: 'ore-25' });
+    await until(() => serverPlayer(a).action === 'mine');
+    // 아직 끝나지 않았다: 결과도, 가방도 없다. 그래도 바위는 맡아 둔 상태라 사라짐으로 보인다
+    await sleep(MINE_MS / 3);
+    expect(a.activity).toHaveLength(0);
+    expect(await itemQty(m.userId, 'diamond')).toBe(0);
+    const r = await nextActivity(a, 0);
+    expect(r).toMatchObject({ kind: 'gather', ok: true });
+    expect(r.reward!.items).toContainEqual({ itemId: 'diamond', quantity: 1 });
+    expect(await itemQty(m.userId, 'diamond')).toBe(1);
+    await until(() => depleted(a).includes('ore-25') && depleted(watcher).includes('ore-25'));
+    // 이미 캔 바위는 다시 캘 수 없다
+    a.room.send(MESSAGE.GATHER, { spotId: 'ore-25' });
+    const again = await nextActivity(a, 1);
+    expect(again.ok).toBe(false);
+    expect(again.message).toContain('캐고 있거나 이미 캤어요');
+    await a.room.leave();
+    await watcher.room.leave();
+  });
+
+  it('캐는 도중에 걸으면 멈추고, 광석은 들어오지 않으며 바위는 그대로 남는다', async () => {
+    const { m, j: a } = await inMine('광부B');
+    besideRock(a, 'ore-12'); // 철바위
+    await sleep(80);
+    a.room.send(MESSAGE.GATHER, { spotId: 'ore-12' });
+    await until(() => serverPlayer(a).action === 'mine');
+    await walk(a, 0, 1, 4);
+    const r = await nextActivity(a, 0);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('움직여서');
+    await sleep(MINE_MS);
+    expect(await itemQty(m.userId, 'iron_ore')).toBe(0);
+    expect(depleted(a)).not.toContain('ore-12');
+    expect(serverPlayer(a).action).toBe('');
+    await a.room.leave();
+  });
+
+  it('두 사람이 같은 바위를 동시에 캐면 한 명만 받는다', async () => {
+    const A = await inMine('광부C');
+    const B = await inMine('광부D');
+    besideRock(A.j, 'ore-13');
+    besideRock(B.j, 'ore-13', 1);
+    await sleep(80);
+    A.j.room.send(MESSAGE.GATHER, { spotId: 'ore-13' });
+    B.j.room.send(MESSAGE.GATHER, { spotId: 'ore-13' });
+    const ra = await nextActivity(A.j, 0);
+    const rb = await nextActivity(B.j, 0);
+    expect([ra.ok, rb.ok].sort()).toEqual([false, true]);
+    const total = (await itemQty(A.m.userId, 'iron_ore')) + (await itemQty(B.m.userId, 'iron_ore'));
+    expect(total).toBeGreaterThanOrEqual(1);
+    expect(total).toBeLessThanOrEqual(2);
+    await A.j.room.leave();
+    await B.j.room.leave();
+  });
+
+  it('광산 밖에서 광석 바위 id 로 요청하거나, 광산 안에서도 멀리서 요청하면 거절된다', async () => {
+    const m = await newMember('밖광부');
+    const a = await join(m);
+    const s = getGatherSpot('ore-0')!;
+    placeAt(a, 0, 0);
+    await sleep(80);
+    a.room.send(MESSAGE.GATHER, { spotId: 'ore-0' });
+    await until(() => a.rejected.length > 0);
+    expect(a.rejected[0]).toMatchObject({ action: 'gather', reason: '광산 안에서만 캘 수 있어요.' });
+
+    placeAtMine(a);
+    await sleep(80);
+    expect((await enterMine(a)).ok).toBe(true);
+    placeAt(a, s.x + 4, s.z - 4);
+    await sleep(80);
+    a.room.send(MESSAGE.GATHER, { spotId: 'ore-0' });
+    await until(() => a.rejected.length > 1);
+    expect(a.rejected[1].reason).toContain('가까이');
+    expect(await itemQty(m.userId, 'stone')).toBe(0);
+    await a.room.leave();
   });
 });

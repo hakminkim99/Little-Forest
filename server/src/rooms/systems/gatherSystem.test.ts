@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapSchema } from '@colyseus/schema';
-import { CHOP_RESPAWN_MAX_MS, CHOP_RESPAWN_MIN_MS, GATHER_RESPAWN_MAX_MS, GATHER_RESPAWN_MIN_MS, GATHER_SPOTS } from '@little-forest/shared';
+import { CHOP_RESPAWN_MAX_MS, CHOP_RESPAWN_MIN_MS, GATHER_RESPAWN_MAX_MS, GATHER_RESPAWN_MIN_MS, GATHER_SPOTS, ORE_ROCK_TABLE, isOreRockKind } from '@little-forest/shared';
 import { GatherSystem } from './gatherSystem';
 
 function setup(randomValue = 0.5) {
@@ -75,8 +75,15 @@ describe('GatherSystem (Stage 5-1)', () => {
     for (const s of GATHER_SPOTS) {
       sys.claim(s.id);
       const ms = sys.confirm(s.id);
-      // 나무 베기(업데이트 4)는 10~30분, 집 안 은색 동전(업데이트 1)은 5~10분, 나머지는 15~90초
-      const [min, max] = s.kind === 'chopTree' ? [600_000, 1_800_000] : s.kind === 'silverCoin' ? [300_000, 600_000] : [15_000, 90_000];
+      // 나무 베기(업데이트 4)는 10~30분, 집 안 은색 동전(업데이트 1)은 5~10분, 광석 바위(3-B)는 표대로, 나머지는 15~90초
+      const ore = isOreRockKind(s.kind) ? ORE_ROCK_TABLE[s.kind] : null;
+      const [min, max] = ore
+        ? [ore.respawnMin * 60_000, ore.respawnMax * 60_000]
+        : s.kind === 'chopTree'
+          ? [600_000, 1_800_000]
+          : s.kind === 'silverCoin'
+            ? [300_000, 600_000]
+            : [15_000, 90_000];
       expect(ms).toBeGreaterThanOrEqual(min);
       expect(ms).toBeLessThanOrEqual(max);
     }

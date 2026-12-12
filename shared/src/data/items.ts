@@ -11,7 +11,7 @@
 /** 재화 이름 */
 export const CURRENCY = { id: 'acorn', name: '도토리', emoji: '🌰' } as const;
 
-export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed';
+export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore';
 
 export interface CollectibleDef {
   id: string;
@@ -45,6 +45,13 @@ export const COLLECTIBLES = [
   { id: 'branch', name: '나뭇가지', emoji: '🪵', description: '숲길과 나무 아래에 떨어진 잔가지.', category: 'nature', sellable: true },
   // 업데이트 1: 공용 집 안에서 줍는 동전. 광장 분수에 던지는 용도뿐 (팔 수 없고 도토리로 바꿀 수 없다)
   { id: 'silver_coin', name: '은색 동전', emoji: '🪙', description: '집 안에서 찾은 반짝이는 은색 동전. 광장 분수에 던지면 소원을 빌 수 있대요.', category: 'nature' },
+  // 업데이트 3-B: 광산의 광석 (판매 가격은 3-C 에서)
+  { id: 'stone', name: '돌멩이', emoji: '🪨', description: '광산 어디서나 나오는 단단한 돌.', category: 'ore' },
+  { id: 'coal', name: '석탄', emoji: '⚫', description: '까맣고 가벼운 돌.', category: 'ore' },
+  { id: 'copper_ore', name: '구리 광석', emoji: '🟠', description: '주황빛이 도는 부드러운 광석.', category: 'ore' },
+  { id: 'iron_ore', name: '철 광석', emoji: '⚙️', description: '묵직하고 튼튼한 회색 광석.', category: 'ore' },
+  { id: 'gold_ore', name: '금 광석', emoji: '🟡', description: '반짝반짝 빛나는 귀한 광석.', category: 'ore' },
+  { id: 'diamond', name: '다이아몬드', emoji: '💎', description: '광산 깊은 곳에서 아주 드물게 나오는 보석.', category: 'ore' },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 
