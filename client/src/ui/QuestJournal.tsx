@@ -46,7 +46,8 @@ export function QuestJournal({ onClose }: { onClose: () => void }) {
           ) : tab === 'available' ? (
             <>
               {journal.available ? (
-                <QuestCard quest={journal.available}>
+                // 시작 전에는 목표·보상을 미리 보여 주지 않는다 (주민에게 말을 걸면 부탁 창에서 알려 준다)
+                <QuestCard quest={journal.available} showDetails={false}>
                   <p className="quest-journal-guide">💬 {getVillager(journal.available.giver)?.name ?? '주민'}에게 말을 걸어 시작해요</p>
                 </QuestCard>
               ) : journal.allDone ? (
@@ -94,7 +95,18 @@ export function QuestJournal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function QuestCard({ quest, current = null, children }: { quest: QuestDef; current?: Parameters<typeof ObjectiveList>[0]['current']; children?: ReactNode }) {
+function QuestCard({
+  quest,
+  current = null,
+  showDetails = true,
+  children,
+}: {
+  quest: QuestDef;
+  current?: Parameters<typeof ObjectiveList>[0]['current'];
+  /** 목표·보상을 보여 줄지 (시작 가능 탭은 숨김) */
+  showDetails?: boolean;
+  children?: ReactNode;
+}) {
   const giver = getVillager(quest.giver);
   return (
     <section className="quest-journal-card">
@@ -105,10 +117,14 @@ function QuestCard({ quest, current = null, children }: { quest: QuestDef; curre
         {giver?.emoji} {giver?.name ?? '주민'}의 부탁 · 📍 {giverPlaceName(quest.giver)} 근처에 있어요
       </p>
       {children}
-      <ObjectiveList quest={quest} current={current} />
-      <p className="quest-reward">
-        보상: {CURRENCY.emoji} 도토리 {quest.rewardCurrency}개
-      </p>
+      {showDetails && (
+        <>
+          <ObjectiveList quest={quest} current={current} />
+          <p className="quest-reward">
+            보상: {CURRENCY.emoji} 도토리 {quest.rewardCurrency}개
+          </p>
+        </>
+      )}
     </section>
   );
 }
