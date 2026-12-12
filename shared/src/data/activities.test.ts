@@ -122,8 +122,8 @@ describe('텃밭', () => {
 describe('주민 대화', () => {
   const base: DialogueContext = { visits: 1, sinceLastTalkMs: null, hour: 14, playerName: '숲지기', progress: { inventory: [] }, gotRefill: false };
 
-  it('주민 여섯은 종과 성격이 다르다', () => {
-    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'cat', 'fox', 'rabbit', 'raccoon', 'squirrel']);
+  it('주민 열 명은 종과 성격이 다르다', () => {
+    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'cat', 'elephant', 'fox', 'kangaroo', 'monkey', 'rabbit', 'raccoon', 'squirrel', 'tiger']);
     for (const v of VILLAGERS) expect(isCircleBlocked(v.home.x, v.home.z), v.id).toBe(false);
   });
   it('처음 만나면 자기소개 + 내 이름', () => {
@@ -307,6 +307,97 @@ describe('새 주민 나루·보리 (Stage 5-2)', () => {
       }
       expect(pickDialogue(id, { ...base, visits: 2, sinceLastTalkMs: 1000 }).join(' ')).toContain('숲지기');
     }
+  });
+});
+
+describe('새 주민 호두·코코·루루·망고 (업데이트 6-3A)', () => {
+  const NEW = ['hodu', 'coco', 'lulu', 'mango'] as const;
+  const base: DialogueContext = { visits: 1, sinceLastTalkMs: null, hour: 13, playerName: '숲지기', progress: { inventory: [] }, gotRefill: false };
+  const def = (id: string) => VILLAGERS.find((v) => v.id === id)!;
+  const text = (lines: string[]) => lines.join(' ');
+
+  it('이름·종·이모지가 표와 같다', () => {
+    expect(NEW.map((id) => [def(id).name, def(id).species, def(id).emoji])).toEqual([
+      ['호두', 'tiger', '🐯'],
+      ['코코', 'elephant', '🐘'],
+      ['루루', 'kangaroo', '🦘'],
+      ['망고', 'monkey', '🐵'],
+    ]);
+  });
+
+  it('집은 걸을 수 있는 곳이고, 다른 주민·내 집 입구·처음 자리와 겹치지 않는다', () => {
+    for (const id of NEW) {
+      const v = def(id);
+      expect(v.id).toMatch(/^[a-z0-9_]{1,20}$/); // DB 의 주민 id 규칙
+      expect(isCircleBlocked(v.home.x, v.home.z, 0.5), v.id).toBe(false);
+      for (const o of VILLAGERS) if (o !== v) expect(Math.hypot(v.home.x - o.home.x, v.home.z - o.home.z), `${v.id} ${o.id}`).toBeGreaterThan(v.wanderRadius + o.wanderRadius);
+      expect(Math.hypot(v.home.x - HOME_GATE.x, v.home.z - HOME_GATE.z)).toBeGreaterThan(v.wanderRadius + 3);
+      for (const p of SPAWN_POINTS) expect(Math.hypot(v.home.x - p.x, v.home.z - p.z), v.id).toBeGreaterThan(1.4);
+    }
+  });
+
+  it('산책 구역에 채집 자리가 몰려 있지 않다 (말을 걸 때 꽃 따기 등이 먼저 잡히지 않게)', () => {
+    for (const id of NEW) {
+      const v = def(id);
+      const spots = GATHER_SPOTS.filter((s) => !s.space && Math.hypot(s.x - v.home.x, s.z - v.home.z) < v.wanderRadius + 1);
+      expect(spots.length, v.id).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('처음 만나면 4줄 자기소개 + 내 이름, 선물은 표와 같다', () => {
+    for (const id of NEW) {
+      const lines = pickDialogue(id, { ...base, visits: 0 });
+      expect(lines, id).toHaveLength(4);
+      expect(text(lines)).toContain(def(id).name);
+      expect(text(lines)).toContain('숲지기');
+      expect(text(lines)).not.toContain('{name}');
+      for (const l of lines) expect(l.trim().length, id).toBeGreaterThan(0);
+    }
+    expect(FIRST_GIFTS.hodu).toEqual({ items: [], currency: 20 });
+    expect(FIRST_GIFTS.coco).toEqual({ items: [{ itemId: 'clover', quantity: 1 }], currency: 0 });
+    expect(FIRST_GIFTS.lulu).toEqual({ items: [{ itemId: 'flower_seed', quantity: 2 }], currency: 0 });
+    expect(FIRST_GIFTS.mango).toEqual({ items: [{ itemId: 'apple', quantity: 2 }], currency: 0 });
+  });
+
+  it('시간대마다 다른 인사, "또 왔네", 이야깃거리 4개 이상 — 빈 줄 없이', () => {
+    for (const id of NEW) {
+      const firstLines = [5, 13, 18, 23].map((hour) => pickDialogue(id, { ...base, hour, visits: 1 })[0]);
+      expect(new Set(firstLines).size, id).toBe(4);
+      const again = pickDialogue(id, { ...base, visits: 3, sinceLastTalkMs: 60_000 });
+      expect(again).not.toEqual(pickDialogue(id, { ...base, visits: 3 }));
+      expect(topicCount(id), id).toBeGreaterThanOrEqual(4);
+      for (let visits = 1; visits <= topicCount(id) + 1; visits++) {
+        for (const hour of [7, 14, 19, 2]) {
+          const lines = pickDialogue(id, { ...base, visits, hour });
+          expect(lines.length).toBeGreaterThan(2);
+          for (const l of lines) {
+            expect(l.trim().length, `${id} ${visits} ${hour}`).toBeGreaterThan(0);
+            expect(l).not.toContain('{name}');
+          }
+        }
+      }
+    }
+  });
+
+  it('말투가 서로 다르다 (호두 "~다구", 코코 "~지요/~렴", 루루 "통!", 망고 "우끼")', () => {
+    const all = (id: (typeof NEW)[number]) => text([...pickDialogue(id, { ...base, visits: 0 }), ...Array.from({ length: topicCount(id) }, (_, i) => text(pickDialogue(id, { ...base, visits: i + 1 })))]);
+    expect(all('hodu')).toMatch(/다구/);
+    expect(all('coco')).toMatch(/지요|렴/);
+    expect(all('lulu')).toMatch(/통!/);
+    expect(all('mango')).toMatch(/우끼/);
+    // (호두가 망고 흉내로 "우끼!"를 말하는 이야기가 있어 다른 주민 말버릇은 루루의 "통!"만 확인)
+    expect(all('hodu')).not.toMatch(/통!/);
+    expect(all('mango')).not.toMatch(/통!|지요/);
+  });
+
+  it('가방 상황에 맞는 대사', () => {
+    const inv = (itemId: string, quantity = 1) => ({ ...base, progress: { inventory: [{ itemId: itemId as never, quantity }] } });
+    expect(text(pickDialogue('hodu', inv('iron_ore')))).toContain('광산');
+    expect(text(pickDialogue('hodu', inv('gold_ore')))).toContain('금 광석');
+    expect(text(pickDialogue('coco', inv('silver_coin')))).toContain('분수');
+    expect(text(pickDialogue('mango', inv('apple')))).toContain('사과');
+    expect(text(pickDialogue('mango', inv('raspberry')))).toContain('산딸기');
+    expect(text(pickDialogue('lulu', inv('tulip', 5)))).toContain('배달');
   });
 });
 

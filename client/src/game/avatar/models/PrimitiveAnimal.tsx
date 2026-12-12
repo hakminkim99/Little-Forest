@@ -1,6 +1,6 @@
 import { useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { getAvatarColor, type AvatarColor } from '@little-forest/shared';
+import { getAvatarColor, type AvatarColor, type Species } from '@little-forest/shared';
 import type { AnimalKind, AvatarModelProps } from '../types';
 import { createEmptyRig, useAvatarAnimation, type AvatarRig } from '../useAvatarAnimation';
 
@@ -28,12 +28,8 @@ interface PartsProps {
 }
 
 export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
-  // 주민 전용 종(여우·다람쥐)은 플레이어 색 목록이 없다 → 정해진 색을 쓴다
-  const color =
-    appearance.color ??
-    (appearance.species === 'fox' || appearance.species === 'squirrel' || appearance.species === 'raccoon'
-      ? FOX_COLOR
-      : getAvatarColor(appearance.species, appearance.colorId));
+  // 주민 전용 종(여우·다람쥐·너구리·호랑이·코끼리·캥거루·원숭이)은 플레이어 색 목록이 없다 → 정해진 색을 쓴다
+  const color = appearance.color ?? (isVillagerOnlyKind(appearance.species) ? FOX_COLOR : getAvatarColor(appearance.species, appearance.colorId));
   const rig = useRef<AvatarRig>(createEmptyRig()).current;
   useAvatarAnimation(rig, motionRef, appearance.species);
   const Parts = SPECIES_PARTS[appearance.species];
@@ -49,13 +45,7 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
           </mesh>
           <mesh position={[0, -0.24, 0.08]} scale={[1, 0.55, 1.2]} castShadow>
             <sphereGeometry args={[0.11, 14, 10]} />
-            <Soft
-              color={
-                appearance.species === 'bear' || appearance.species === 'fox' || appearance.species === 'squirrel' || appearance.species === 'raccoon'
-                  ? color.accent
-                  : color.main
-              }
-            />
+            <Soft color={DARK_FEET.has(appearance.species) ? color.accent : color.main} />
           </mesh>
         </group>
       ))}
@@ -84,6 +74,8 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
         <group ref={(g) => void (rig.tail = g)} position={[0, -0.1, -0.3]}>
           <Parts.Tail color={color} rig={rig} />
         </group>
+        {/* 몸에 붙는 종별 부품 (호랑이 줄무늬·캥거루 주머니 등). 꼬리와 달리 흔들리지 않는다 */}
+        {Parts.Body && <Parts.Body color={color} rig={rig} />}
       </group>
 
       {/* 머리 */}
@@ -201,6 +193,8 @@ function HeldTools({ rig }: { rig: AvatarRig }) {
 interface SpeciesParts {
   Head: (props: PartsProps) => ReactNode;
   Tail: (props: PartsProps) => ReactNode;
+  /** 몸통 묶음 안에 더 붙일 부품 (없으면 생략) */
+  Body?: (props: PartsProps) => ReactNode;
   /** 이름표 높이 (귀 끝 위) */
   tagHeight: number;
 }
@@ -530,6 +524,308 @@ const RaccoonParts: SpeciesParts = {
   Tail: (props) => <RaccoonTail {...props} />,
 };
 
+// ── 업데이트 6-3A 새 주민 종 ─────────────────────────────
+
+/** 주민 전용 종 (플레이어 색 목록이 없다) */
+const VILLAGER_ONLY_KINDS = new Set<AnimalKind>(['fox', 'squirrel', 'raccoon', 'tiger', 'elephant', 'kangaroo', 'monkey']);
+function isVillagerOnlyKind(kind: AnimalKind): kind is Exclude<AnimalKind, Species> {
+  return VILLAGER_ONLY_KINDS.has(kind);
+}
+/** 발을 포인트 색(짙은 색)으로 칠하는 종 */
+const DARK_FEET = new Set<AnimalKind>(['bear', 'fox', 'squirrel', 'raccoon', 'kangaroo', 'monkey']);
+
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+/**
+ * 공(머리·몸) 표면에 납작하게 붙는 무늬 하나. dir 방향으로 radius 만큼 나간 곳에, 표면을 바라보게 눕힌다.
+ * size = [가로, 세로], 두께는 얇게.
+ */
+function SurfaceMark({ dir, radius, size, roll = 0, color }: { dir: [number, number, number]; radius: number; size: [number, number]; roll?: number; color: string }) {
+  const { position, quaternion } = useMemo(() => {
+    const n = new THREE.Vector3(...dir).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(Z_AXIS, n);
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, roll));
+    return { position: n.multiplyScalar(radius), quaternion: q };
+  }, [dir, radius, roll]);
+  return (
+    <mesh position={position} quaternion={quaternion} scale={[size[0], size[1], 0.012]}>
+      <sphereGeometry args={[1, 12, 8]} />
+      <Soft color={color} />
+    </mesh>
+  );
+}
+
+/** 호랑이 머리 줄무늬 (이마 3줄 + 양 볼 2줄씩) */
+const TIGER_HEAD_STRIPES: { dir: [number, number, number]; size: [number, number]; roll: number }[] = [
+  { dir: [0, 0.82, 0.55], size: [0.028, 0.1], roll: 0 },
+  { dir: [-0.16, 0.8, 0.55], size: [0.024, 0.08], roll: -0.25 },
+  { dir: [0.16, 0.8, 0.55], size: [0.024, 0.08], roll: 0.25 },
+  ...[-1, 1].flatMap((side) => [
+    { dir: [side * 0.92, 0.08, 0.36] as [number, number, number], size: [0.1, 0.022] as [number, number], roll: side * 0.25 },
+    { dir: [side * 0.93, -0.12, 0.33] as [number, number, number], size: [0.09, 0.02] as [number, number], roll: side * -0.15 },
+  ]),
+];
+
+/** 호랑이 꼬리: 위로 휘는 긴 꼬리 + 짙은 고리 무늬 */
+function TigerTail({ color }: PartsProps) {
+  const { geometry, rings } = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.02, -0.18),
+      new THREE.Vector3(0.02, 0.2, -0.32),
+      new THREE.Vector3(0.06, 0.42, -0.3),
+    ]);
+    const rings = [0.3, 0.55, 0.8].map((t) => {
+      const p = curve.getPointAt(t);
+      const q = new THREE.Quaternion().setFromUnitVectors(Z_AXIS, curve.getTangentAt(t));
+      return { p, q };
+    });
+    return { geometry: new THREE.TubeGeometry(curve, 24, 0.05, 10, false), rings };
+  }, []);
+  return (
+    <group>
+      <mesh geometry={geometry} castShadow>
+        <Soft color={color.main} />
+      </mesh>
+      {rings.map((r, i) => (
+        <mesh key={i} position={r.p} quaternion={r.q}>
+          <torusGeometry args={[0.05, 0.014, 6, 14]} />
+          <Soft color={color.accent} />
+        </mesh>
+      ))}
+      <mesh position={[0.06, 0.42, -0.3]}>
+        <sphereGeometry args={[0.055, 12, 10]} />
+        <Soft color={color.accent} />
+      </mesh>
+    </group>
+  );
+}
+
+const TigerParts: SpeciesParts = {
+  tagHeight: 2.0,
+  Head: ({ color, rig }) => (
+    <group>
+      {TIGER_HEAD_STRIPES.map((st, i) => (
+        <SurfaceMark key={i} dir={st.dir} radius={HEAD_R * 0.985} size={st.size} roll={st.roll} color={color.accent} />
+      ))}
+      {/* 흰 볼과 주둥이 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.09, -0.12, 0.38]} scale={[1.1, 0.85, 0.6]}>
+          <sphereGeometry args={[0.085, 16, 12]} />
+          <Soft color={color.belly} />
+        </mesh>
+      ))}
+      <Muzzle color={color.belly} size={0.1} noseColor={color.accent} noseScale={1.1} />
+      {/* 동그란 귀 (안쪽 흰색) */}
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.3, 0.33, -0.02]}>
+          <mesh scale={[1, 1, 0.6]} castShadow>
+            <sphereGeometry args={[0.12, 18, 12]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position-z={0.05} scale={[1, 1, 0.35]}>
+            <sphereGeometry args={[0.07, 14, 10]} />
+            <Soft color={color.belly} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  Tail: (props) => <TigerTail {...props} />,
+  // 몸통 줄무늬 (등·옆구리)
+  Body: ({ color }) => (
+    <group scale={[1, 1.1, 0.92]}>
+      {[-1, 1].flatMap((side) =>
+        [0.25, -0.05].map((y, i) => <SurfaceMark key={`${side}-${i}`} dir={[side * 0.9, y, -0.25]} radius={0.336} size={[0.1, 0.026]} roll={side * 0.3} color={color.accent} />),
+      )}
+      {[0.3, 0.05].map((y, i) => (
+        <SurfaceMark key={`back-${i}`} dir={[0, y, -1]} radius={0.336} size={[0.12, 0.026]} color={color.accent} />
+      ))}
+    </group>
+  ),
+};
+
+const ElephantParts: SpeciesParts = {
+  tagHeight: 2.0,
+  Head: ({ color, rig }) => (
+    <group>
+      {/* 크고 납작한 부채 귀 (양옆, 안쪽은 분홍) — 천천히 펄럭인다 (useAvatarAnimation) */}
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.4, 0.04, -0.06]} rotation-y={side * 0.35}>
+          <mesh position-x={side * 0.14} scale={[1, 1.15, 0.22]} castShadow>
+            <sphereGeometry args={[0.26, 20, 14]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position={[side * 0.14, 0, 0.045]} scale={[0.78, 0.95, 0.12]}>
+            <sphereGeometry args={[0.24, 18, 12]} />
+            <Soft color={color.accent} />
+          </mesh>
+        </group>
+      ))}
+      {/* 아래로 늘어진 코: 캡슐 3개를 이어 붙이고, 뿌리(rig.trunk)를 살짝 흔든다 */}
+      <group ref={(g) => void (rig.trunk = g)} position={[0, -0.06, 0.42]}>
+        <group rotation-x={1.99}>
+          <mesh position-y={0.08} castShadow>
+            <capsuleGeometry args={[0.075, 0.12, 6, 12]} />
+            <Soft color={color.main} />
+          </mesh>
+          <group position-y={0.17} rotation-x={0.55}>
+            <mesh position-y={0.07}>
+              <capsuleGeometry args={[0.062, 0.1, 6, 12]} />
+              <Soft color={color.main} />
+            </mesh>
+            <group position-y={0.14} rotation-x={0.45}>
+              <mesh position-y={0.05}>
+                <capsuleGeometry args={[0.052, 0.07, 6, 12]} />
+                <Soft color={color.main} />
+              </mesh>
+              <mesh position-y={0.11} scale={[1, 0.4, 1]}>
+                <sphereGeometry args={[0.05, 12, 8]} />
+                <Soft color={color.belly} />
+              </mesh>
+            </group>
+          </group>
+        </group>
+      </group>
+      {/* 작은 상아 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.13, -0.17, 0.38]} rotation={[1.9, 0, side * -0.25]}>
+          <coneGeometry args={[0.025, 0.11, 8]} />
+          <Soft color={color.belly} roughness={0.35} />
+        </mesh>
+      ))}
+    </group>
+  ),
+  Tail: ({ color }) => (
+    <group rotation-x={-2.6}>
+      <mesh position-y={0.08}>
+        <cylinderGeometry args={[0.015, 0.025, 0.16, 6]} />
+        <Soft color={color.main} />
+      </mesh>
+      <mesh position-y={0.17} scale={[1, 1.4, 1]}>
+        <sphereGeometry args={[0.03, 10, 8]} />
+        <Soft color={color.accent} />
+      </mesh>
+    </group>
+  ),
+  // 조금 더 통통한 몸 (몸통 위에 살짝 큰 공을 겹친다)
+  Body: ({ color }) => (
+    <mesh position-y={-0.04} scale={[1.08, 1.02, 1]} castShadow>
+      <sphereGeometry args={[0.35, 24, 16]} />
+      <Soft color={color.main} />
+    </mesh>
+  ),
+};
+
+const KangarooParts: SpeciesParts = {
+  tagHeight: 2.3,
+  Head: ({ color, rig }) => (
+    <group>
+      <Muzzle color={color.belly} size={0.11} noseColor={color.accent} noseScale={1.0} />
+      {/* 길쭉하고 끝이 뾰족한 귀 (토끼보다 짧고 넓게 벌어짐) */}
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.2, 0.34, -0.04]} rotation-z={-side * 0.32}>
+          <mesh position-y={0.17} scale={[1, 1, 0.5]} castShadow>
+            <coneGeometry args={[0.1, 0.36, 14]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position={[0, 0.15, 0.035]} scale={[1, 1, 0.3]}>
+            <coneGeometry args={[0.06, 0.26, 12]} />
+            <Soft color={color.belly} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  // 굵고 긴 꼬리 (뒤쪽 아래로 뻗어 거의 땅에 닿는다)
+  Tail: ({ color }) => (
+    <group rotation-x={-2.03}>
+      <mesh position-y={0.28} castShadow>
+        <cylinderGeometry args={[0.04, 0.1, 0.56, 12]} />
+        <Soft color={color.main} />
+      </mesh>
+      <mesh position-y={0.56}>
+        <sphereGeometry args={[0.04, 10, 8]} />
+        <Soft color={color.main} />
+      </mesh>
+    </group>
+  ),
+  // 배 주머니: 살짝 튀어나온 반구 + 테두리
+  Body: ({ color }) => (
+    <group position={[0, -0.13, 0.27]}>
+      <mesh scale={[1, 0.8, 0.6]}>
+        <sphereGeometry args={[0.15, 18, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
+        <Soft color={color.belly} />
+      </mesh>
+      <mesh rotation-x={Math.PI / 2} scale={[1, 0.6, 1]}>
+        <torusGeometry args={[0.145, 0.018, 8, 22]} />
+        <Soft color={color.accent} />
+      </mesh>
+    </group>
+  ),
+};
+
+/** 원숭이 꼬리: 길게 뻗었다가 끝이 동그랗게 말린다 */
+function MonkeyTail({ color }: PartsProps) {
+  const geometry = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, -0.05, -0.2),
+      new THREE.Vector3(0, 0.1, -0.4),
+      new THREE.Vector3(0, 0.34, -0.4),
+      new THREE.Vector3(0, 0.42, -0.25),
+      new THREE.Vector3(0, 0.32, -0.18),
+      new THREE.Vector3(0, 0.25, -0.26),
+    ]);
+    return new THREE.TubeGeometry(curve, 40, 0.032, 8, false);
+  }, []);
+  return (
+    <mesh geometry={geometry} castShadow>
+      <Soft color={color.main} />
+    </mesh>
+  );
+}
+
+const MonkeyParts: SpeciesParts = {
+  tagHeight: 1.95,
+  Head: ({ color, rig }) => (
+    <group>
+      {/* 밝은 하트형 얼굴판 (위 두 개 + 아래 하나의 납작한 공) — 눈은 그 위에 보인다 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.1, 0.04, 0.33]} scale={[1, 1, 0.5]}>
+          <sphereGeometry args={[0.16, 20, 14]} />
+          <Soft color={color.belly} />
+        </mesh>
+      ))}
+      <mesh position={[0, -0.1, 0.35]} scale={[1.15, 0.85, 0.55]}>
+        <sphereGeometry args={[0.15, 20, 14]} />
+        <Soft color={color.belly} />
+      </mesh>
+      {/* 콧구멍 두 개 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.025, -0.09, 0.44]}>
+          <sphereGeometry args={[0.012, 8, 6]} />
+          <Soft color={color.accent} />
+        </mesh>
+      ))}
+      {/* 옆으로 둥근 큰 귀 */}
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.45, 0.03, -0.02]}>
+          <mesh scale={[0.5, 1, 1]} castShadow>
+            <sphereGeometry args={[0.13, 18, 12]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position-x={side * 0.03} scale={[0.35, 0.8, 0.8]}>
+            <sphereGeometry args={[0.1, 14, 10]} />
+            <Soft color={color.belly} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  Tail: (props) => <MonkeyTail {...props} />,
+};
+
 export const SPECIES_PARTS: Record<AnimalKind, SpeciesParts> = {
   rabbit: RabbitParts,
   bear: BearParts,
@@ -537,6 +833,10 @@ export const SPECIES_PARTS: Record<AnimalKind, SpeciesParts> = {
   fox: FoxParts,
   squirrel: SquirrelParts,
   raccoon: RaccoonParts,
+  tiger: TigerParts,
+  elephant: ElephantParts,
+  kangaroo: KangarooParts,
+  monkey: MonkeyParts,
 };
 
 export const NAME_TAG_HEIGHT: Record<AnimalKind, number> = {
@@ -546,4 +846,8 @@ export const NAME_TAG_HEIGHT: Record<AnimalKind, number> = {
   fox: FoxParts.tagHeight,
   squirrel: SquirrelParts.tagHeight,
   raccoon: RaccoonParts.tagHeight,
+  tiger: TigerParts.tagHeight,
+  elephant: ElephantParts.tagHeight,
+  kangaroo: KangarooParts.tagHeight,
+  monkey: MonkeyParts.tagHeight,
 };

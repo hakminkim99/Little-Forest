@@ -1721,6 +1721,23 @@ button {
   border-color: #f7c49e;
 }
 
+/* 업데이트 6-3A 새 주민 (주민 색과 어울리는 테두리) */
+.dialogue-tiger {
+  border-color: #f6c27e;
+}
+
+.dialogue-elephant {
+  border-color: #c9d1dc;
+}
+
+.dialogue-kangaroo {
+  border-color: #e3c19c;
+}
+
+.dialogue-monkey {
+  border-color: #d2ab86;
+}
+
 .dialogue-portrait {
   flex: none;
   width: 64px;
