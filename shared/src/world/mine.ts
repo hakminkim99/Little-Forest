@@ -1,0 +1,140 @@
+/**
+ * 업데이트 3: 광산 필드.
+ * 3-A: 광산 공간(동굴 크기·벽·바위 기둥·이동 범위·출구·들어온 자리)과 마을 쪽 광산 입구.
+ *  - 공간 id 'mine'. 집처럼 별도 공간이라, 광산 안 사람은 마을에 보이지 않고 마을 활동은 서버가 거절한다.
+ *  - 좌표는 마을·공용 집(100,0)(100,30)·개인 집(100,-40)과 멀리 떨어진 (-100, 0) 둘레.
+ *  - 서버(최종 이동)와 클라(예측 이동)가 같은 충돌체·범위를 쓴다 (movementOptionsFor('mine')).
+ * 동굴 로컬 좌표: 입구(출구) = +z 쪽 끝, 안쪽으로 갈수록 -z (3-B 에서 깊을수록 귀한 광석).
+ */
+import { localToWorld, worldToLocal, type Vec2 } from '../math';
+import type { Collider } from './colliders';
+
+export const MINE_SPACE = 'mine';
+export const MINE_ORIGIN: Vec2 = { x: -100, z: 0 };
+
+/** 동굴 크기 (로컬 x = 폭, z = 깊이) */
+export const MINE_ROOM = { width: 14, depth: 30, wallThickness: 0.6, wallHeight: 3.2 } as const;
+
+/** 드나드는 문 앞 거리 (집 현관과 같은 값) */
+export const MINE_DOOR_RANGE = 1.3;
+/** 들어왔을 때 출구에서 이만큼 안쪽에 선다 */
+const SPAWN_INSET = 2.8;
+
+/**
+ * 동굴 안 바위 기둥·벽 바위 (로컬 좌표, 반지름). 굽은 길을 만들고, 입구 앞 공간과 출구 앞은 비워 둔다.
+ * 벽에 붙은 바위는 동굴 가장자리를 울퉁불퉁하게 보이게 한다.
+ */
+export const MINE_PILLARS: readonly { x: number; z: number; r: number }[] = [
+  // 가운데 기둥 (지그재그 길)
+  { x: -3.2, z: 7.5, r: 1.3 },
+  { x: 3.4, z: 2.5, r: 1.5 },
+  { x: -2.6, z: -3.5, r: 1.6 },
+  { x: 3.0, z: -8.5, r: 1.4 },
+  { x: -1.0, z: -12.2, r: 0.9 },
+  // 벽 쪽 바위
+  { x: -6.8, z: 11.5, r: 1.1 },
+  { x: 6.9, z: 9.0, r: 1.2 },
+  { x: -6.9, z: 1.0, r: 1.3 },
+  { x: 6.8, z: -3.0, r: 1.1 },
+  { x: -6.8, z: -9.5, r: 1.2 },
+  { x: 6.9, z: -13.5, r: 1.3 },
+];
+
+export interface MineCave {
+  id: string;
+  origin: Vec2;
+  bounds: { type: 'rect'; minX: number; maxX: number; minZ: number; maxZ: number };
+  colliders: readonly Collider[];
+  /** 동굴 안 출구 (+z 쪽 벽 가운데) */
+  exit: Vec2;
+  /** 들어왔을 때 서는 자리 (동굴 안쪽 = -z 를 바라봄) */
+  spawn: { x: number; z: number; rotY: number };
+}
+
+function buildMine(): MineCave {
+  const { width: w, depth: d, wallThickness: t } = MINE_ROOM;
+  const o = MINE_ORIGIN;
+  const wall = (x: number, z: number, hw: number, hd: number): Collider => ({ type: 'box', x, z, hw, hd, rotY: 0, tag: 'wall' });
+  return {
+    id: MINE_SPACE,
+    origin: o,
+    bounds: { type: 'rect', minX: o.x - w / 2, maxX: o.x + w / 2, minZ: o.z - d / 2, maxZ: o.z + d / 2 },
+    colliders: [
+      wall(o.x, o.z - d / 2 - t / 2, w / 2 + t, t / 2), // 안쪽 끝
+      wall(o.x, o.z + d / 2 + t / 2, w / 2 + t, t / 2), // 입구 쪽
+      wall(o.x - w / 2 - t / 2, o.z, t / 2, d / 2 + t),
+      wall(o.x + w / 2 + t / 2, o.z, t / 2, d / 2 + t),
+      ...MINE_PILLARS.map((p): Collider => ({ type: 'circle', x: o.x + p.x, z: o.z + p.z, r: p.r, tag: 'rock' })),
+    ],
+    exit: { x: o.x, z: o.z + d / 2 },
+    spawn: { x: o.x, z: o.z + d / 2 - SPAWN_INSET, rotY: Math.PI },
+  };
+}
+
+export const MINE: MineCave = buildMine();
+
+export function isMineSpace(space: string): boolean {
+  return space === MINE_SPACE;
+}
+
+/** (x, z)가 동굴 안 출구 앞 range 안인지 */
+export function isAtMineExit(x: number, z: number, range = MINE_DOOR_RANGE): boolean {
+  return Math.hypot(x - MINE.exit.x, z - MINE.exit.z) <= range;
+}
+
+/** 광산 안 좌표인지 (동굴 범위 안) */
+export function isInsideMine(x: number, z: number): boolean {
+  const b = MINE.bounds;
+  return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
+}
+
+// ───────────── 마을 쪽 광산 입구 ─────────────
+
+/**
+ * 마을 서쪽 외곽(숲 가장자리 옆)의 바위 언덕에 난 굴. 정면(+z)이 광장을 바라본다.
+ * width·depth 는 언덕(충돌체) 크기. 굴 입구는 언덕 정면 가운데.
+ */
+const ENTRANCE_X = -22.2;
+const ENTRANCE_Z = -5.95;
+export const MINE_ENTRANCE = {
+  id: 'mine-entrance',
+  name: '광산',
+  x: ENTRANCE_X,
+  z: ENTRANCE_Z,
+  rotY: Math.atan2(0 - ENTRANCE_X, 0 - ENTRANCE_Z),
+  width: 4.4,
+  depth: 2.4,
+} as const;
+
+/** 언덕 충돌체 (마을 충돌 목록에 들어간다) */
+export const MINE_ENTRANCE_COLLIDER: Collider = {
+  type: 'box',
+  x: MINE_ENTRANCE.x,
+  z: MINE_ENTRANCE.z,
+  hw: MINE_ENTRANCE.width / 2,
+  hd: MINE_ENTRANCE.depth / 2,
+  rotY: MINE_ENTRANCE.rotY,
+  tag: 'rock',
+};
+
+/** 굴 입구 (언덕 정면 가운데) */
+export function mineEntrancePoint(): Vec2 {
+  return localToWorld(MINE_ENTRANCE.x, MINE_ENTRANCE.z, MINE_ENTRANCE.rotY, 0, MINE_ENTRANCE.depth / 2);
+}
+
+/** 굴 앞 (나왔을 때 서는 자리) */
+export function mineDoorstep(gap = 0.9): Vec2 {
+  return localToWorld(MINE_ENTRANCE.x, MINE_ENTRANCE.z, MINE_ENTRANCE.rotY, 0, MINE_ENTRANCE.depth / 2 + gap);
+}
+
+/** (x, z)가 마을의 광산 입구 앞 range 안인지 — 언덕 "앞쪽"(정면 바깥)에 있을 때만 */
+export function isAtMineEntrance(x: number, z: number, range = MINE_DOOR_RANGE): boolean {
+  const local = worldToLocal(MINE_ENTRANCE.x, MINE_ENTRANCE.z, MINE_ENTRANCE.rotY, x, z);
+  if (local.z < MINE_ENTRANCE.depth / 2) return false;
+  return Math.hypot(local.x, local.z - MINE_ENTRANCE.depth / 2) <= range;
+}
+
+/** 마을에서만 할 수 있는 일을 집·광산 안에서 하려 할 때의 안내 (what: '할 수', '거래할 수' 등) */
+export function villageOnlyReason(space: string, what = '할 수'): string {
+  return `${isMineSpace(space) ? '광산' : '집'} 안에서는 ${what} 없어요. 마을에 나가서 해 주세요.`;
+}

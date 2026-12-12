@@ -42,6 +42,14 @@ export const palette = {
   // 업데이트 1: 은색 동전 (밝은 회색 + 약한 금속 광택)
   silverCoin: '#d9dee6',
   silverCoinShine: '#ffffff',
+  // 업데이트 3-A: 광산 (동굴 바닥·벽 바위·굴 안의 어둠·랜턴 불빛·레일)
+  mineFloor: '#5b4f48',
+  mineFloorAlt: '#655850',
+  mineRock: ['#7a6f6a', '#857a73', '#6c625e'],
+  mineRockDark: '#4a413d',
+  mineHole: '#17110e',
+  mineLantern: '#ffc66e',
+  mineRail: '#8a8f99',
 
   // 나무
   trunk: '#a9785a',

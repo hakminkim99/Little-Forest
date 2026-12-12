@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GATHER_SPOTS, NO_COIN_MESSAGE, PLAZA, VILLAGERS, WISH, isCircleBlocked } from '@little-forest/shared';
+import { GATHER_SPOTS, MINE, MINE_SPACE, NO_COIN_MESSAGE, PLAZA, VILLAGERS, WISH, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
@@ -98,5 +98,20 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     expect(interactWithCurrentTarget()).toBe(true);
     expect(throwCoin).toHaveBeenCalledTimes(1);
     expect(useUiStore.getState().message?.text).toBe(NO_COIN_MESSAGE);
+  });
+});
+
+describe('광산 입구·출구 (업데이트 3-A)', () => {
+  it('마을의 광산 입구 앞에서 "⛏️ 광산에 들어가기", 동굴 안 출구 앞에서 "마을로 나가기", 동굴 안쪽에서는 아무것도 없다', () => {
+    useNetworkStore.setState({ selfSpace: '' } as never);
+    const step = mineDoorstep(0.5);
+    expect(findInteractable(step.x, step.z)).toMatchObject({ id: 'door:mine', actionLabel: '⛏️ 광산에 들어가기' });
+    expect(findInteractable(step.x + 4, step.z + 4)?.id ?? '').not.toBe('door:mine');
+    useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
+    expect(findInteractable(MINE.exit.x, MINE.exit.z - 0.6)).toMatchObject({ id: 'door:mine-exit', actionLabel: '마을로 나가기' });
+    expect(findInteractable(MINE.origin.x, MINE.origin.z)).toBeNull();
+    // 광산 안에서는 마을 입구 좌표에 서 있어도(있을 수 없지만) 마을 버튼이 나오지 않는다
+    expect(findInteractable(step.x, step.z)?.id ?? '').not.toBe('door:mine');
+    useNetworkStore.setState({ selfSpace: '' } as never);
   });
 });

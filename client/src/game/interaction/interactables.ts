@@ -24,6 +24,10 @@ import {
   houseDoorPoint,
   isAtHomeGate,
   isAtHouseDoor,
+  isAtMineEntrance,
+  isAtMineExit,
+  isMineSpace,
+  mineEntrancePoint,
   isAtInteriorDoor,
   nearestGardenPlot,
   plotStage,
@@ -83,7 +87,8 @@ const GARDEN_PREFIX = 'garden:';
 const FISH_PREFIX = 'fish:';
 /** 업데이트 1: 광장 분수에 은색 동전 던지기 ("wish:<가진 개수>" — 개수가 바뀌면 버튼 글자도 바뀐다) */
 const WISH_PREFIX = 'wish:';
-/** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서) */
+/** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서)
+ *  광산(업데이트 3-A): "door:mine" (마을의 광산 입구) / "door:mine-exit" (동굴 안 출구) */
 const DOOR_PREFIX = 'door:';
 /** 문은 같은 거리의 표지판·장식물보다 먼저 */
 const DOOR_PRIORITY = 1.0;
@@ -152,6 +157,11 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
 
   // 집 안: 현관문으로 나가기 + 가구에 앉기·눕기(업데이트 4단계) + 같은 집에 있는 친구에게 인사하기
   const net = useNetworkStore.getState();
+  // 광산(업데이트 3-A): 출구로 나가기 + 같은 광산 안 친구에게 인사하기
+  if (isMineSpace(net.selfSpace)) {
+    if (isAtMineExit(x, z)) return { id: `${DOOR_PREFIX}mine-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    return nearestFriend(x, z, net.selfSpace, Infinity)?.target ?? null;
+  }
   const interior = getHouseInterior(net.selfSpace);
   if (interior) {
     // 앉거나 누워 있으면 "일어나기"만 (문·다른 가구·인사보다 먼저)
@@ -276,6 +286,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
         bestDist = d;
       }
     }
+    // 광산 입구 (업데이트 3-A): 친구 인사보다 먼저
+    if (isAtMineEntrance(x, z)) {
+      const hole = mineEntrancePoint();
+      const d = Math.hypot(x - hole.x, z - hole.z) - DOOR_PRIORITY;
+      if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
+        best = { id: `${DOOR_PREFIX}mine`, actionLabel: '⛏️ 광산에 들어가기', keyboardLabel: 'E 키를 눌러 광산에 들어가기' };
+        bestDist = d;
+      }
+    }
   }
   return best;
 }
@@ -347,6 +366,14 @@ function openDoor(what: string): boolean {
   }
   if (what === 'exit') {
     void runSpaceTransition(() => connection.exitHouse());
+    return true;
+  }
+  if (what === 'mine') {
+    void runSpaceTransition(() => connection.enterMine());
+    return true;
+  }
+  if (what === 'mine-exit') {
+    void runSpaceTransition(() => connection.exitMine());
     return true;
   }
   if (what === 'home') {

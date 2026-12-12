@@ -7,6 +7,7 @@ export * from './world/colliders';
 export * from './world/height';
 export * from './world/spawn';
 export * from './world/interior';
+export * from './world/mine';
 export * from './world/furnitureUse';
 export * from './world/homeFurniture';
 export * from './world/homeLayoutValidation';

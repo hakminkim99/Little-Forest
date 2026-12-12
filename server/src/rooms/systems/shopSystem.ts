@@ -25,6 +25,7 @@ import {
   type ShopStateEvent,
   type ShopTradeMessage,
   type ShopTradeType,
+  villageOnlyReason,
 } from '@little-forest/shared';
 import type { ShopRepo, ShopTradeResult } from '../../db/shopRepo';
 import type { PlayerState } from '../schema/VillageState';
@@ -80,7 +81,7 @@ export class ShopSystem {
 
   /** 상점을 열 수 있는 상태인지 (안 되면 이유) */
   private blocked(player: PlayerState): string | null {
-    if (player.space) return '집 안에서는 거래할 수 없어요. 마을에 나가서 해 주세요.';
+    if (player.space) return villageOnlyReason(player.space, '거래할 수');
     if (player.furnitureAction) return '앉거나 누운 채로는 거래할 수 없어요.';
     if (player.action === 'fishing' || player.action === 'fishBite') return '낚시를 마친 뒤에 거래해 주세요.';
     const keeper = this.host.villagerPosition(SHOP_KEEPER_ID);

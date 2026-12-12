@@ -54,6 +54,7 @@ import {
   type VillagerAction,
   type VillagerId,
   type VillagerTalkEvent,
+  villageOnlyReason,
 } from '@little-forest/shared';
 import type { ActivityRepo, GatherResolveResult, GatherResult } from '../../db/activityRepo';
 import type { WishRepo } from '../../db/wishRepo';
@@ -352,7 +353,7 @@ export class Activities {
     if (spotSpace !== player.space) {
       return reject(client, {
         action: 'gather',
-        reason: spotSpace === '' ? '집 안에서는 할 수 없어요. 마을에 나가서 해 주세요.' : '여기에서는 주울 수 있는 게 없어요.',
+        reason: spotSpace === '' ? villageOnlyReason(player.space) : '여기에서는 주울 수 있는 게 없어요.',
       });
     }
     if (player.furnitureAction) return reject(client, { action: 'gather', reason: '앉거나 누운 채로는 딸 수 없어요. 먼저 일어나 주세요.' });

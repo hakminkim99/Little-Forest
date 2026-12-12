@@ -336,6 +336,15 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.EXIT_HOUSE);
   }
 
+  /** 업데이트 3-A: 광산에 들어가기 / 마을로 나가기 요청 (내용 없음 — 입구·출구 앞인지는 서버가 확인하고 SPACE_RESULT 로 답한다) */
+  enterMine(): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_MINE);
+  }
+
+  exitMine(): boolean {
+    return this.sendIfConnected(MESSAGE.EXIT_MINE);
+  }
+
   /** 가구의 몇 번 자리에 앉기·눕기 요청 (위치·방향·높이는 서버가 공용 가구 데이터로 정한다) */
   useFurniture(furnitureId: string, spot: number): boolean {
     return this.sendIfConnected(MESSAGE.USE_FURNITURE, { furnitureId, spot });

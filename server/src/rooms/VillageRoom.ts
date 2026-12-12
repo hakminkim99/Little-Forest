@@ -55,6 +55,9 @@ import {
   releaseDynamicInterior,
   checkDecorationSpot,
   getHouseInterior,
+  isMineSpace,
+  MINE_SPACE,
+  villageOnlyReason,
   isDecorationId,
   isVillagePosition,
   movementOptionsFor,
@@ -223,7 +226,6 @@ function visitEndMessage(reason: HomeVisitEndReason, ownerName: string): string 
 const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** 집 안에서 마을 전용 활동을 하려고 할 때 */
-const INDOOR_REASON = '집 안에서는 할 수 없어요. 마을에 나가서 해 주세요.';
 
 /** DB 함수가 돌려준 실패 코드 → 사용자에게 보여 줄 말 */
 const DECORATION_ERRORS: Record<string, string> = {
@@ -450,6 +452,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     [MESSAGE.EXIT_HOUSE]: validate(EmptySchema, (client: Client) => {
       this.handleHouse(client, 'exit');
     }),
+    // ── 업데이트 3-A: 광산 들어가기·나가기 (입구·출구 거리와 상태는 서버가 가진 값으로 확인) ──
+    [MESSAGE.ENTER_MINE]: validate(EmptySchema, (client: Client) => {
+      this.handleMine(client, 'enter');
+    }),
+    [MESSAGE.EXIT_MINE]: validate(EmptySchema, (client: Client) => {
+      this.handleMine(client, 'exit');
+    }),
     // ── 업데이트 4단계: 가구 앉기·눕기·일어나기 (자리·위치·방향은 서버가 공용 가구 데이터로 정한다) ──
     [MESSAGE.USE_FURNITURE]: validate(UseFurnitureSchema, (client: Client, { furnitureId, spot }) => {
       this.handleUseFurniture(client, furnitureId, spot);
@@ -595,7 +604,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 같은 사용자가 이미 방에 있으면(다른 창, 재접속 대기 중) 그 캐릭터를 넘겨받는다 — 방의 위치가 DB 보다 최신
     // 넘겨받으면 집 안에 있던 상태도 그대로 (들어가기 전 마을 위치는 userId 기준으로 보관 중)
     const takenOver = this.takeOverExisting(userId);
-    const space = takenOver && getHouseInterior(takenOver.space) ? takenOver.space : '';
+    // 광산(업데이트 3-A)도 집처럼 이어받는다
+    const space = takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space)) ? takenOver.space : '';
     // 새로 들어올 때는 저장된 "마을" 위치에서만 시작한다 (마을 밖 좌표 = 실내 좌표 등은 쓰지 않음)
     const saved = entered.position && isVillagePosition(entered.position.x, entered.position.z) ? entered.position : null;
     let start = takenOver && (space || isVillagePosition(takenOver.x, takenOver.z)) ? takenOver : saved ?? this.freeSpawnPoint();
@@ -799,7 +809,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private villagePlayer(client: Client, action: RejectedEvent['action']): PlayerState | null {
     const p = this.activePlayer(client);
     if (p && p.space) {
-      this.reject(client, { action, reason: INDOOR_REASON });
+      this.reject(client, { action, reason: villageOnlyReason(p.space) });
       return null;
     }
     // 광장 벤치에 앉아 있는 동안에는 마을 활동을 하지 않는다 (먼저 일어나기)
@@ -860,7 +870,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private async handlePlaceDecoration(client: VillageClient, msg: z.infer<typeof PlaceDecorationSchema>) {
     const player = this.state.players.get(client.sessionId);
     if (!player || !player.connected) return;
-    if (player.space) return this.reject(client, { action: 'decoration', reason: INDOOR_REASON });
+    if (player.space) return this.reject(client, { action: 'decoration', reason: villageOnlyReason(player.space) });
     if (!isDecorationId(msg.itemId)) return this.reject(client, { action: 'decoration', reason: '모르는 장식물이에요.' });
     // 놓는 자리는 서버가 가진 내 위치 기준으로 다시 검사
     const spot = checkDecorationSpot(msg.x, msg.z, player, [...this.state.decorations.values()]);
@@ -883,7 +893,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     const player = this.state.players.get(client.sessionId);
     const d = this.state.decorations.get(id);
     if (!player || !player.connected) return;
-    if (player.space) return this.reject(client, { action: 'decoration', reason: INDOOR_REASON });
+    if (player.space) return this.reject(client, { action: 'decoration', reason: villageOnlyReason(player.space) });
     if (!d) return this.reject(client, { action: 'decoration', reason: DECORATION_ERRORS.not_found });
     if (Math.hypot(player.x - d.x, player.z - d.z) > DECORATION_REMOVE_RANGE + 0.5) {
       return this.reject(client, { action: 'decoration', reason: '장식물에 조금 더 가까이 가 주세요.' });
@@ -980,6 +990,29 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 같은 방(=같은 마을) 모두에게 보내고 최근 기록에 남긴다 */
   private publish(event: Omit<SocialEvent, 'id' | 'at'>) {
     this.broadcast(EVENT.SOCIAL, this.history.add(event));
+  }
+
+  /**
+   * 광산 들어가기·나가기 (업데이트 3-A). 검사는 HouseSystem(서버 위치·상태)이 하고, 여기서는 집 출입과 같은 정리를 한다.
+   * 광산 안 사람은 클라에서 같은 공간 사람끼리만 그려진다 (공용 집과 같은 처리).
+   */
+  private handleMine(client: Client, kind: 'enter' | 'exit') {
+    const player = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    const result =
+      kind === 'enter'
+        ? this.houses.enterMine(player, now, this.jumps.isAirborne(client.sessionId, now), this.playersIn(MINE_SPACE, player))
+        : this.houses.exitMine(player, now);
+    if (!result.ok || !player) {
+      const reason = result.ok ? '플레이어를 찾을 수 없어요.' : result.reason;
+      client.send(EVENT.SPACE_RESULT, { ok: false, space: player?.space ?? '', reason } satisfies SpaceResultEvent);
+      return;
+    }
+    this.movement.resetQueue(client.sessionId);
+    if (player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(client.sessionId, '');
+    this.refreshViews();
+    client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
+    console.log(`[village ${this.villageId}] ${player.name}: ${result.space ? '광산에 들어감' : '광산에서 마을로 나옴'}`);
   }
 
   /**
