@@ -28,6 +28,7 @@ import {
   isAtMineExit,
   isMineSpace,
   isOreRockKind,
+  MINE_ENTER_MESSAGE,
   mineEntrancePoint,
   isAtInteriorDoor,
   nearestGardenPlot,
@@ -374,7 +375,10 @@ function openDoor(what: string): boolean {
     return true;
   }
   if (what === 'mine') {
-    void runSpaceTransition(() => connection.enterMine());
+    // 3-C: 들어가면(서버 승인 + 공간이 바뀐 뒤) 나에게만 안내
+    void runSpaceTransition(() => connection.enterMine()).then((ok) => {
+      if (ok) useSocialStore.getState().toast(MINE_ENTER_MESSAGE);
+    });
     return true;
   }
   if (what === 'mine-exit') {

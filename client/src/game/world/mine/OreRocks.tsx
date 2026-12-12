@@ -13,7 +13,7 @@ import { localMining, mineCrackState, stopLocalMining } from './miningState';
  * - 회색 바위에 종류별 색 점이 박혀 있다 (구리 주황, 철 베이지, 금 노랑, 다이아 하늘색, 석탄 검정)
  * - 누가 캐면 서버가 "사라짐"(gatherDepleted)으로 표시 → 모두의 화면에서 바위가 사라지고 돌무더기만 남는다 (충돌체도 그대로)
  * - 내가 캐는 동안: 곡괭이를 내리칠 때마다 바위가 흔들리고 금이 하나씩 늘어난다 (3단계)
- * 반짝임·부서지는 조각 연출은 3-C.
+ * 3-C: 광석 점이 살짝 빛나고, 금·다이아 바위는 몇 초마다 반짝임이 스친다. 부서지는 조각 연출은 MineEffects.
  */
 function seeded(i: number): number {
   const s = Math.sin(i * 73.3 + 5.1) * 43758.5453;
@@ -43,12 +43,20 @@ function OreRock({ spot, seed }: { spot: GatherSpot; seed: number }) {
   const kind = spot.kind as OreRockKind;
   const shake = useRef<THREE.Group>(null);
   const cracks = useRef<(THREE.Mesh | null)[]>([]);
+  const glint = useRef<THREE.Mesh>(null);
   const rare = kind === 'goldRock' || kind === 'diamondRock';
   const spotColor = palette.ore[kind];
   const spotCount = kind === 'stoneRock' ? 0 : rare ? 4 : 5;
   const rot = seeded(seed) * Math.PI * 2;
 
-  useFrame(() => {
+  useFrame(({ clock }) => {
+    // 3-C: 금·다이아 바위의 반짝임 (바위마다 박자를 조금씩 다르게, 3초에 한 번)
+    if (glint.current) {
+      const k = ((clock.elapsedTime + seed * 0.77) % 3) / 3;
+      const s = k < 0.12 ? Math.sin((k / 0.12) * Math.PI) : 0;
+      glint.current.scale.setScalar(s * 0.16);
+      glint.current.rotation.y = clock.elapsedTime * 3;
+    }
     const mining = localMining.spotId === spot.id;
     let stage = 0;
     let jolt = 0;
@@ -87,9 +95,16 @@ function OreRock({ spot, seed }: { spot: GatherSpot; seed: number }) {
         {SPOT_DIRS.slice(0, spotCount).map(([x, y, z], i) => (
           <mesh key={i} position={[x * 0.55, 0.42 + y * 0.42, z * 0.52]} scale={rare ? 0.12 : 0.1} rotation={[seeded(seed + i) * 3, seeded(seed + i + 9) * 3, 0]}>
             <octahedronGeometry args={[1, 0]} />
-            <meshStandardMaterial color={spotColor} flatShading roughness={rare ? 0.25 : 0.6} metalness={rare ? 0.3 : 0} emissive={rare ? spotColor : '#000000'} emissiveIntensity={rare ? 0.25 : 0} />
+            <meshStandardMaterial color={spotColor} flatShading roughness={rare ? 0.25 : 0.6} metalness={rare ? 0.3 : 0} emissive={spotColor} emissiveIntensity={rare ? 0.45 : kind === 'coalRock' ? 0 : 0.15} />
           </mesh>
         ))}
+        {/* 3-C: 금·다이아 반짝임 */}
+        {rare && (
+          <mesh ref={glint} position={[SPOT_DIRS[0][0] * 0.6, 0.42 + SPOT_DIRS[0][1] * 0.48, SPOT_DIRS[0][2] * 0.58]} scale={0}>
+            <octahedronGeometry args={[1, 0]} />
+            <meshBasicMaterial color={palette.silverCoinShine} />
+          </mesh>
+        )}
         {/* 금 (내리칠 때마다 하나씩) */}
         {[
           { p: [0.1, 0.72, 0.42], r: [0.3, 0, 0.9], s: [0.04, 0.34, 0.02] },

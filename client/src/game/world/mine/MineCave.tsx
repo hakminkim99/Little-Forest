@@ -1,9 +1,13 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type * as THREE from 'three';
 import { MINE, MINE_PILLARS, MINE_ROOM } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { StaticMerge } from '../StaticMerge';
 import { OreRocks } from './OreRocks';
+import { MineEffects } from './MineEffects';
+import { setCaveAmbience } from '../../../sound/soundscape';
 
 /**
  * 광산 동굴 (업데이트 3-A). 크기·바위 기둥·출구 위치는 shared/world/mine.ts 가 정하고(서버 충돌과 같은 값), 여기서는 그리기만 한다.
@@ -33,6 +37,11 @@ function seeded(i: number): number {
 }
 
 export const MineCave = memo(function MineCave() {
+  // 3-C: 광산 안에 있는 동안 새소리 대신 물방울 소리
+  useEffect(() => {
+    setCaveAmbience(true);
+    return () => setCaveAmbience(false);
+  }, []);
   return (
     <group position={[MINE.origin.x, 0, MINE.origin.z]}>
       <CaveLighting />
@@ -52,19 +61,37 @@ export const MineCave = memo(function MineCave() {
       {/* 3-B: 광석 바위 (캐면 돌무더기로 바뀌므로 합치지 않는다) */}
       <group position={[-MINE.origin.x, 0, -MINE.origin.z]}>
         <OreRocks />
+        {/* 3-C: 곡괭이질 조각·바위가 부서지는 연출 */}
+        <MineEffects />
       </group>
     </group>
   );
 });
 
-/** 어두운 동굴 조명. 랜턴마다 따뜻한 점광원 (그림자 없음), 출구 쪽은 바깥 햇빛 */
+/** 어두운 동굴 조명. 랜턴마다 따뜻한 점광원 (그림자 없음), 출구 쪽은 바깥 햇빛. 3-C: 랜턴 불빛이 은은하게 일렁인다 */
+const LANTERN_INTENSITY = 14;
 function CaveLighting() {
+  const lights = useRef<(THREE.PointLight | null)[]>([]);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    lights.current.forEach((l, i) => {
+      if (l) l.intensity = LANTERN_INTENSITY * (1 + Math.sin(t * 7.3 + i * 1.7) * 0.05 + Math.sin(t * 13.1 + i * 2.9) * 0.04);
+    });
+  });
   return (
     <>
       <hemisphereLight args={['#d9d1e6', '#4a3f38', 1.0]} />
       <ambientLight intensity={0.35} color="#e3d6c6" />
-      {LANTERNS.map(([x, z]) => (
-        <pointLight key={`${x}${z}`} position={[x * 0.8, 2.0, z]} color={palette.mineLantern} intensity={14} distance={10} decay={2} />
+      {LANTERNS.map(([x, z], i) => (
+        <pointLight
+          key={`${x}${z}`}
+          ref={(l) => void (lights.current[i] = l)}
+          position={[x * 0.8, 2.0, z]}
+          color={palette.mineLantern}
+          intensity={LANTERN_INTENSITY}
+          distance={10}
+          decay={2}
+        />
       ))}
       {/* 출구로 들어오는 바깥 빛 */}
       <pointLight position={[0, 2.4, D / 2 - 1]} color="#fff2d6" intensity={10} distance={10} decay={2} />

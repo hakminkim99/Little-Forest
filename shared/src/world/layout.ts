@@ -269,6 +269,8 @@ export const DECOR: readonly Decor[] = [
   { id: 'sign-forest', kind: 'signpost', x: 1.5, z: -13.2, rotY: 0, label: '↑ 숲속 산책로 — 나무 사이를 한 바퀴 천천히 걸어 보세요.' },
   { id: 'sign-flowers', kind: 'signpost', x: 4.6, z: 20.2, rotY: Math.PI, label: '꽃밭 — 나비가 놀라지 않게 살금살금 걸어 주세요.' },
   { id: 'sign-pond', kind: 'signpost', x: -6.9, z: 8.6, rotY: 0.6, label: '작은 연못 — 연잎 위에서 쉬어 갈 개구리를 기다리는 중이에요.' },
+  // 업데이트 3-C: 광산 입구 옆 표지판 (입구 정면에서 오른쪽 앞, 광장 쪽을 바라봄)
+  { id: 'sign-mine', kind: 'signpost', x: -19.74, z: -7.78, rotY: 1.309, label: '⛏️ 광산 — 반짝이는 바위를 캐 보세요. 깊이 들어갈수록 귀한 광석이 나와요.' },
   { id: 'sign-villagers', kind: 'signpost', x: -10.6, z: -3.6, rotY: 1.2, label: '주민 마을 — 텃밭의 채소는 주민이 정성껏 기르고 있어요.' },
   mailboxFor(houseSky),
   mailboxFor(housePeach),

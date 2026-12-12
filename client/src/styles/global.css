@@ -1544,6 +1544,22 @@ button {
   font-size: 0.9rem;
 }
 
+/* 업데이트 3-C: 가방의 '⛏️ 광석' 구역 */
+.bag-section {
+  margin-top: 14px;
+}
+
+.bag-section:first-child {
+  margin-top: 0;
+}
+
+.bag-section-title {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #6b5a48;
+}
+
 .bag-grid {
   list-style: none;
   margin: 0;

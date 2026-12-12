@@ -15,6 +15,7 @@ import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
 import { useSocialStore } from '../social/socialStore';
 import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
+import { splitBagSections } from './bagSections';
 
 type Tab = 'bag' | 'collection' | 'decorations' | 'furniture' | 'settings';
 
@@ -87,9 +88,25 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
 function BagTab() {
   const inventory = useProgressStore((s) => s.progress?.inventory ?? []);
   if (inventory.length === 0) return <p className="admin-empty">가방이 비어 있어요. 꽃을 따거나 연못에서 낚시해 보세요!</p>;
+  // 업데이트 3-C: 광석은 아래 '⛏️ 광석' 구역에 따로 모은다 (없으면 구역을 그리지 않음)
+  const { items, ores } = splitBagSections(inventory);
+  return (
+    <>
+      {items.length > 0 && <BagGrid items={items} />}
+      {ores.length > 0 && (
+        <section className="bag-section" aria-label="광석">
+          <h3 className="bag-section-title">⛏️ 광석</h3>
+          <BagGrid items={ores} />
+        </section>
+      )}
+    </>
+  );
+}
+
+function BagGrid({ items }: { items: readonly { itemId: string; quantity: number }[] }) {
   return (
     <ul className="bag-grid">
-      {inventory.map((it) => {
+      {items.map((it) => {
         const def = getCollectible(it.itemId);
         return (
           <li key={it.itemId} className="bag-slot" title={def?.description}>

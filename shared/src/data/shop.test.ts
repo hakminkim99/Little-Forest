@@ -15,8 +15,11 @@ import { getVillager, pickDialogue } from './villagers';
 // DB 상품표(마이그레이션)와 같은지는 server/src/db/shopRepo.test.ts 가 실제 마이그레이션을 실행해 확인한다
 
 describe('도토리 상점 가격표', () => {
-  it('판매가는 들꽃 3 · 버섯 5 · 나뭇가지 2 · 사과 4 · 산딸기 2 · 튤립·데이지·코스모스 2', () => {
-    expect(SELL_PRICES).toEqual({ wildflower: 3, mushroom: 5, branch: 2, apple: 4, raspberry: 2, tulip: 2, daisy: 2, cosmos: 2 });
+  it('판매가는 들꽃 3 · 버섯 5 · 나뭇가지 2 · 사과 4 · 산딸기 2 · 튤립·데이지·코스모스 2 (+ 광석 6종, 업데이트 3-C)', () => {
+    expect(SELL_PRICES).toEqual({
+      wildflower: 3, mushroom: 5, branch: 2, apple: 4, raspberry: 2, tulip: 2, daisy: 2, cosmos: 2,
+      stone: 1, coal: 2, copper_ore: 3, iron_ore: 6, gold_ore: 20, diamond: 60,
+    });
     for (const id of SELLABLE_ITEM_IDS) expect((getCollectible(id) as { sellable?: boolean } | undefined)?.sellable, id).toBe(true);
     for (const id of SELLABLE_ITEM_IDS) expect(getCollectible(id), id).toBeTruthy();
   });
@@ -56,9 +59,16 @@ describe('포근이', () => {
     expect(first.join(' ')).not.toContain('{name}');
   });
 
-  it('상품 수: 전체 21개 = 채집물 판매 8개 + 개인 집 가구 구매 13개', () => {
-    expect(Object.keys(SELL_PRICES)).toHaveLength(8);
+  it('상품 수: 전체 27개 = 채집물 판매 14개 + 개인 집 가구 구매 13개', () => {
+    expect(Object.keys(SELL_PRICES)).toHaveLength(14);
     expect(Object.keys(FURNITURE_PRICES)).toHaveLength(13);
-    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(21);
+    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(27);
+  });
+
+  it('업데이트 3-C: 광석 판매 가격 (돌 1 · 석탄 2 · 구리 3 · 철 6 · 금 20 · 다이아 60), 모두 광석 분류이고 팔 수 있다', () => {
+    expect(SELL_PRICES).toMatchObject({ stone: 1, coal: 2, copper_ore: 3, iron_ore: 6, gold_ore: 20, diamond: 60 });
+    for (const id of ['stone', 'coal', 'copper_ore', 'iron_ore', 'gold_ore', 'diamond']) {
+      expect(getCollectible(id)).toMatchObject({ category: 'ore', sellable: true });
+    }
   });
 });

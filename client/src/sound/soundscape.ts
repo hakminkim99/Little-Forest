@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -94,9 +94,38 @@ export function startSoundscape(): void {
 
 function scheduleBird(): void {
   birdTimer = setTimeout(() => {
-    if (enabled && ctx?.state === 'running') chirp();
+    // 광산 안에서는 새소리 대신 물방울 소리 (업데이트 3-C)
+    if (enabled && ctx?.state === 'running' && !cave) chirp();
     scheduleBird();
   }, 3500 + Math.random() * 7000);
+}
+
+/** 광산 동굴 안인지 (업데이트 3-C): 새소리를 멈추고 2~6초마다 물방울 소리 */
+let cave = false;
+let dripTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function setCaveAmbience(on: boolean): void {
+  if (cave === on) return;
+  cave = on;
+  if (dripTimer) clearTimeout(dripTimer);
+  dripTimer = null;
+  if (on) scheduleDrip();
+}
+
+function scheduleDrip(): void {
+  dripTimer = setTimeout(() => {
+    if (enabled && ctx?.state === 'running' && cave) drip();
+    if (cave) scheduleDrip();
+  }, 2000 + Math.random() * 4000);
+}
+
+/** 똑… (동굴 천장에서 떨어지는 물방울) */
+function drip(): void {
+  if (!ctx || !master) return;
+  const t = ctx.currentTime;
+  const f = 1100 + Math.random() * 500;
+  tone(f, f * 1.9, t, 0.07, 0.035, 'sine');
+  tone(f * 1.9, f * 1.7, t + 0.06, 0.2, 0.012, 'sine');
 }
 
 /** 짧은 새 지저귐 2~4번 */
@@ -191,6 +220,15 @@ export function playSfx(kind: Sfx): void {
       tone(1760, 1800, t + 0.22, 0.2, 0.04, 'triangle');
       tone(2350, 2400, t + 0.32, 0.25, 0.035, 'triangle');
       break;
+    case 'pickHit': // 땅! 곡괭이가 바위에 닿는 소리 (업데이트 3-C)
+      tone(2100, 1500, t, 0.09, 0.06, 'triangle');
+      burst(t, 0.07, 3200, 0.12);
+      break;
+    case 'rockBreak': // 와그작 (바위가 부서짐)
+      burst(t, 0.35, 900, 0.24);
+      burst(t + 0.07, 0.3, 520, 0.2);
+      tone(150, 60, t, 0.28, 0.12, 'triangle');
+      break;
     case 'talk': // 뾰로롱
       tone(660 + Math.random() * 120, 760, t, 0.07, 0.05, 'sine');
       tone(780 + Math.random() * 120, 900, t + 0.07, 0.07, 0.045, 'sine');
@@ -214,6 +252,7 @@ export function setSoundEnabled(on: boolean): void {
 
 export function stopSoundscape(): void {
   if (birdTimer) clearTimeout(birdTimer);
+  setCaveAmbience(false);
   birdTimer = null;
   void ctx?.close();
   ctx = null;

@@ -11,6 +11,8 @@ import { localToWorld, worldToLocal, type Vec2 } from '../math';
 import type { Collider } from './colliders';
 
 export const MINE_SPACE = 'mine';
+/** 광산에 들어왔을 때 들어간 사람에게만 보이는 안내 (업데이트 3-C) */
+export const MINE_ENTER_MESSAGE = '⛏️ 광산에 들어왔어요. 반짝이는 바위를 캐 보세요!';
 export const MINE_ORIGIN: Vec2 = { x: -100, z: 0 };
 
 /** 동굴 크기 (로컬 x = 폭, z = 깊이) */

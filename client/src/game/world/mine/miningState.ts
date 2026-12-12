@@ -38,3 +38,32 @@ export function mineCrackState(elapsed: number): { stage: number; jolt: number }
   const sinceHit = elapsed - (SWING_MS * HIT_AT + (hits - 1) * SWING_MS);
   return { stage, jolt: sinceHit < JOLT_MS ? 1 - sinceHit / JOLT_MS : 0 };
 }
+
+// ───────────── 3-C: 바위가 부서지는 연출 ─────────────
+
+/** 부서지는 연출 하나 (모두의 화면에서: 바위가 "사라짐"으로 바뀐 순간) */
+export interface RockBreak {
+  spotId: string;
+  /** 연출을 시작한 시각 (ms, performance.now 기준) */
+  at: number;
+}
+
+/** 부서지는 연출이 보이는 시간 (ms) */
+export const ROCK_BREAK_MS = 900;
+
+/**
+ * 이전·지금 "사라진 장소" 목록을 비교해 방금 부서진 바위만 고른다.
+ * 광산 바위가 아닌 장소, 처음 받은 목록(prev = null: 이미 캐져 있던 바위)은 연출하지 않는다.
+ */
+export function newlyBroken(prev: ReadonlySet<string> | null, next: ReadonlySet<string>, rockIds: ReadonlySet<string>): string[] {
+  if (!prev) return [];
+  const out: string[] = [];
+  for (const id of next) if (rockIds.has(id) && !prev.has(id)) out.push(id);
+  return out;
+}
+
+/** 시간이 지난 연출을 뺀 목록 (바뀐 게 없으면 같은 배열을 돌려준다 → 다시 그리지 않음) */
+export function pruneBreaks(list: readonly RockBreak[], now: number): readonly RockBreak[] {
+  const kept = list.filter((b) => now - b.at < ROCK_BREAK_MS);
+  return kept.length === list.length ? list : kept;
+}

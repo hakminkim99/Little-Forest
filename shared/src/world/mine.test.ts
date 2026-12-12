@@ -4,7 +4,7 @@ import { INPUT_DT } from '../net/protocol';
 import { stepMovement } from '../movement/stepMovement';
 import { GATHER_SPOTS } from '../data/activities';
 import { VILLAGERS } from '../data/villagers';
-import { BUILDINGS, HOME_GATE, PATHS, doorstep } from './layout';
+import { BUILDINGS, DECOR, GARDEN, HOME_GATE, PATHS, doorstep } from './layout';
 import { distanceToPolyline } from '../math';
 import { isCircleBlocked, circleOverlapsCollider } from './colliders';
 import { HOUSE_INTERIORS, isVillagePosition, movementOptionsFor } from './interior';
@@ -34,6 +34,7 @@ import {
   isInsideMine,
   mineDoorstep,
   villageOnlyReason,
+  MINE_ENTER_MESSAGE,
 } from './mine';
 
 const rules = movementOptionsFor(MINE_SPACE);
@@ -198,5 +199,28 @@ describe('광석 바위 (업데이트 3-B)', () => {
     expect(range('diamondRock')).toEqual([10 * 60_000, 20 * 60_000]);
     expect(gatherActionFor('ironRock')).toEqual({ action: 'mine', ms: MINE_ACTION_MS });
     expect(MINE_ACTION_MS).toBe(2400);
+  });
+});
+
+describe('광산 안내 (업데이트 3-C)', () => {
+  it('입구 옆 표지판: 마을 안, 입구 앞·길·텃밭·채집 장소를 막지 않고, 서 있을 자리에서 읽을 수 있다', () => {
+    const sign = DECOR.find((d) => d.id === 'sign-mine')!;
+    expect(sign).toMatchObject({ kind: 'signpost' });
+    expect(sign.label).toContain('광산');
+    expect(isVillagePosition(sign.x, sign.z)).toBe(true);
+    // 입구 앞 서는 자리와 굴 앞은 막히지 않는다
+    expect(isCircleBlocked(mineDoorstep().x, mineDoorstep().z)).toBe(false);
+    expect(isCircleBlocked(mineDoorstep(0.5).x, mineDoorstep(0.5).z)).toBe(false);
+    expect(Math.hypot(sign.x - mineDoorstep().x, sign.z - mineDoorstep().z)).toBeGreaterThan(1.5);
+    expect(Math.hypot(sign.x - GARDEN.x, sign.z - GARDEN.z)).toBeGreaterThan(4);
+    expect(circleOverlapsCollider(sign.x, sign.z, 0.2, MINE_ENTRANCE_COLLIDER)).toBe(false);
+    for (const p of PATHS) expect(distanceToPolyline(sign, p.points, p.closed) - p.width / 2).toBeGreaterThan(0.5);
+    for (const s of GATHER_SPOTS.filter((g) => !g.space)) expect(Math.hypot(s.x - sign.x, s.z - sign.z)).toBeGreaterThan(1);
+    // 표지판 옆(앞쪽 1m)에 설 수 있다
+    expect(isCircleBlocked(sign.x + Math.sin(sign.rotY), sign.z + Math.cos(sign.rotY))).toBe(false);
+  });
+
+  it('입장 안내 문구는 지시서 그대로', () => {
+    expect(MINE_ENTER_MESSAGE).toBe('⛏️ 광산에 들어왔어요. 반짝이는 바위를 캐 보세요!');
   });
 });
