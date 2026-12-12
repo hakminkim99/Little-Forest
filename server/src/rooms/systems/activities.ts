@@ -341,6 +341,8 @@ export class Activities {
         reward,
         newEntries: r.newEntries,
       } satisfies ActivityResultEvent);
+      // 업데이트 2: 여울의 "연못의 비밀 친구" 진행도 (나에게만)
+      if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
     } catch (e) {
       this.saveFailed(client, '잡은 물고기를 저장하지 못했어요. 다시 낚아 주세요.', e);
     } finally {

@@ -1,5 +1,6 @@
 /**
  * Stage 5-4: 주민이 차례대로 주는 개인 연속 퀘스트 (보리 → 나루 → 포근이 → 포근이).
+ * 업데이트 2: 그 뒤에 모모 → 여울 → 곰돌 → 모모 → 여울 → 곰돌 (order 5~10, 20261221000000_more_npc_quests.sql).
  *
  * - 퀘스트는 플레이어마다 따로 진행된다 (마을 공유 아님). 한 번에 하나, 순서대로만.
  * - 진행도·완료·보상은 서버와 DB 가 정한다. 여기 있는 값은 DB 의 quest_defs / quest_objectives 와 같아야 한다
@@ -9,18 +10,32 @@
 import type { CollectibleId } from './items';
 import type { VillagerId } from './villagers';
 
-export type QuestId = 'gather_wildflowers' | 'gather_forest_materials' | 'sell_gathered_items' | 'purchase_home_furniture';
+export type QuestId =
+  | 'gather_wildflowers'
+  | 'gather_forest_materials'
+  | 'sell_gathered_items'
+  | 'purchase_home_furniture'
+  // 업데이트 2
+  | 'momo_flower_bouquet'
+  | 'yeoul_pond_catch'
+  | 'gomdol_wood_bundle'
+  | 'momo_fountain_wish'
+  | 'yeoul_shiny_stones'
+  | 'gomdol_golden_gift';
 
 /** 퀘스트 상태. not_started 는 DB 에 행이 없는 상태 */
 export type QuestStatus = 'not_started' | 'active' | 'ready_to_claim' | 'completed';
 
-/** 진행을 세는 사건: 채집 성공 / 상점 판매 성공 / 가구 구매 성공 */
-export type QuestEventType = 'gather' | 'sell' | 'buy';
+/**
+ * 진행을 세는 사건: 채집 성공(광석 캐기 포함) / 상점 판매 성공 / 가구 구매 성공
+ * / 낚시 성공 (업데이트 2) / 분수에 동전 던지기 성공 (업데이트 2)
+ */
+export type QuestEventType = 'gather' | 'sell' | 'buy' | 'fish' | 'wish';
 
 export interface QuestObjectiveDef {
   id: string;
   event: QuestEventType;
-  /** 이 아이템만 센다. null 이면 그 사건의 모든 상품 (판매: 채집물 3종, 구매: 가구 전부) */
+  /** 이 아이템만 센다. null 이면 그 사건의 모든 것 (판매: 모든 상품, 구매: 가구 전부, 낚시: 모든 물고기, 소원: 던진 동전) */
   itemId: CollectibleId | null;
   target: number;
   label: string;
@@ -99,13 +114,110 @@ export const QUESTS: readonly QuestDef[] = [
     intro: ['도토리를 모았다면 새로운 가구를 하나 들여보는 건 어때? 집을 더 아늑하게 꾸며봐!', '내 상점에서 가구를 하나 사 보자.'],
     inProgress: '상점의 "가구 구매"에서 마음에 드는 걸 골라 봐.',
     readyLine: '새 가구가 생겼구나! 집이 더 포근해지겠다.',
-    afterClaim: '덕분에 숲이 한층 따뜻해졌어. 앞으로도 자주 놀러 와!',
+    afterClaim: '덕분에 숲이 한층 따뜻해졌어. 참, 모모가 부탁할 게 있다던데? 한번 가 봐!',
     objectives: [{ id: 'furniture', event: 'buy', itemId: null, target: 1, label: '가구 구매', emoji: '🛋️' }],
     rewardCurrency: 50,
+  },
+  // ───────────── 업데이트 2: 여울·모모·곰돌의 부탁 ─────────────
+  {
+    id: 'momo_flower_bouquet',
+    order: 5,
+    giver: 'momo',
+    title: '알록달록 꽃다발',
+    emoji: '💐',
+    intro: ['{name} 님! 이번 주에 마을 친구 생일이 있대요!', '튤립이랑 데이지로 꽃다발을 만들고 싶은데, 3송이씩 모아 주실 수 있어요?'],
+    inProgress: '꽃밭은 광장 남쪽에 있어요! 분홍·빨간 꽃이 튤립, 하얀·노란 꽃이 데이지예요!',
+    readyLine: '와아, 꽃다발이 정말 예뻐요! 고마워요, 헤헤!',
+    afterClaim: '여울이가 연못에서 뭔가 찾고 있던데… 한번 가 보세요!',
+    objectives: [
+      { id: 'tulip', event: 'gather', itemId: 'tulip', target: 3, label: '튤립', emoji: '🌷' },
+      { id: 'daisy', event: 'gather', itemId: 'daisy', target: 3, label: '데이지', emoji: '🌼' },
+    ],
+    rewardCurrency: 40,
+  },
+  {
+    id: 'yeoul_pond_catch',
+    order: 6,
+    giver: 'yeoul',
+    title: '연못의 비밀 친구',
+    emoji: '🎣',
+    intro: ['쉿! 연못에 비밀 친구가 산대. 근데 나 혼자선 못 찾겠어!', '물고기 세 마리만 낚아 봐 줘. 그중에 비밀 친구가 있을지도? 헤헷!'],
+    inProgress: '찌가 쑥 들어가면 바로 당겨! 늦으면 도망가!',
+    readyLine: '우와, 세 마리나! 비밀 친구는… 음, 다음에 또 찾자! 헤헷.',
+    afterClaim: '곰돌 아저씨가 겨울 준비한다고 하던데? 가 봐!',
+    objectives: [{ id: 'fish', event: 'fish', itemId: null, target: 3, label: '물고기 낚기', emoji: '🐟' }],
+    rewardCurrency: 45,
+  },
+  {
+    id: 'gomdol_wood_bundle',
+    order: 7,
+    giver: 'gomdol',
+    title: '장작 한 아름',
+    emoji: '🪵',
+    intro: [
+      '음~ 곧 날이 쌀쌀해지겠구나~',
+      '숲의 나무를 살살 베면 나뭇가지가 나온단다~ 스무 개만 모아 주겠니~?',
+      '걱정 마렴~ 나무는 시간이 지나면 다시 자라니까~',
+    ],
+    inProgress: '천천히 해도 괜찮아~ 나무도 쉬어 가며 베는 거란다~',
+    readyLine: '허허, 장작이 한 아름이구나~ 올겨울은 따뜻하겠어~',
+    afterClaim: '모모가 광장 분수 얘기를 하던데~ 들어 보렴~',
+    objectives: [{ id: 'branch', event: 'gather', itemId: 'branch', target: 20, label: '나뭇가지', emoji: '🪵' }],
+    rewardCurrency: 50,
+  },
+  {
+    id: 'momo_fountain_wish',
+    order: 8,
+    giver: 'momo',
+    title: '분수에 소원 빌기',
+    emoji: '⛲',
+    intro: [
+      '{name} 님, 그거 알아요? 광장 분수에 동전을 던지면 소원이 이루어진대요!',
+      '집 안을 찾아보면 은색 동전이 있을 거예요. 세 번 빌어 봐요!',
+    ],
+    inProgress: '은색 동전은 마을 집 안에서 반짝이고 있어요! 주워서 분수 앞에서 던져 보세요!',
+    readyLine: '세 번이나 빌었어요? 소원이 꼭 이루어질 거예요! 헤헤!',
+    afterClaim: '여울이가 광산에서 반짝이는 걸 봤대요! 가서 물어보세요!',
+    objectives: [{ id: 'wish', event: 'wish', itemId: null, target: 3, label: '분수에 동전 던지기', emoji: '🪙' }],
+    rewardCurrency: 40,
+  },
+  {
+    id: 'yeoul_shiny_stones',
+    order: 9,
+    giver: 'yeoul',
+    title: '반짝반짝 보물찾기',
+    emoji: '💎',
+    intro: ['광산에 반짝이는 돌이 있대!', '구리 다섯 개, 철 세 개! 보물 상자 만들 거야, 비밀이다?'],
+    inProgress: '광산 입구는 광장 서쪽에 있어! 주황 점이 구리, 베이지색 점이 철이야!',
+    readyLine: '와아, 반짝반짝해! 보물 상자 완성이다! 헤헷, 고마워!',
+    afterClaim: '곰돌 아저씨가 금 얘기를 하던데? 꿀단지가 어쩌고… 가 봐!',
+    objectives: [
+      { id: 'copper', event: 'gather', itemId: 'copper_ore', target: 5, label: '구리 광석', emoji: '🟠' },
+      { id: 'iron', event: 'gather', itemId: 'iron_ore', target: 3, label: '철 광석', emoji: '⚙️' },
+    ],
+    rewardCurrency: 60,
+  },
+  {
+    id: 'gomdol_golden_gift',
+    order: 10,
+    giver: 'gomdol',
+    title: '꿀단지에 어울리는 금',
+    emoji: '🍯',
+    intro: ['음~ 꿀단지 뚜껑을 금으로 꾸미면 얼마나 예쁠까~', '광산 깊은 곳에 금이 있다던데~ 하나만 캐다 주겠니~?'],
+    inProgress: '노랗게 반짝이는 바위를 찾아보렴~ 광산 안쪽 깊은 곳에 있단다~',
+    readyLine: '허허, 정말 금이구나~ 꿀단지가 반짝반짝 빛나겠어~',
+    afterClaim: '덕분에 마을이 한층 풍성해졌구나~ 앞으로도 자주 들르렴~',
+    objectives: [{ id: 'gold', event: 'gather', itemId: 'gold_ore', target: 1, label: '금 광석', emoji: '🟡' }],
+    rewardCurrency: 80,
   },
 ];
 
 export const QUEST_IDS = QUESTS.map((q) => q.id);
+
+/** 퀘스트 대사의 {name} 을 내 이름으로 (이름을 아직 모르면 "친구") */
+export function fillQuestName(line: string, name: string): string {
+  return line.replaceAll('{name}', name.trim() || '친구');
+}
 
 export function getQuest(id: string): QuestDef | undefined {
   return QUESTS.find((q) => q.id === id);

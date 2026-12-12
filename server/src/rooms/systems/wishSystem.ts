@@ -22,6 +22,7 @@ import {
   type ActivityResultEvent,
   type PlayerAction,
   type PlayerProgress,
+  type QuestStateEvent,
   type RejectedEvent,
 } from '@little-forest/shared';
 import type { WishRepo } from '../../db/wishRepo';
@@ -88,6 +89,8 @@ export class WishSystem {
         ...(hasGift ? { reward } : {}),
         newEntries: r.newEntries,
       } satisfies ActivityResultEvent);
+      // 업데이트 2: 모모의 "분수에 소원 빌기" 진행도 (나에게만)
+      if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
     } catch (e) {
       host.saveFailed(client, '동전을 던지지 못했어요. 잠시 후 다시 해 주세요.', e);
     } finally {

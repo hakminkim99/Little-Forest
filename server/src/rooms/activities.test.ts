@@ -28,6 +28,7 @@ import {
   type GatherStateEvent,
   type PlayerDataEvent,
   type RejectedEvent,
+  type QuestStateEvent,
   type SaveStatusEvent,
   type VillagerTalkEvent,
 } from '@little-forest/shared';
@@ -88,12 +89,13 @@ interface Joined {
   gather: GatherStateEvent[];
   rejected: RejectedEvent[];
   saves: SaveStatusEvent[];
+  quests: QuestStateEvent[];
 }
 
 async function join(token: string, village = villageId): Promise<Joined> {
   colyseus.sdk.auth.token = token;
   const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId: village })) as ClientRoom<any, any>;
-  const j: Joined = { room, data: [], talks: [], results: [], bites: 0, gather: [], rejected: [], saves: [] };
+  const j: Joined = { room, data: [], talks: [], results: [], bites: 0, gather: [], rejected: [], saves: [], quests: [] };
   room.onMessage(EVENT.PLAYER_DATA, (e: PlayerDataEvent) => j.data.push(e));
   room.onMessage(EVENT.VILLAGER_TALK, (e: VillagerTalkEvent) => j.talks.push(e));
   room.onMessage(EVENT.ACTIVITY_RESULT, (e: ActivityResultEvent) => j.results.push(e));
@@ -101,6 +103,7 @@ async function join(token: string, village = villageId): Promise<Joined> {
   room.onMessage(EVENT.GATHER_STATE, (e: GatherStateEvent) => j.gather.push(e));
   room.onMessage(EVENT.REJECTED, (e: RejectedEvent) => j.rejected.push(e));
   room.onMessage(EVENT.SAVE_STATUS, (e: SaveStatusEvent) => j.saves.push(e));
+  room.onMessage(EVENT.QUEST_STATE, (e: QuestStateEvent) => j.quests.push(e));
   for (const t of [EVENT.VILLAGE_INFO, EVENT.SOCIAL_HISTORY, EVENT.SOCIAL]) room.onMessage(t, () => undefined);
   await until(() => room.state?.players !== undefined && j.data.length > 0 && j.gather.length > 0);
   return j;
@@ -312,6 +315,22 @@ describe('낚시', () => {
     expect(await dbQty(m.userId, fish)).toBe(1);
     const col = await pg.query('select 1 from public.collection_entries where user_id = $1 and item_id = $2', [m.userId, fish]);
     expect(col.rows).toHaveLength(1);
+    await leaveAll(j, friend);
+  });
+
+  it('업데이트 2: 여울의 낚시 퀘스트를 진행 중이면, 낚은 물고기가 같은 흐름에서 진행도로 세져 나에게만 온다', async () => {
+    const m = await newMember('비밀친구');
+    await pg.query(`insert into public.player_quests (user_id, quest_id, status) values ($1, 'yeoul_pond_catch', 'active')`, [m.userId]);
+    const j = await join(m.token);
+    const friend = await join(owner.token);
+    const spot = pondSpot();
+    await teleport(j, spot.x, spot.z);
+    j.room.send(MESSAGE.FISH_CAST, {});
+    await until(() => me(j).action === 'fishBite');
+    j.room.send(MESSAGE.FISH_REEL, {});
+    await until(() => j.quests.some((q) => q.state.current?.progress.fish === 1));
+    expect(j.results.at(-1)).toMatchObject({ kind: 'fish', ok: true });
+    expect(friend.quests.some((q) => q.state.current?.questId === 'yeoul_pond_catch')).toBe(false);
     await leaveAll(j, friend);
   });
 
@@ -758,6 +777,25 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     const p = serverRoom(a).state.players.get(a.room.sessionId)!;
     expect(p.rotY).toBeCloseTo(Math.atan2(PLAZA.x - p.x, PLAZA.z - p.z), 5);
     await leaveAll(a, b);
+  });
+
+  it('업데이트 2: 모모의 소원 퀘스트를 진행 중이면, 던진 동전이 진행도로 세진다 (동전이 없어 실패하면 세지 않음)', async () => {
+    const am = await newMember('소원셋');
+    await pg.query(`insert into public.player_quests (user_id, quest_id, status) values ($1, 'momo_fountain_wish', 'active')`, [am.userId]);
+    const a = await join(am.token);
+    await giveCoins(am.userId, 1);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => a.quests.some((q) => q.state.current?.progress.wish === 1));
+    // 대기 시간이 지난 뒤 동전 없이 던지면 실패, 진행도는 그대로
+    serverRoom(a)['activities'].wish['lastThrowAt'].clear();
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishResults(a).length === 2);
+    expect(wishResults(a)[1].ok).toBe(false);
+    const row = await pg.query<{ progress: Record<string, number> }>(`select progress from public.player_quests where user_id = $1`, [am.userId]);
+    expect(row.rows[0].progress).toEqual({ wish: 1 });
+    await leaveAll(a);
   });
 
   it('3초 안에 다시 던지면 거절, 동전이 0개면 거절 (안내 멘트), 분수에서 멀거나 집 안이면 거절', async () => {
