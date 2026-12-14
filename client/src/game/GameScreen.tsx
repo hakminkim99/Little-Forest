@@ -1,5 +1,5 @@
 import { Component, useEffect, type ReactNode } from 'react';
-import { EMOTES, decideSpaceAction, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
+import { EMOTES, decideSpaceAction, isAdventureSpace, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { focusChat } from '../ui/ChatWindow';
 import { sendEmote } from '../ui/EmotePalette';
@@ -7,7 +7,10 @@ import { GameCanvas } from './GameCanvas';
 import { Hud } from '../ui/Hud';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 import { ScreenFade } from '../ui/ScreenFade';
-import { attachKeyboard, onKeyPress } from '../input/keyboardInput';
+import { attachKeyboard, onKeyPress, setCombatKeyHandler } from '../input/keyboardInput';
+import { combatKey } from './combat/combatInput';
+import { tryCombat } from './combat/combatActions';
+import { useNetworkStore } from '../net/networkStore';
 import { useUiStore } from '../store/uiStore';
 import { interactWithCurrentTarget } from './interaction/interactables';
 import { acquireVillageConnection, releaseVillageConnection } from '../net/villageConnection';
@@ -75,6 +78,17 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       stopMusic();
       stopSoundscape();
     };
+  }, []);
+
+  // 업데이트 8-3B: 모험의 숲에서 J = 공격, Shift = 회오리 베기 (누르는 순간 한 번, 창이 열려 있으면 tryCombat 이 무시)
+  useEffect(() => {
+    setCombatKeyHandler((code, info) => {
+      const move = combatKey(code, { inAdventure: isAdventureSpace(useNetworkStore.getState().selfSpace), ...info });
+      if (!move) return false;
+      tryCombat(move);
+      return true;
+    });
+    return () => setCombatKeyHandler(null);
   }, []);
 
   useEffect(

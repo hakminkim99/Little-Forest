@@ -132,4 +132,52 @@ describe('MonsterSystem (업데이트 8-3A)', () => {
     run(0.5, () => [far, near]);
     expect(m.x).toBeGreaterThan(jellySpawn.x);
   });
+
+  it('8-3B: 공격 몸짓 순간 맞을 사람(id)을 알려 준다', () => {
+    const { map, sys, run } = setup();
+    const m = map.get(jellySpawn.id)!;
+    const hits: [string, string][] = [];
+    sys.onAttack = (monsterId, preyId) => hits.push([monsterId, preyId]);
+    const p = { x: jellySpawn.x + 1, z: jellySpawn.z, id: 'sess-a' };
+    run(3, () => [p]);
+    expect(m.seq).toBeGreaterThan(0);
+    expect(hits.length).toBe(m.seq);
+    expect(hits.every(([mid, pid]) => mid === jellySpawn.id && pid === 'sess-a')).toBe(true);
+  });
+
+  it('8-3B: 맞으면 움찔하고 때린 사람을 쫓는다 (AGGRO 밖에서 맞아도)', () => {
+    const { map, sys, clock, run } = setup();
+    const m = map.get(jellySpawn.id)!;
+    const far = { x: jellySpawn.x + MONSTER_AGGRO_RANGE + 2, z: jellySpawn.z, id: 'sess-a' };
+    run(1, () => [far]);
+    expect(m.state === 'chase').toBe(false);
+    const r = sys.hit(jellySpawn.id, 5, 'sess-a', clock.t);
+    expect(r).toEqual({ killed: false, kind: 'jelly' });
+    expect(m.hp).toBe(MONSTERS.jelly.hp - 5);
+    expect(m.state).toBe('hurt');
+    const before = pos(m);
+    run(0.2, () => [far]);
+    expect(pos(m)).toEqual(before);
+    run(1.5, () => [far]);
+    expect(m.state).toBe('chase');
+    expect(dist(pos(m), far)).toBeLessThan(dist(before, far));
+  });
+
+  it('8-3B: HP 가 0 이 되면 사라지고(dead), 시간이 지나면 자리에서 가득 찬 체력으로 다시 나타난다', () => {
+    const { map, sys, clock, run } = setup(() => 0);
+    const m = map.get(jellySpawn.id)!;
+    const p = { x: jellySpawn.x + 1, z: jellySpawn.z, id: 'sess-a' };
+    expect(sys.hit(jellySpawn.id, 999, 'sess-a', clock.t)).toEqual({ killed: true, kind: 'jelly' });
+    expect(m).toMatchObject({ hp: 0, state: 'dead' });
+    expect(sys.hit(jellySpawn.id, 1, 'sess-a', clock.t)).toBeNull();
+    expect(sys.targets().find((t) => t.id === jellySpawn.id)!.hp).toBe(0);
+    const attacks: string[] = [];
+    sys.onAttack = (id) => attacks.push(id);
+    run(19, () => [p]);
+    expect(m.state).toBe('dead');
+    expect(attacks).not.toContain(jellySpawn.id);
+    run(1.5, () => [p]);
+    expect(m.state).not.toBe('dead');
+    expect(m.hp).toBe(MONSTERS.jelly.hp);
+  });
 });

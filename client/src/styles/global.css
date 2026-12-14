@@ -3466,3 +3466,136 @@ div.quest-tracker {
   border-color: #f5b98b;
   background: #fff7ee;
 }
+
+/* ───────────── 업데이트 8-3B: 전투 (모험의 숲 안에서만) ───────────── */
+.combat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 12px;
+  min-width: 220px;
+  border-color: #ffd0d6;
+}
+.combat-bar {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 0.82rem;
+}
+.combat-bar-label {
+  color: #7a6a62;
+}
+.combat-bar-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: #efe6df;
+  overflow: hidden;
+}
+.combat-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  transition: width 0.25s ease-out;
+}
+.combat-bar-hp .combat-bar-fill {
+  background: linear-gradient(90deg, #ff5d6c, #ff9bb0);
+}
+.combat-bar-hp.low .combat-bar-fill {
+  background: linear-gradient(90deg, #ff3d4f, #ff6f7d);
+  animation: combat-low 0.9s ease-in-out infinite;
+}
+.combat-bar-mp .combat-bar-fill {
+  background: linear-gradient(90deg, #4f8cff, #8fc0ff);
+}
+.combat-bar-num {
+  min-width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #5a4c45;
+}
+.combat-faint {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: #8a6fb5;
+  font-weight: 700;
+}
+@keyframes combat-low {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.combat-buttons {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.combat-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.combat-button.big {
+  width: 70px;
+  height: 70px;
+}
+.combat-button.dim {
+  opacity: 0.55;
+}
+.combat-button-cd {
+  --cd: 0deg;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgba(59, 53, 50, 0.38) var(--cd), transparent 0);
+  pointer-events: none;
+}
+.combat-button-emoji {
+  font-size: 1.5rem;
+  line-height: 1;
+  margin-top: -8px;
+}
+.combat-button.big .combat-button-emoji {
+  font-size: 1.8rem;
+}
+.combat-button-key {
+  position: absolute;
+  bottom: 7px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #7a6a62;
+}
+.combat-button-note {
+  position: absolute;
+  top: 5px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  color: #4f8cff;
+}
+.bag-button-silver {
+  margin-left: 6px;
+}
+.bag-money {
+  margin-left: auto;
+  margin-right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.bag-money .bag-currency {
+  margin: 0;
+}

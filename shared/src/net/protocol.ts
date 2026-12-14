@@ -15,6 +15,8 @@ import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/home
 import type { ShopTradeType } from '../data/shop';
 import type { MyPets, PetKind, PetReaction } from '../data/pets';
 import type { QuestId, QuestState } from '../data/quests';
+import type { CombatMove, SkillId } from '../data/combat';
+import type { MonsterKind } from '../data/monsters';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -326,7 +328,19 @@ export const MESSAGE = {
    * 서버가 공간·거리·쿨다운을 확인하고 반응을 골라 같은 공간 사람들에게 PET_REACTION 으로.
    */
   PET_INTERACT: 'petInteract',
+  /**
+   * 업데이트 8-3B: 기본 공격 ({} — 내용은 읽지 않는다). 모험의 숲 안에서만.
+   * 대상·데미지는 서버가 자기가 아는 내 위치·방향과 몬스터 위치로 정한다.
+   */
+  ATTACK: 'attack',
+  /** 업데이트 8-3B: 기술 쓰기 (SkillMessage). 지금은 회오리 베기('whirl') 하나. MP·쿨다운은 서버가 확인 */
+  SKILL: 'skill',
 } as const;
+
+/** C→S 기술 쓰기 (의도만) */
+export interface SkillMessage {
+  skillId: SkillId;
+}
 
 /** C→S 반려동물 쓰다듬기 (반응 종류는 보내도 읽지 않는다) */
 export interface PetInteractMessage {
@@ -603,7 +617,52 @@ export const EVENT = {
   PET_RESULT: 'petResult',
   /** 업데이트 6-1C: 반려동물 반응 (PetReactionEvent) — 그 반려동물과 같은 공간에 있는 사람들에게 */
   PET_REACTION: 'petReaction',
+  /** 업데이트 8-3B: 누군가 공격·기술을 썼다 (CombatHitEvent) — 같은 공간(모험의 숲) 사람들에게. 빗나가도 온다 (휘두르는 모습) */
+  COMBAT_HIT: 'combatHit',
+  /** 업데이트 8-3B: 몬스터가 누군가를 때렸다 (PlayerHurtEvent) — 같은 공간 사람들에게 */
+  PLAYER_HURT: 'playerHurt',
+  /** 업데이트 8-3B: 몬스터를 잡아 받은 보상 (MonsterRewardEvent) — 받은 사람에게만. 바뀐 가방은 PLAYER_DATA 로 */
+  MONSTER_REWARD: 'monsterReward',
+  /** 업데이트 8-3B: 내가 기절했다/깨어났다 (FaintEvent) — 나에게만 */
+  FAINT: 'faint',
 } as const;
+
+/** S→C 공격 결과. damage·killed 는 서버가 정한 값 */
+export interface CombatHitEvent {
+  /** 공격한 사람의 연결 id */
+  attacker: string;
+  move: CombatMove;
+  targets: { monsterId: string; damage: number; killed: boolean }[];
+}
+
+/** S→C 몬스터에게 맞음 */
+export interface PlayerHurtEvent {
+  sessionId: string;
+  monsterId: string;
+  damage: number;
+  /** 맞은 뒤 남은 HP (0 = 기절) */
+  hp: number;
+}
+
+/** S→C 몬스터 보상 (DB 가 지급한 뒤) */
+export interface MonsterRewardEvent {
+  monsterId: string;
+  kind: MonsterKind;
+  coins: number;
+  /** 은색 동전 포함, 실제로 들어간 아이템 */
+  items: { itemId: string; quantity: number }[];
+  /** 도감에 처음 오른 아이템 */
+  newEntries: string[];
+  message: string;
+}
+
+/** S→C 기절 (phase 'faint': reviveAt 에 깨어남) / 깨어남 (phase 'revive': 분수 옆으로 옮겨졌다) */
+export interface FaintEvent {
+  phase: 'faint' | 'revive';
+  /** 깨어날 서버 시각까지 남은 시간 (faint 일 때) */
+  reviveInMs: number;
+  message: string;
+}
 
 /** S→C 누군가 반려동물을 쓰다듬었다 (반응은 서버가 고른 것) */
 export interface PetReactionEvent {
@@ -684,7 +743,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

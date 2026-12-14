@@ -12,6 +12,7 @@ import { playSfx } from '../../sound/soundscape';
 import { CHOP_SWING_S } from './useAvatarAnimation';
 import { CHOP_HIT_AT } from '../world/props/chopState';
 import { CoinToss } from './CoinToss';
+import { DizzyMark, HpBar } from './CombatOverlays';
 
 interface AvatarProps {
   appearance: ModelAppearance;
@@ -30,7 +31,14 @@ interface AvatarProps {
   action?: string;
   /** 가구에 앉거나 누운 자세 (업데이트 4단계, 없으면 서 있음) */
   furniture?: FurniturePose | null;
+  /** 업데이트 8-3B: 기절 (HP 0) — 털썩 주저앉고 머리 위에 💫 */
+  dizzy?: boolean;
+  /** 업데이트 8-3B: 머리 위 작은 HP 바 (모험의 숲의 다른 사람만, 없으면 안 보임) */
+  hpRatio?: number | null;
 }
+
+/** 업데이트 8-3B: 기절해 주저앉을 때 모델을 내리는 높이 (다리를 앞으로 뻗은 만큼) */
+const DIZZY_DROP = 0.3;
 
 /** 앉기·눕기 자세로 들어가고 나오는 빠르기 */
 const SEAT_BLEND_RATE = 8;
@@ -41,7 +49,7 @@ const LYING_TAG_ABOVE = 0.95;
  * 캐릭터 공통 껍데기: 모델 + 발밑 그림자 + 이름표.
  * 내 캐릭터와 다른 플레이어 캐릭터가 모두 이 컴포넌트를 쓴다.
  */
-export function Avatar({ appearance, motionRef, showName = true, isLocal = false, emote = '', away = false, chat = null, action = '', furniture = null }: AvatarProps) {
+export function Avatar({ appearance, motionRef, showName = true, isLocal = false, emote = '', away = false, chat = null, action = '', furniture = null, dizzy = false, hpRatio = null }: AvatarProps) {
   const Model = AVATAR_MODELS[appearance.species];
   const tagHeight = AVATAR_TAG_HEIGHT[appearance.species];
   // 감정 표현을 애니메이션에 전달 (ref 라서 리렌더 없음)
@@ -54,6 +62,10 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
   useEffect(() => {
     motionRef.current.furniture = furniture?.use ?? '';
   }, [furniture, motionRef]);
+  useEffect(() => {
+    motionRef.current.dizzy = dizzy;
+  }, [dizzy, motionRef]);
+  const dizzyBlend = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
   // 가구 자세 섞임 (0 = 서 있음, 1 = 앉음/누움). 일어날 때는 마지막 자세에서 부드럽게 빠져나온다
@@ -81,8 +93,9 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
     sb.w += (want - sb.w) * (1 - Math.exp(-SEAT_BLEND_RATE * Math.min(rawDt, 0.1)));
     if (Math.abs(want - sb.w) < 1e-3) sb.w = want;
     const k = sb.w * sb.w * (3 - 2 * sb.w); // 부드러운 시작·끝
+    dizzyBlend.current += ((m.dizzy ? 1 : 0) - dizzyBlend.current) * (1 - Math.exp(-6 * Math.min(rawDt, 0.1)));
     if (seat.current) {
-      seat.current.position.set(0, sb.y * k, sb.offset * k);
+      seat.current.position.set(0, sb.y * k - DIZZY_DROP * dizzyBlend.current, sb.offset * k);
       // 누울 때: 발을 축으로 뒤로 90° → 얼굴은 위, 머리는 머리판 쪽(캐릭터 -z)
       seat.current.rotation.x = sb.use === 'lie' ? (-Math.PI / 2) * k : 0;
     }
@@ -120,6 +133,8 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
           {chat && <ChatBubble key={chat.id} text={chat.text} until={chat.until} height={tagHeight} />}
           {/* 채팅 말풍선이 떠 있으면 감정 말풍선은 옆으로 비켜 선다 */}
           {emote && <EmoteBubble emote={emote} height={tagHeight} beside={Boolean(chat)} />}
+          {dizzy && <DizzyMark height={tagHeight} />}
+          {hpRatio !== null && <HpBar height={tagHeight} ratio={hpRatio} />}
         </group>
       </group>
     </group>

@@ -26,6 +26,7 @@ import { MineEntrance } from './world/mine/MineEntrance';
 import { AdventureForest } from './world/adventure/AdventureForest';
 import { AdventureGate } from './world/adventure/AdventureGate';
 import { Monsters } from './monsters/Monsters';
+import { CombatEffects } from './combat/CombatEffects';
 import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
 
 /**
@@ -83,6 +84,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       {/* 업데이트 8-3A: 모험의 숲과 몬스터 (숲 안에 있을 때만) */}
       {adventure && <AdventureForest />}
       {adventure && <Monsters />}
+      {/* 업데이트 8-3B: 데미지 숫자·🪙·"퐁!" 팝업 */}
+      {adventure && <CombatEffects />}
       {/* 개인 집 4-4단계: 꾸미기 미리 보기 (내 집 안에서 편집 중일 때만) */}
       {interior && isHomeSpace(interior.id) && <HomeEditPreview interior={interior} />}
       {/* 순서 중요: 캐릭터가 먼저 움직이고 카메라가 같은 프레임에 따라간다 */}

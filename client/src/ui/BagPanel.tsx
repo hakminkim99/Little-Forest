@@ -38,9 +38,15 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
       <div className="hud-card admin-panel bag-panel" role="dialog" aria-modal="true" aria-label="가방" onClick={(e) => e.stopPropagation()}>
         <header className="admin-head">
           <h2>🎒 가방</h2>
+          {/* 업데이트 8-3B: 도토리·은색 동전 두 줄 */}
+          <div className="bag-money">
           <span className="bag-currency" title={CURRENCY.name}>
             {CURRENCY.emoji} {progress ? progress.currency.toLocaleString('ko-KR') : '–'} {CURRENCY.name}
           </span>
+          <span className="bag-currency" title="은색 동전">
+            🪙 {progress ? (progress.inventory.find((i) => i.itemId === 'silver_coin')?.quantity ?? 0).toLocaleString('ko-KR') : '–'} 은색 동전
+          </span>
+          </div>
           <button type="button" className="message-close" onClick={onClose} aria-label="닫기">
             ✕
           </button>

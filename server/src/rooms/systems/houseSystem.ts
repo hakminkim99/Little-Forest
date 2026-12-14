@@ -237,6 +237,22 @@ export class HouseSystem {
     return { ok: true, space: VILLAGE_SPACE };
   }
 
+  /**
+   * 업데이트 8-3B: 모험의 숲에서 기절했다 깨어남 → 출구·쿨다운 확인 없이 마을의 정해진 자리(분수 옆)로 옮긴다.
+   * 들어가기 전 마을 위치 보관은 지운다. 숲에 있지 않으면 아무것도 하지 않는다 (false).
+   */
+  reviveToVillage(body: HouseBody | null | undefined, pose: Pose, now: number): boolean {
+    if (!body || !isAdventureSpace(body.space)) return false;
+    this.visits.delete(body.userId);
+    this.lastSwitchAt.set(body.userId, now);
+    body.space = VILLAGE_SPACE;
+    body.x = pose.x;
+    body.z = pose.z;
+    body.rotY = pose.rotY;
+    body.moving = false;
+    return true;
+  }
+
   /** 집에서 나갈 수 있는지 (현관 앞, 연결 중, 활동·가구 사용 중 아님, 쿨다운). 위치는 바꾸지 않는다 */
   checkExit(body: HouseBody | null | undefined, now: number): { ok: true } | { ok: false; reason: string } {
     if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };

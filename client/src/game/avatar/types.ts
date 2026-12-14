@@ -39,6 +39,11 @@ export interface AvatarMotion {
   jumpElapsed?: number;
   /** 가구 사용 자세 (업데이트 4단계, '' = 없음). 걷기·대기·감정 동작보다 먼저 적용된다 */
   furniture?: 'sit' | 'lie' | '';
+  /** 업데이트 8-3B: 마지막으로 휘두른 시각 (performance.now, 없으면 안 휘두름)과 동작 */
+  swingAt?: number;
+  swingMove?: 'attack' | 'whirl';
+  /** 업데이트 8-3B: 기절 (HP 0) — 어질어질 주저앉는다 */
+  dizzy?: boolean;
 }
 
 export type AvatarMotionRef = MutableRefObject<AvatarMotion>;

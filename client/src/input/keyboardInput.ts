@@ -28,13 +28,30 @@ function isTyping(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
 }
 
-type KeyDown = Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'target' | 'preventDefault'>;
+type KeyDown = Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'target' | 'preventDefault'> &
+  Partial<Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'metaKey'>>;
+
+/**
+ * 업데이트 8-3B: 전투 키 처리 (모험의 숲의 J·Shift). 처리했다고 하면(true) 브라우저 기본 동작을 막고
+ * 다른 단축키로 보내지 않는다. 글자 입력 중(채팅 등)에는 부르지 않는다.
+ */
+export type CombatKeyHandler = (code: string, info: { repeat: boolean; ctrl: boolean; alt: boolean; meta: boolean }) => boolean;
+let combatHandler: CombatKeyHandler | null = null;
+
+export function setCombatKeyHandler(fn: CombatKeyHandler | null): void {
+  combatHandler = fn;
+}
 
 /** keydown 처리 (테스트에서도 직접 부른다) */
 export function handleKeyDown(e: KeyDown) {
   if (isTyping(e.target)) return;
   if (capture && capture(e.code, { shift: e.shiftKey, repeat: e.repeat })) {
     e.preventDefault();
+    return;
+  }
+  if (combatHandler && combatHandler(e.code, { repeat: e.repeat, ctrl: !!e.ctrlKey, alt: !!e.altKey, meta: !!e.metaKey })) {
+    e.preventDefault();
+    pressed.add(e.code);
     return;
   }
   // 방향키로 페이지가 스크롤되지 않게, Space 가 마지막에 누른 버튼을 다시 누르지 않게

@@ -7,6 +7,8 @@ import { useNetworkStore } from '../../net/networkStore';
 import { interiorPlaceName } from '../../net/guestHomeStore';
 import { cameraFocus } from './cameraFocus';
 import { unobstructedDistance } from './occlusion';
+import { pointerRole } from '../combat/combatInput';
+import { tryCombat } from '../combat/combatActions';
 
 const PITCH_MIN = 0.25; // 너무 낮으면 땅을 스침
 const PITCH_MAX = 1.2;
@@ -37,7 +39,7 @@ const INDOOR_LIMITS = { pitchMin: 0.5, pitchMax: 1.25, distMin: 3.5, distMax: 11
 /**
  * 3인칭 추적 카메라.
  * - 캐릭터 뒤 약간 높은 곳에서 부드럽게 따라간다
- * - 마우스(터치) 드래그로 회전, 휠로 확대·축소
+ * - 마우스 오른쪽 버튼 드래그(터치는 한 손가락 드래그)로 회전, 휠로 확대·축소 (업데이트 8-3B: 왼쪽 클릭은 모험의 숲 공격)
  * - 건물·나무가 카메라와 캐릭터 사이를 가리면 카메라를 앞으로 당긴다
  */
 export function CameraRig() {
@@ -83,6 +85,13 @@ export function CameraRig() {
     let lastY = 0;
 
     const down = (e: PointerEvent) => {
+      // 업데이트 8-3B: 마우스는 오른쪽 버튼만 카메라, 왼쪽은 모험의 숲에서 공격 한 번 (터치·펜은 그대로 카메라)
+      const role = pointerRole({ pointerType: e.pointerType, button: e.button, inAdventure: isAdventureSpace(useNetworkStore.getState().selfSpace) });
+      if (role === 'attack') {
+        tryCombat('attack');
+        return;
+      }
+      if (role !== 'camera') return;
       if (dragging !== null) return;
       dragging = e.pointerId;
       lastX = e.clientX;

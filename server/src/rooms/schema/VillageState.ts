@@ -49,6 +49,15 @@ export const PlayerState = schema(
      * 사거나 가방에서 바꿀 때). 반려동물의 위치는 보내지 않는다 — 각 화면이 주인 위치를 보고 따라가게 그린다.
      */
     pet: t.string().default(''),
+    /**
+     * 업데이트 8-3B: 체력·마력. 서버만 바꾼다 (CombatSystem). hp 0 = 기절.
+     * DB 에 저장하지 않는다 — 다시 접속하면 가득 찬다 (기절해도 잃는 것이 없으니 재접속으로 피해도 괜찮다).
+     * 클라는 모험의 숲 안에서만 바·숫자를 보여 준다.
+     */
+    hp: t.uint16().default(100),
+    maxHp: t.uint16().default(100),
+    mp: t.uint16().default(40),
+    maxMp: t.uint16().default(40),
   },
   'PlayerState',
 );

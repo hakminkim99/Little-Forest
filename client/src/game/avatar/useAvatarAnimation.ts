@@ -78,6 +78,8 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     /** 가구에 앉은 / 누운 자세 섞임 정도 (업데이트 4단계, 0..1) */
     seated: 0,
     lying: 0,
+    /** 업데이트 8-3B: 기절해 주저앉은 자세 섞임 (0..1) */
+    dizzy: 0,
   });
 
   useFrame(({ clock }, rawDt) => {
@@ -197,6 +199,11 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     s.seated += ((furniture === 'sit' ? 1 : 0) - s.seated) * seatBlend;
     s.lying += ((furniture === 'lie' ? 1 : 0) - s.lying) * seatBlend;
     applyFurniturePoses(rig, s.seated, s.lying, t);
+    // 업데이트 8-3B: 휘두르기·회오리 베기 (걷는 중에도 위에 덮는다), 기절 자세 (가장 마지막)
+    const m = motionRef.current;
+    if (m.swingAt !== undefined) applySwingPose(rig, m.swingMove ?? 'attack', (performance.now() - m.swingAt) / 1000);
+    s.dizzy += ((m.dizzy ? 1 : 0) - s.dizzy) * (1 - Math.exp(-6 * dt));
+    if (s.dizzy > 0.001) applyDizzyPose(rig, s.dizzy, t);
     // 점프 자세: 공중에 있는 동안만 기본 동작·감정 동작 위에 가볍게 섞는다 (몸 높이 자체는 Avatar 가 따로 올린다)
     const jumpT = jumpProgress(motionRef.current.jumpElapsed ?? Infinity);
     const jumpOn = jumpT >= 0 ? 1 : 0;
@@ -281,6 +288,68 @@ function applyFurniturePoses(rig: AvatarRig, sit: number, lie: number, t: number
       head.rotation.x = mix(head.rotation.x, 0, lie);
       head.rotation.z = mix(head.rotation.z, Math.sin(t * 0.4) * 0.05, lie);
     }
+  }
+}
+
+/** 업데이트 8-3B: 휘두르는 동작 길이 (초) */
+export const SWING_S = 0.36;
+export const WHIRL_S = 0.5;
+
+/**
+ * 업데이트 8-3B: 공격 동작.
+ * - 기본 공격: 오른팔을 들었다가 앞으로 휙 내려친다 (몸도 살짝 비틂)
+ * - 회오리 베기: 두 팔을 벌리고 한 바퀴 빙글 돈다
+ * elapsed = 휘두른 뒤 흐른 시간 (초). 동작이 끝나면 아무것도 하지 않는다.
+ */
+function applySwingPose(rig: AvatarRig, move: 'attack' | 'whirl', elapsed: number) {
+  const { root, body, armL, armR } = rig;
+  if (move === 'whirl') {
+    if (elapsed < 0 || elapsed > WHIRL_S) return;
+    const p = elapsed / WHIRL_S;
+    const ease = 1 - (1 - p) * (1 - p);
+    const w = Math.sin(p * Math.PI); // 벌렸다가 모으기
+    if (root) root.rotation.y = ease * Math.PI * 2;
+    if (armL) armL.rotation.z = mix(armL.rotation.z, -1.35, w);
+    if (armR) armR.rotation.z = mix(armR.rotation.z, 1.35, w);
+    return;
+  }
+  if (elapsed < 0 || elapsed > SWING_S) {
+    // 동작이 끝나면 비틀었던 몸을 바로 (다른 동작은 body.rotation.y 를 쓰지 않는다)
+    if (body) body.rotation.y = 0;
+    return;
+  }
+  const p = elapsed / SWING_S;
+  // 0~0.35: 들어 올림, 0.35~0.6: 휙 내려침, 0.6~1: 제자리로
+  const raise = p < 0.35 ? p / 0.35 : p < 0.6 ? 1 - (p - 0.35) / 0.25 : 0;
+  const strike = p < 0.35 ? 0 : p < 0.6 ? (p - 0.35) / 0.25 : 1 - (p - 0.6) / 0.4;
+  const w = Math.sin(Math.min(1, p * 1.2) * Math.PI);
+  if (armR) armR.rotation.x = mix(armR.rotation.x, -2.5 * raise + 0.9 * strike, Math.max(w, 0.6));
+  if (body) body.rotation.y = 0.25 * raise - 0.3 * strike;
+}
+
+/**
+ * 업데이트 8-3B: 기절 자세 — 털썩 주저앉아(다리 앞으로) 고개가 어질어질 돈다. 높이는 Avatar 가 내린다.
+ */
+function applyDizzyPose(rig: AvatarRig, d: number, t: number) {
+  const { root, head, armL, armR, legL, legR } = rig;
+  if (root) {
+    root.position.y = mix(root.position.y, 0, d);
+    root.rotation.x = mix(root.rotation.x, 0, d);
+    root.rotation.z = mix(root.rotation.z, Math.sin(t * 2.2) * 0.08, d);
+  }
+  if (legL) legL.rotation.x = mix(legL.rotation.x, -1.5, d);
+  if (legR) legR.rotation.x = mix(legR.rotation.x, -1.5, d);
+  if (armL) {
+    armL.rotation.x = mix(armL.rotation.x, 0, d);
+    armL.rotation.z = mix(armL.rotation.z, -0.5, d);
+  }
+  if (armR) {
+    armR.rotation.x = mix(armR.rotation.x, 0, d);
+    armR.rotation.z = mix(armR.rotation.z, 0.5, d);
+  }
+  if (head) {
+    head.rotation.z = mix(head.rotation.z, Math.sin(t * 3.4) * 0.25, d);
+    head.rotation.x = mix(head.rotation.x, 0.15 + Math.cos(t * 3.4) * 0.1, d);
   }
 }
 

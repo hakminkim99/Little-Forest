@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { approachHeight, groundHeightAt, jumpOffset, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
+import { approachHeight, groundHeightAt, isAdventureSpace, jumpOffset, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import type { AvatarMotion } from '../avatar/types';
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
@@ -9,6 +9,8 @@ import { useSocialStore } from '../../social/socialStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
 import { ownerPoses, writeOwnerPose } from '../pets/ownerPoses';
+import { swings } from '../combat/combatFx';
+import { useCombatStore } from '../combat/combatStore';
 
 /** 같은 마을에 있는 다른 플레이어들 — 나와 같은 공간(마을 / 같은 집 안)에 있는 사람만 그린다 */
 export function RemotePlayers() {
@@ -46,6 +48,11 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     [player.species, player.colorId, player.name],
   );
   // 앉기·눕기: 서버가 정한 가구 자리 (같은 집 사람만 여기까지 온다 — RemotePlayers 가 공간으로 거른다)
+  // 업데이트 8-3B: 모험의 숲에서만 머리 위 HP 바, 기절하면 주저앉음
+  const inForest = isAdventureSpace(player.space);
+  const vitals = useCombatStore((s) => s.others[player.sessionId]);
+  const hpRatio = inForest && vitals && vitals.maxHp > 0 ? vitals.hp / vitals.maxHp : null;
+  const dizzy = !!vitals && vitals.maxHp > 0 && vitals.hp <= 0;
   const seatKey = seatKeyOf(player);
   const furniture = useMemo(() => furniturePoseFromKey(seatKey), [seatKey]);
 
@@ -111,6 +118,12 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     const jumpElapsed = jumpStart === undefined ? Infinity : sampleAt - jumpStart;
     motion.current.jumpElapsed = jumpElapsed;
     motion.current.jumpY = jumpOffset(jumpElapsed);
+    // 업데이트 8-3B: 공격하는 모습 (COMBAT_HIT 를 받은 순간)
+    const swing = swings.get(player.sessionId);
+    if (swing) {
+      motion.current.swingAt = swing.at;
+      motion.current.swingMove = swing.move;
+    }
 
     if (import.meta.env.DEV) {
       // 브라우저 테스트용: 다른 플레이어가 "화면에 그려진" 위치
@@ -122,7 +135,7 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
 
   return (
     <group ref={group} visible={false}>
-      <Avatar appearance={appearance} motionRef={motion} emote={player.emote} away={!player.connected} chat={chat} action={player.action} furniture={furniture} />
+      <Avatar appearance={appearance} motionRef={motion} emote={player.emote} away={!player.connected} chat={chat} action={player.action} furniture={furniture} dizzy={dizzy} hpRatio={hpRatio} />
     </group>
   );
 }

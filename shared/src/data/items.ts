@@ -44,7 +44,7 @@ export const COLLECTIBLES = [
   { id: 'mushroom', name: '버섯', emoji: '🍄', description: '숲속 나무 그늘에서 몽글몽글 자라난 버섯.', category: 'nature', sellable: true },
   { id: 'branch', name: '나뭇가지', emoji: '🪵', description: '숲길과 나무 아래에 떨어진 잔가지.', category: 'nature', sellable: true },
   // 업데이트 1: 공용 집 안에서 줍는 동전. 광장 분수에 던지는 용도뿐 (팔 수 없고 도토리로 바꿀 수 없다)
-  { id: 'silver_coin', name: '은색 동전', emoji: '🪙', description: '집 안에서 찾은 반짝이는 은색 동전. 광장 분수에 던지면 소원을 빌 수 있대요.', category: 'nature' },
+  { id: 'silver_coin', name: '은색 동전', emoji: '🪙', description: '모험에서 쓰는 은색 동전. 대장장이와 잡화점에서 쓰고, 분수에 던져 소원을 빌 수도 있어요.', category: 'nature' },
   // 업데이트 3-B: 광산의 광석 (3-C: 포근이에게 팔 수 있다 — 가격은 shop.ts)
   { id: 'stone', name: '돌멩이', emoji: '🪨', description: '광산 어디서나 나오는 단단한 돌.', category: 'ore', sellable: true },
   { id: 'coal', name: '석탄', emoji: '⚫', description: '까맣고 가벼운 돌.', category: 'ore', sellable: true },

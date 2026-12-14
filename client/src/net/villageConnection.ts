@@ -8,6 +8,8 @@
 import { chopTargetOf, setChoppingTrees } from '../game/world/props/chopState';
 import { Client, type Room } from '@colyseus/sdk';
 import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
+import { clearCombatFx, receiveHit, receiveHurt, receiveReward } from '../game/combat/combatFx';
+import { useCombatStore } from '../game/combat/combatStore';
 import {
   CLOSE_CODES,
   EVENT,
@@ -23,6 +25,12 @@ import {
   isMonsterKind,
   MONSTER_STATES,
   type MonsterStateName,
+  type CombatHitEvent,
+  type FaintEvent,
+  type MonsterRewardEvent,
+  type PlayerHurtEvent,
+  type SkillId,
+  getCollectible,
   type ActivityResultEvent,
   type QuestResultEvent,
   type QuestStateEvent,
@@ -106,6 +114,11 @@ interface PlayerView {
   furnitureSpot?: number;
   /** 업데이트 6-1B: 데리고 다니는 반려동물 ('' = 없음) */
   pet?: string;
+  /** 업데이트 8-3B: 체력·마력 (서버만 바꾼다) */
+  hp?: number;
+  maxHp?: number;
+  mp?: number;
+  maxMp?: number;
 }
 interface VillagerStateView {
   id: string;
@@ -183,6 +196,8 @@ export class VillageConnection {
   private freshJoin = false;
   private pendingSelf: SelfUpdate | null = null;
   private playersKey = '';
+  /** 업데이트 8-3B: 체력·마력이 바뀌었을 때만 store 갱신 */
+  private vitalsKey = '';
   private decorationsKey = '';
   private villagersKey = '';
   private gardenKey = '';
@@ -399,6 +414,16 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.EXIT_ADVENTURE);
   }
 
+  /** 업데이트 8-3B: 기본 공격 (의도만 — 대상·데미지·쿨다운은 서버가 정한다) */
+  attack(): boolean {
+    return this.sendIfConnected(MESSAGE.ATTACK);
+  }
+
+  /** 업데이트 8-3B: 기술 (MP·쿨다운은 서버가 확인) */
+  skill(skillId: SkillId): boolean {
+    return this.sendIfConnected(MESSAGE.SKILL, { skillId });
+  }
+
   /** 가구의 몇 번 자리에 앉기·눕기 요청 (위치·방향·높이는 서버가 공용 가구 데이터로 정한다) */
   useFurniture(furnitureId: string, spot: number): boolean {
     return this.sendIfConnected(MESSAGE.USE_FURNITURE, { furnitureId, spot });
@@ -501,6 +526,10 @@ export class VillageConnection {
     this.buffers.clear();
     this.clearJumps();
     clearMonsters();
+    clearCombatFx();
+    this.vitalsKey = '';
+    useCombatStore.getState().setVitals(null, {});
+    useCombatStore.getState().setFaint(null);
     this.stopPing();
     useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, selfSpace: '', pingMs: null });
     useSocialStore.getState().clear();
@@ -691,6 +720,33 @@ export class VillageConnection {
     room.onMessage(EVENT.GATHER_STATE, (event: GatherStateEvent) => {
       useActivityStore.getState().receiveGatherState(event.serverNow);
     });
+    // ── 업데이트 8-3B: 전투 (숫자·보상은 서버가 정한 값 그대로 그린다) ──
+    room.onMessage(EVENT.COMBAT_HIT, (event: CombatHitEvent) => {
+      receiveHit(event, room.sessionId, performance.now());
+    });
+    room.onMessage(EVENT.PLAYER_HURT, (event: PlayerHurtEvent) => {
+      receiveHurt(event, room.sessionId, performance.now());
+    });
+    room.onMessage(EVENT.MONSTER_REWARD, (event: MonsterRewardEvent) => {
+      receiveReward(event, performance.now());
+      const drops = event.items
+        .filter((i) => i.itemId !== 'silver_coin')
+        .map((i) => {
+          const def = getCollectible(i.itemId);
+          return def ? `${def.emoji} ${def.name} +${i.quantity}` : '';
+        })
+        .filter(Boolean);
+      useSocialStore.getState().toast([event.message, ...drops].join(' · '));
+    });
+    room.onMessage(EVENT.FAINT, (event: FaintEvent) => {
+      const combat = useCombatStore.getState();
+      if (event.phase === 'faint') {
+        combat.setFaint(performance.now() + event.reviveInMs);
+      } else {
+        combat.setFaint(null);
+        useSocialStore.getState().toast(event.message);
+      }
+    });
     // 집 입장·퇴장 결과 (화면 전환이 기다리고 있다)
     room.onMessage(EVENT.SPACE_RESULT, (event: SpaceResultEvent) => {
       receiveSpaceResult(event);
@@ -745,6 +801,29 @@ export class VillageConnection {
   }
 
   /** 업데이트 8-3A: 몬스터 — 위치·체력·상태는 매 프레임 쓰는 값이라 모듈 변수(monsterTargets)로 */
+  /** 업데이트 8-3B: 체력·마력 (바뀌었을 때만 store 로) */
+  private readVitals(state: VillageView, selfId: string): void {
+    let self: { hp: number; maxHp: number; mp: number; maxMp: number } | null = null;
+    const others: Record<string, { hp: number; maxHp: number }> = {};
+    const parts: string[] = [];
+    state.players.forEach((p, sessionId) => {
+      const hp = p.hp ?? 0;
+      const maxHp = p.maxHp ?? 0;
+      if (maxHp <= 0) return;
+      if (sessionId === selfId) {
+        self = { hp, maxHp, mp: p.mp ?? 0, maxMp: p.maxMp ?? 0 };
+        parts.push(`s${hp}/${maxHp}/${p.mp}/${p.maxMp}`);
+      } else {
+        others[sessionId] = { hp, maxHp };
+        parts.push(`${sessionId}:${hp}/${maxHp}`);
+      }
+    });
+    const key = parts.join(',');
+    if (key === this.vitalsKey) return;
+    this.vitalsKey = key;
+    useCombatStore.getState().setVitals(self, others);
+  }
+
   private readMonsters(state: VillageView): void {
     if (!state.monsters) return;
     const seen = new Set<string>();
@@ -918,6 +997,7 @@ export class VillageConnection {
     }
 
     setChoppingTrees(chopping);
+    this.readVitals(state, room.sessionId);
     this.readVillagers(state);
     this.readMonsters(state);
     this.readGarden(state);

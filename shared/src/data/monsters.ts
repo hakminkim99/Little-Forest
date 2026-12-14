@@ -116,6 +116,8 @@ export const MONSTER_ATTACK_RANGE = 1.4;
 export const MONSTER_ATTACK_COOLDOWN_MS = 1500;
 /** 사라진 뒤 다시 나타나기까지 (3-B 에서 잡혔을 때) */
 export const MONSTER_RESPAWN_MS: readonly [number, number] = [20_000, 40_000];
+/** 업데이트 8-3B: 맞았을 때 잠깐 움찔하는 시간 (그동안 움직이지 않는다) */
+export const MONSTER_HURT_MS = 300;
 /** 동시에 있는 몬스터 최대 수 */
 export const MONSTER_MAX = 14;
 /** 자기 자리 둘레 어슬렁거리는 반지름 */
@@ -175,4 +177,16 @@ export function monsterReward(kind: MonsterKind, random: () => number = Math.ran
     if (hit && isCollectibleId(drop.itemId)) items.push({ itemId: drop.itemId, quantity: drop.quantity });
   }
   return { items, currency: 0, coins };
+}
+
+/** 받침이 있으면 '이', 없으면 '가' (말랑이가 · 가시콩이) */
+function subjectParticle(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? '이' : '가';
+}
+
+/** 업데이트 8-3B: 잡았을 때 안내 ("퐁! 말랑이가 사라졌어요. 🪙 +1") — 무섭지 않게 "퐁! 하고 사라진다" */
+export function monsterGoneMessage(kind: MonsterKind, coins: number): string {
+  const name = MONSTERS[kind].name;
+  return `퐁! ${name}${subjectParticle(name)} 사라졌어요. 🪙 +${coins}`;
 }

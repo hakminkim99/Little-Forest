@@ -5,6 +5,10 @@ import { MONSTERS, MONSTER_SPAWNS, lerpAngle, type MonsterSpawn } from '@little-
 import { palette } from '../theme/palette';
 import { MonsterModel, type MonsterAnim } from './MonsterModel';
 import { monsterShown, monsterTargets } from './monsterTargets';
+import { monsterFlash } from '../combat/combatFx';
+
+/** 업데이트 8-3B: 맞았을 때 하얗게 번쩍이는 시간 (초) */
+const FLASH_S = 0.18;
 
 /**
  * 모험의 숲 몬스터들 (업데이트 8-3A). 어디로 갈지·무엇을 할지는 서버가 정해서 모두에게 똑같이 보낸다 (state.monsters).
@@ -33,6 +37,9 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
   const fill = useRef<THREE.Mesh>(null);
   const view = useRef<{ x: number; z: number; rotY: number; seq: number } | null>(null);
   const anim = useRef<MonsterAnim>({ speed: 0, angry: false, attackAt: -1 });
+  /** 업데이트 8-3B: 번쩍일 재질 (처음 그릴 때 한 번 모은다) */
+  const glow = useRef<THREE.MeshStandardMaterial[] | null>(null);
+  const body = useRef<THREE.Group>(null);
 
   useFrame(({ clock, camera }, rawDt) => {
     const g = group.current;
@@ -69,6 +76,29 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
     g.rotation.y = v.rotY;
     monsterShown.set(spawn.id, { x: v.x, z: v.z });
 
+    // 업데이트 8-3B: 맞으면 하얗게 번쩍 + 움찔 (서버의 COMBAT_HIT 을 받은 순간)
+    if (!glow.current && body.current) {
+      const list: THREE.MeshStandardMaterial[] = [];
+      body.current.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (mat && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) list.push(mat);
+      });
+      glow.current = list;
+    }
+    const hitAt = monsterFlash.get(spawn.id);
+    const since = hitAt === undefined ? Infinity : (performance.now() - hitAt) / 1000;
+    const flash = since < FLASH_S ? 1 - since / FLASH_S : 0;
+    for (const mat of glow.current ?? []) {
+      if (flash > 0 || mat.emissiveIntensity !== 0) {
+        mat.emissive.setRGB(1, 1, 1);
+        mat.emissiveIntensity = flash * 0.9;
+      }
+    }
+    if (body.current) {
+      const squash = since < 0.25 ? Math.sin((since / 0.25) * Math.PI) * 0.18 : 0;
+      body.current.scale.set(1 + squash, 1 - squash, 1 + squash);
+    }
+
     // 체력바: 쫓아오거나 맞은 적이 있을 때만, 늘 화면을 향하게
     const b = bar.current;
     if (b) {
@@ -89,7 +119,9 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
   const def = MONSTERS[spawn.kind];
   return (
     <group ref={group} visible={false} name={`${def.name}`}>
-      <MonsterModel kind={spawn.kind} anim={anim} seed={seed} />
+      <group ref={body}>
+        <MonsterModel kind={spawn.kind} anim={anim} seed={seed} />
+      </group>
       <group position-y={BAR_Y[spawn.kind]}>
         <group ref={bar} visible={false}>
           <mesh renderOrder={10}>

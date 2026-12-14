@@ -79,6 +79,17 @@ export const palette = {
     hpFill: '#ff6f7d',
   },
 
+  // 업데이트 8-3B: 전투 (HP 빨강~분홍, MP 파랑, 숫자 팝업)
+  combat: {
+    hp: '#ff7a8c',
+    hpLow: '#ff4d5e',
+    mp: '#6aa8ff',
+    damage: '#fff4c2',
+    hurt: '#ff5d6c',
+    coin: '#f2f4f7',
+    poof: '#ffffff',
+  },
+
   // 나무
   trunk: '#a9785a',
   leaf: ['#8fd07c', '#a5da80', '#7fc79a', '#b8de7c'],

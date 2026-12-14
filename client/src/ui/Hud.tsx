@@ -18,6 +18,7 @@ import { closeShop } from '../shop/shopActions';
 import { HomeEditController, HomeEditPanel } from './HomeEditUi';
 import { GuestVisitBanner, HomeGuestButton, HomeGuestPanel, HomeInviteController, InvitePopup } from './HomeInviteUi';
 import { ActivityUi } from './ActivityUi';
+import { CombatBars, CombatButtons, useInAdventure } from './CombatHud';
 import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
@@ -49,6 +50,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   // 관리자가 이름을 바꾸면 서버가 알려 준 새 이름으로
   const villageName = useProgressStore((s) => s.village?.name) ?? village.name;
   const currency = useProgressStore((s) => s.progress?.currency);
+  // 업데이트 8-3B: 은색 동전 (가방 아이템 silver_coin) 개수도 도토리 옆에
+  const silver = useProgressStore((s) => (s.progress ? s.progress.inventory.find((i) => i.itemId === 'silver_coin')?.quantity ?? 0 : null));
   // 터치 기기: 아래쪽 UI 를 조이스틱·점프 버튼 위로 비켜 세운다 (global.css 의 .hud.touch)
   const touch = useTouchControls();
 
@@ -80,6 +83,9 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           <HomeGuestButton />
           <button type="button" className="hud-card bag-button" aria-label="가방 열기 (B)" onClick={() => setBagOpen(true)}>
             🎒 <span className="bag-button-coins">{CURRENCY.emoji} {currency ?? '–'}</span>
+            <span className="bag-button-coins bag-button-silver" title="은색 동전">
+              🪙 {silver ?? '–'}
+            </span>
           </button>
           <button
             type="button"
@@ -122,6 +128,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <div className="hud-bottom">
         <div className="hud-bottom-left">
           <ChatWindow />
+          {/* 업데이트 8-3B: 모험의 숲에서만 HP·MP 바 */}
+          <CombatBars />
           <div className="hud-bottom-row">
           <div className="hud-card player-card">
             <span className="player-card-emoji" aria-hidden>
@@ -133,6 +141,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           </div>
         </div>
         <div className="hud-bottom-right">
+          {/* 업데이트 8-3B: 모험의 숲에서만 ⚔️ 공격 · 🌀 회오리 베기 */}
+          <CombatButtons />
           <EmotePalette />
           <InteractButton />
         </div>
@@ -201,6 +211,8 @@ function MessageBubble() {
 /** 화면 아래 조작 안내. 버튼으로 접고 펼 수 있다 (접은 상태는 이 기기에 기억) */
 function ControlsHelp() {
   const [open, setOpen] = useState(loadControlsHelpOpen);
+  // 업데이트 8-3B: 모험의 숲 안에서는 전투 키 위주로
+  const inForest = useInAdventure();
   const toggle = (e: MouseEvent<HTMLButtonElement>) => {
     // 버튼에 포커스가 남으면 다음 Enter(채팅)·Space 가 버튼을 또 누르므로 바로 놓는다
     e.currentTarget.blur();
@@ -226,7 +238,30 @@ function ControlsHelp() {
         <kbd>S</kbd>
         <kbd>D</kbd>/방향키 이동
       </span>
-      <span>드래그 회전</span>
+      <span>마우스 오른쪽 드래그 카메라</span>
+      {inForest ? (
+        <>
+          <span>
+            왼쪽 클릭·<kbd>J</kbd> 공격
+          </span>
+          <span>
+            <kbd>Shift</kbd> 회오리 베기
+          </span>
+          <span>
+            <kbd>E</kbd> 나가기
+          </span>
+          <span>
+            <kbd>B</kbd> 가방
+          </span>
+          <span>
+            <kbd>M</kbd> 지도
+          </span>
+          <span>
+            <kbd>Esc</kbd> 메뉴
+          </span>
+        </>
+      ) : (
+        <>
       <span>휠 확대·축소</span>
       <span>
         <kbd>E</kbd> 대화·낚시·채집
@@ -249,6 +284,8 @@ function ControlsHelp() {
       <span>
         <kbd>Esc</kbd> 메뉴
       </span>
+        </>
+      )}
     </div>
   );
 }
