@@ -68,3 +68,16 @@ describe('반려동물 정의 (업데이트 6-1A)', () => {
     expect(parseMyPets({ pets: [{ kind: 'puppy' }], activePet: 'kitten' }).activePet).toBeNull();
   });
 });
+
+describe('쓰다듬기 반응 (업데이트 6-1C)', () => {
+  it('종류별 울음소리, 하트는 💕, 서버 허용 거리는 쓰다듬기 거리 + 따라오는 거리보다 넉넉하다', async () => {
+    const { PET_SOUNDS, PET_REACTIONS, PET_INTERACT_SERVER_RANGE, PET_FOLLOW_DISTANCE, petReactionLine, isPetReaction } = await import('./pets');
+    expect(PET_SOUNDS).toEqual({ puppy: '멍멍!', kitten: '야옹~', chick: '삐약!', hamster: '찍찍!', duckling: '꽥꽥!' });
+    expect(PET_REACTIONS).toEqual(['heart', 'hop', 'wag', 'sound']);
+    expect(petReactionLine('kitten', 'heart')).toBe('💕');
+    expect(petReactionLine('kitten', 'hop')).toBe('야옹~');
+    expect(isPetReaction('wag')).toBe(true);
+    expect(isPetReaction('bite')).toBe(false);
+    expect(PET_INTERACT_SERVER_RANGE).toBeGreaterThan(PET_INTERACT_RANGE + PET_FOLLOW_DISTANCE);
+  });
+});

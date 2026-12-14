@@ -94,3 +94,18 @@ describe('데리고 다닐 반려동물 고르기', () => {
     expect(usePetStore.getState().busy).toBe(false);
   });
 });
+
+describe('반려동물 반응 (업데이트 6-1C)', () => {
+  it('서버가 보낸 반응을 주인별로 담고, 받을 때마다 번호가 바뀐다. 모르는 값은 버린다', async () => {
+    const { usePetReactionStore } = await import('./petReactionStore');
+    const store = usePetReactionStore.getState();
+    store.reset();
+    store.receive({ ownerSessionId: 'a', kind: 'puppy', reaction: 'heart', bySessionId: 'b', byName: '친구' });
+    const first = usePetReactionStore.getState().byOwner.a;
+    expect(first).toMatchObject({ kind: 'puppy', reaction: 'heart', byName: '친구' });
+    store.receive({ ownerSessionId: 'a', kind: 'puppy', reaction: 'heart', bySessionId: 'b', byName: '친구' });
+    expect(usePetReactionStore.getState().byOwner.a.seq).not.toBe(first.seq);
+    store.receive({ ownerSessionId: 'c', kind: 'dragon', reaction: 'fire', bySessionId: 'b', byName: '친구' } as never);
+    expect(usePetReactionStore.getState().byOwner.c).toBeUndefined();
+  });
+});

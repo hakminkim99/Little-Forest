@@ -34,6 +34,8 @@ import {
   nearestGardenPlot,
   plotStage,
   withJosa,
+  PETS,
+  PET_INTERACT_RANGE,
   type VillagerId,
 } from '@little-forest/shared';
 import { startLocalMining } from '../world/mine/miningState';
@@ -48,6 +50,7 @@ import { useSocialStore } from '../../social/socialStore';
 import { isSpaceTransitioning, runSpaceTransition } from '../space/spaceTransition';
 import { FURNITURE_PREFIX, STAND_TARGET, furnitureTarget, parseFurnitureTarget, type TakenSeat } from './furnitureTargets';
 import { isFurniturePending, markFurniturePending } from './furniturePending';
+import { petPoses } from '../pets/ownerPoses';
 
 /**
  * 상호작용할 수 있는 것들의 목록.
@@ -93,6 +96,8 @@ const WISH_PREFIX = 'wish:';
 /** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서)
  *  광산(업데이트 3-A): "door:mine" (마을의 광산 입구) / "door:mine-exit" (동굴 안 출구) */
 const DOOR_PREFIX = 'door:';
+/** 업데이트 6-1C: 반려동물 쓰다듬기 ("pet:<주인 sessionId>") */
+const PET_PREFIX = 'pet:';
 /** 문은 같은 거리의 표지판·장식물보다 먼저 */
 const DOOR_PRIORITY = 1.0;
 
@@ -166,7 +171,7 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     // 3-B: 손이 닿는 광석 바위 (친구가 바위보다 확실히 가까우면 인사)
     const rock = net.status === 'connected' ? nearestSpaceSpot(net.selfSpace, x, z) : null;
     const friend = nearestFriend(x, z, net.selfSpace, rock ? rock.dist : Infinity);
-    return friend?.target ?? rock?.target ?? null;
+    return friend?.target ?? rock?.target ?? nearestPet(x, z, net.selfSpace);
   }
   const interior = getHouseInterior(net.selfSpace);
   if (interior) {
@@ -183,7 +188,7 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     const friend = nearestFriend(x, z, interior.id, Math.min(seat ? seat.dist : Infinity, coin ? coin.dist : Infinity));
     if (friend) return friend.target;
     if (coin && (!seat || coin.dist <= seat.dist)) return coin.target;
-    return seat?.target ?? null;
+    return seat?.target ?? nearestPet(x, z, interior.id);
   }
 
   // 마을: 광장 벤치에 앉아 있으면 "일어나기"만
@@ -302,7 +307,32 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
       }
     }
   }
-  return best;
+  // 업데이트 6-1C: 반려동물은 다른 대상이 하나도 없을 때만 (내 반려동물은 늘 곁에 있어서 "가장 가까운 것" 이면
+  // 낚시·분수·문·벤치·주민 대화를 계속 가로막는다)
+  return best ?? nearestPet(x, z, '');
+}
+
+/**
+ * 업데이트 6-1C: 손이 닿는 가장 가까운 반려동물 (같은 공간, 화면에 그려진 위치 기준). 다른 대상이 없을 때만 쓴다.
+ * 쓰다듬어도 되는지(거리·쿨다운)는 서버가 다시 확인한다.
+ */
+export function nearestPet(x: number, z: number, space: string): InteractTarget | null {
+  const { status, players } = useNetworkStore.getState();
+  if (status !== 'connected') return null;
+  let found: InteractTarget | null = null;
+  let best = PET_INTERACT_RANGE;
+  for (const p of players) {
+    if (!p.pet || p.space !== space) continue;
+    const pos = petPoses.get(p.sessionId);
+    if (!pos) continue;
+    const d = Math.hypot(x - pos.x, z - pos.z);
+    if (d > best) continue;
+    const def = PETS[p.pet];
+    const whose = p.isSelf ? '' : `${p.name}의 `;
+    found = { id: PET_PREFIX + p.sessionId, actionLabel: `${whose}${def.emoji} ${def.name} 쓰다듬기` };
+    best = d;
+  }
+  return found;
 }
 
 /** 분수 버튼의 우선순위 거리: 분수 둘레 어디에 서 있어도 같다 (이보다 가까운 벤치·주민·친구가 먼저) */
@@ -349,6 +379,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(DOOR_PREFIX)) return openDoor(target.id.slice(DOOR_PREFIX.length));
   if (target.id.startsWith(FURNITURE_PREFIX)) return useFurniture(target.id);
   if (target.id.startsWith(PLAYER_PREFIX)) return greet(target.id.slice(PLAYER_PREFIX.length));
+  if (target.id.startsWith(PET_PREFIX)) return petPet(target.id.slice(PET_PREFIX.length));
   if (target.id.startsWith(DECORATION_PREFIX)) return handleDecoration(target.id.slice(DECORATION_PREFIX.length), target.id);
   if (target.id.startsWith(VILLAGER_PREFIX)) return talkTo(target.id.slice(VILLAGER_PREFIX.length) as VillagerId);
   if (target.id.startsWith(FISH_PREFIX)) return fish(target.id.slice(FISH_PREFIX.length));
@@ -411,6 +442,17 @@ function useFurniture(id: string): boolean {
   const sent = action.kind === 'stand' ? connection?.leaveFurniture() : connection?.useFurniture(action.furnitureId, action.spot);
   if (!sent) return offline();
   markFurniturePending();
+  return true;
+}
+
+/** 업데이트 6-1C: 반려동물 쓰다듬기 — 서버로 보내고 내 캐릭터는 반려동물 쪽으로 돌아선다 (반응은 서버가 모두에게) */
+function petPet(ownerSessionId: string): boolean {
+  if (!getVillageConnection()?.petInteract(ownerSessionId)) {
+    useSocialStore.getState().toast('마을 서버와 연결되어 있을 때만 쓰다듬을 수 있어요.', 'warn');
+    return false;
+  }
+  const pos = petPoses.get(ownerSessionId);
+  if (pos) localFacing.target = { x: pos.x, z: pos.z };
   return true;
 }
 

@@ -69,6 +69,11 @@ import {
   type PlayerDataEvent,
   type PetBuyMessage,
   type PetResultEvent,
+  type PetReactionEvent,
+  PET_INTERACT_COOLDOWN_MS,
+  PET_INTERACT_SERVER_RANGE,
+  PET_REACTIONS,
+  isPetKind,
   type PlayerProgress,
   type RejectedEvent,
   type SaveStatusEvent,
@@ -132,6 +137,7 @@ const EmoteSchema = z.object({ emote: z.enum(EMOTES) });
 // 글자 수 검사는 sanitizeChatText 가 한다. 여기서는 터무니없이 긴 입력만 먼저 걸러 낸다.
 const ChatSchema = z.object({ text: z.string().max(1000) });
 const GreetSchema = z.object({ targetSessionId: z.string().min(1).max(64) });
+const PetInteractSchema = z.object({ targetSessionId: z.string().min(1).max(64) });
 const PlaceDecorationSchema = z.object({
   itemId: z.string().max(40),
   x: z.number().finite(),
@@ -304,6 +310,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private emoteTimers = new Map<string, { clear(): void }>();
   private lastEmoteAt = new Map<string, number>();
   private lastGreetAt = new Map<string, number>();
+  /** 업데이트 6-1C: 반려동물을 마지막으로 쓰다듬은 시각 (쓰다듬은 사람의 연결 id) */
+  private lastPetAt = new Map<string, number>();
   private chatLimiter = new ChatRateLimiter();
   private history = new SocialHistory();
   /** 다른 창이 넘겨받아 내보낸 연결 — 재접속을 기다리지 않는다 */
@@ -426,6 +434,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 거래할 수 없어요.' } satisfies ShopResultEvent);
       }
       void this.shop.buyPet(client, player, msg as PetBuyMessage).catch((e) => console.error('[petBuy]', e));
+    }),
+    [MESSAGE.PET_INTERACT]: validate(PetInteractSchema, (client: Client, { targetSessionId }) => {
+      this.handlePetInteract(client as VillageClient, targetSessionId);
     }),
     [MESSAGE.SET_ACTIVE_PET]: validate(SetActivePetSchema, (client: Client, { kind }) => {
       const player = this.activePlayer(client);
@@ -813,6 +824,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.emoteTimers.delete(sessionId);
     this.lastEmoteAt.delete(sessionId);
     this.lastGreetAt.delete(sessionId);
+    this.lastPetAt.delete(sessionId);
     this.jumps.remove(sessionId);
     this.activities.removeSession(sessionId);
     console.log(`[village ${this.villageId}] 퇴장: ${player.name} — ${this.state.players.size}명`);
@@ -1025,6 +1037,32 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       return;
     }
     this.publish(event);
+  }
+
+  /**
+   * 업데이트 6-1C: 반려동물 쓰다듬기. 서버가 가진 값으로만 확인한다 — 대상이 반려동물을 데리고 다니는지(PlayerState.pet),
+   * 같은 공간인지, 주인과의 거리(반려동물 위치는 화면마다 그리므로 주인 기준 + 여유), 쿨다운.
+   * 반응은 서버가 고르고, 그 공간에 있는 사람들에게만 보낸다 (다른 집·광산에는 보내지 않는다). 저장할 것은 없다.
+   */
+  private handlePetInteract(client: VillageClient, targetSessionId: string) {
+    const from = this.state.players.get(client.sessionId);
+    const owner = this.state.players.get(targetSessionId);
+    if (!from) return;
+    if (!owner || !isPetKind(owner.pet) || owner.space !== from.space) {
+      return this.reject(client, { action: 'pet', reason: '쓰다듬을 반려동물을 찾을 수 없어요.' });
+    }
+    if (Math.hypot(from.x - owner.x, from.z - owner.z) > PET_INTERACT_SERVER_RANGE) {
+      return this.reject(client, { action: 'pet', reason: '조금 더 가까이 가 주세요.' });
+    }
+    const now = Date.now();
+    const since = now - (this.lastPetAt.get(client.sessionId) ?? 0);
+    if (since < PET_INTERACT_COOLDOWN_MS) return; // 연타는 조용히 무시
+    this.lastPetAt.set(client.sessionId, now);
+    const reaction = PET_REACTIONS[Math.floor(Math.random() * PET_REACTIONS.length)];
+    const event: PetReactionEvent = { ownerSessionId: targetSessionId, kind: owner.pet, reaction, bySessionId: client.sessionId, byName: from.name };
+    for (const c of this.clients) {
+      if (this.state.players.get(c.sessionId)?.space === owner.space) c.send(EVENT.PET_REACTION, event);
+    }
   }
 
   /** 같은 방(=같은 마을) 모두에게 보내고 최근 기록에 남긴다 */

@@ -13,7 +13,7 @@ import type { PlayerProgress, VillageSettings } from '../data/progress';
 import type { VillagerId } from '../data/villagers';
 import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/homeFurniture';
 import type { ShopTradeType } from '../data/shop';
-import type { MyPets, PetKind } from '../data/pets';
+import type { MyPets, PetKind, PetReaction } from '../data/pets';
 import type { QuestId, QuestState } from '../data/quests';
 
 /** Colyseus 방 이름 */
@@ -318,7 +318,17 @@ export const MESSAGE = {
   PET_BUY: 'petBuy',
   /** 업데이트 6-1A: 데리고 다닐 반려동물 고르기 (SetActivePetMessage, null = 모두 쉬기). 가진 것만 고를 수 있다 (DB 확인) */
   SET_ACTIVE_PET: 'setActivePet',
+  /**
+   * 업데이트 6-1C: 반려동물 쓰다듬기 (PetInteractMessage). 대상 주인의 sessionId 만 읽는다.
+   * 서버가 공간·거리·쿨다운을 확인하고 반응을 골라 같은 공간 사람들에게 PET_REACTION 으로.
+   */
+  PET_INTERACT: 'petInteract',
 } as const;
+
+/** C→S 반려동물 쓰다듬기 (반응 종류는 보내도 읽지 않는다) */
+export interface PetInteractMessage {
+  targetSessionId: string;
+}
 
 /** C→S 반려동물 사기 */
 export interface PetBuyMessage {
@@ -588,7 +598,20 @@ export const EVENT = {
   MY_PETS: 'myPets',
   /** 업데이트 6-1A: 데리고 다닐 반려동물 고르기 실패 (PetResultEvent) — 요청한 사람에게만 */
   PET_RESULT: 'petResult',
+  /** 업데이트 6-1C: 반려동물 반응 (PetReactionEvent) — 그 반려동물과 같은 공간에 있는 사람들에게 */
+  PET_REACTION: 'petReaction',
 } as const;
+
+/** S→C 누군가 반려동물을 쓰다듬었다 (반응은 서버가 고른 것) */
+export interface PetReactionEvent {
+  /** 반려동물 주인의 연결 id */
+  ownerSessionId: string;
+  kind: PetKind;
+  reaction: PetReaction;
+  /** 쓰다듬은 사람 */
+  bySessionId: string;
+  byName: string;
+}
 
 /** S→C 내 반려동물 (DB 에서 읽은 값 그대로) */
 export type MyPetsEvent = MyPets;
@@ -658,7 +681,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

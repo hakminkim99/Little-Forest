@@ -26,3 +26,9 @@ export function writeOwnerPose(key: string, x: number, y: number, z: number, rot
     p.speed = speed;
   } else ownerPoses.set(key, { x, y, z, rotY, speed });
 }
+
+/**
+ * 업데이트 6-1C: 반려동물이 "화면에 그려진" 위치 (키 = 주인의 sessionId). Pets.tsx 가 매 프레임 적고,
+ * 상호작용 대상 찾기(쓰다듬기)가 읽는다.
+ */
+export const petPoses = new Map<string, { x: number; z: number }>();

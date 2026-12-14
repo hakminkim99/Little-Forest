@@ -98,3 +98,35 @@ export function parseMyPets(raw: unknown): MyPets {
   const activePet = isPetKind(r.activePet) && pets.some((p) => p.kind === r.activePet) ? r.activePet : null;
   return { pets, activePet };
 }
+
+// ───────────── 업데이트 6-1C: 쓰다듬기 ─────────────
+// 간식 주기(사과·산딸기 1개)는 아직 없다: 아이템을 줄이는 DB 함수(새 마이그레이션)가 필요하고, 그 아이템이
+// 퀘스트 11번 목표·판매 상품이라 함께 확인할 것이 많아 쓰다듬기만 먼저 넣었다.
+/** 쓰다듬었을 때 반응 (서버가 무작위로 고른다): 하트 뿅 · 폴짝 · 꼬리 흔들기 · 울음소리 */
+export const PET_REACTIONS = ['heart', 'hop', 'wag', 'sound'] as const;
+export type PetReaction = (typeof PET_REACTIONS)[number];
+
+export const PET_SOUNDS: Record<PetKind, string> = {
+  puppy: '멍멍!',
+  kitten: '야옹~',
+  chick: '삐약!',
+  hamster: '찍찍!',
+  duckling: '꽥꽥!',
+};
+
+/** 같은 사람이 다시 쓰다듬을 수 있을 때까지 (서버가 확인) */
+export const PET_INTERACT_COOLDOWN_MS = 1500;
+/**
+ * 서버가 허용하는 "쓰다듬는 사람 ↔ 주인" 거리. 서버는 반려동물 위치를 모르므로(각 화면이 그린다)
+ * 반려동물이 주인 뒤 PET_FOLLOW_DISTANCE 쯤에 있다고 보고 여유를 둔다.
+ */
+export const PET_INTERACT_SERVER_RANGE = PET_INTERACT_RANGE + PET_FOLLOW_DISTANCE + 0.8;
+
+export function isPetReaction(v: unknown): v is PetReaction {
+  return typeof v === 'string' && (PET_REACTIONS as readonly string[]).includes(v);
+}
+
+/** 반응 말풍선 글자: 하트는 💕, 나머지는 그 종류의 울음소리 */
+export function petReactionLine(kind: PetKind, reaction: PetReaction): string {
+  return reaction === 'heart' ? '💕' : PET_SOUNDS[kind];
+}

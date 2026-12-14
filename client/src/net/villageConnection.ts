@@ -27,6 +27,8 @@ import {
   type PetKind,
   type PetResultEvent,
   type SetActivePetMessage,
+  type PetInteractMessage,
+  type PetReactionEvent,
   isPetKind,
   type ShopStateEvent,
   type ShopTradeMessage,
@@ -58,6 +60,7 @@ import {
 } from '@little-forest/shared';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
+import { usePetReactionStore } from '../pets/petReactionStore';
 import { useSocialStore } from '../social/socialStore';
 import { GAME_SERVER_URL } from './config';
 import { getAccessToken } from '../auth/supabaseClient';
@@ -333,6 +336,11 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.SET_ACTIVE_PET, { kind } satisfies SetActivePetMessage);
   }
 
+  /** 업데이트 6-1C: 반려동물 쓰다듬기 (주인의 연결 id 만, 반응은 서버가 고른다) */
+  petInteract(targetSessionId: string): boolean {
+    return this.sendIfConnected(MESSAGE.PET_INTERACT, { targetSessionId } satisfies PetInteractMessage);
+  }
+
   garden(plotId: string, action: 'plant' | 'water' | 'harvest'): boolean {
     return this.sendIfConnected(MESSAGE.GARDEN, { plotId, action });
   }
@@ -472,6 +480,7 @@ export class VillageConnection {
     useActivityStore.getState().reset();
     useShopStore.getState().reset();
     usePetStore.getState().reset();
+    usePetReactionStore.getState().reset();
     useQuestStore.getState().reset();
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
@@ -643,6 +652,10 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.PET_RESULT, (event: PetResultEvent) => {
       usePetStore.getState().receiveResult(event);
+    });
+    // 업데이트 6-1C: 같은 공간의 반려동물 반응 (모두에게)
+    room.onMessage(EVENT.PET_REACTION, (event: PetReactionEvent) => {
+      usePetReactionStore.getState().receive(event);
     });
     room.onMessage(EVENT.ACTIVITY_RESULT, (event: ActivityResultEvent) => {
       useActivityStore.getState().receiveResult(event);

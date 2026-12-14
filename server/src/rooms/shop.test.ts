@@ -16,6 +16,10 @@ import {
   isCircleBlocked,
   type MyPetsEvent,
   type PetResultEvent,
+  type PetReactionEvent,
+  type RejectedEvent,
+  PET_REACTIONS,
+  PET_INTERACT_SERVER_RANGE,
   type PlayerDataEvent,
   type ShopResultEvent,
   type ShopStateEvent,
@@ -77,18 +81,22 @@ interface Joined {
   results: ShopResultEvent[];
   pets: MyPetsEvent[];
   petResults: PetResultEvent[];
+  reactions: PetReactionEvent[];
+  rejected: RejectedEvent[];
   left: boolean;
 }
 
 async function join(token: string): Promise<Joined> {
   colyseus.sdk.auth.token = token;
   const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId })) as ClientRoom<any, any>;
-  const j: Joined = { room, data: [], states: [], results: [], pets: [], petResults: [], left: false };
+  const j: Joined = { room, data: [], states: [], results: [], pets: [], petResults: [], reactions: [], rejected: [], left: false };
   room.onMessage(EVENT.PLAYER_DATA, (e: PlayerDataEvent) => j.data.push(e));
   room.onMessage(EVENT.SHOP_STATE, (e: ShopStateEvent) => j.states.push(e));
   room.onMessage(EVENT.SHOP_RESULT, (e: ShopResultEvent) => j.results.push(e));
   room.onMessage(EVENT.MY_PETS, (e: MyPetsEvent) => j.pets.push(e));
   room.onMessage(EVENT.PET_RESULT, (e: PetResultEvent) => j.petResults.push(e));
+  room.onMessage(EVENT.PET_REACTION, (e: PetReactionEvent) => j.reactions.push(e));
+  room.onMessage(EVENT.REJECTED, (e: RejectedEvent) => j.rejected.push(e));
   room.onMessage('*', () => undefined);
   room.onLeave(() => void (j.left = true));
   await until(() => room.state?.players !== undefined && j.data.length > 0 && j.pets.length > 0);
@@ -497,5 +505,58 @@ describe('업데이트 6-1A: 반려동물', () => {
     await until(() => petOf(b, again) === 'puppy');
     expect(serverPlayer(again).pet).toBe('puppy');
     await Promise.all([again.room.leave(), b.room.leave()]);
+  });
+
+  it('업데이트 6-1C: 쓰다듬기 — 같은 공간 사람들이 반응을 받고, 거리·쿨다운·반려동물 유무는 서버가 확인한다', async () => {
+    const m = await newMember('주인', 500);
+    const f = await newMember('친구', 0);
+    const g = await newMember('집안', 0);
+    const a = await join(m.token);
+    const b = await join(f.token);
+    const c = await join(g.token);
+    await standNearKeeper(a);
+    expect(await buyPet(a, { requestId: randomUUID(), kind: 'hamster' })).toMatchObject({ ok: true });
+    await until(() => serverPlayer(a).pet === 'hamster');
+    // 친구는 주인 옆, 세 번째 사람은 다른 공간(집 안)
+    const pa = serverPlayer(a);
+    const pb = serverPlayer(b);
+    pb.x = pa.x + 1;
+    pb.z = pa.z;
+    serverPlayer(c).space = 'house-sky';
+
+    b.room.send(MESSAGE.PET_INTERACT, { targetSessionId: a.room.sessionId, reaction: 'hop' });
+    await until(() => a.reactions.length > 0 && b.reactions.length > 0);
+    const r = b.reactions[0];
+    expect(r).toMatchObject({ ownerSessionId: a.room.sessionId, kind: 'hamster', bySessionId: b.room.sessionId, byName: '친구' });
+    expect(PET_REACTIONS).toContain(r.reaction);
+    expect(a.reactions[0]).toEqual(r);
+    await sleep(150);
+    expect(c.reactions).toEqual([]);
+
+    // 쿨다운 안의 연타는 무시
+    b.room.send(MESSAGE.PET_INTERACT, { targetSessionId: a.room.sessionId });
+    await sleep(200);
+    expect(b.reactions).toHaveLength(1);
+
+    // 멀면 거절
+    await sleep(1500);
+    pb.x = pa.x + PET_INTERACT_SERVER_RANGE + 1;
+    b.room.send(MESSAGE.PET_INTERACT, { targetSessionId: a.room.sessionId });
+    await until(() => b.rejected.some((e) => e.action === 'pet'));
+    expect(b.reactions).toHaveLength(1);
+
+    // 반려동물이 없는 사람·다른 공간의 반려동물은 대상이 아니다
+    pb.x = pa.x + 1;
+    a.room.send(MESSAGE.PET_INTERACT, { targetSessionId: b.room.sessionId });
+    await until(() => a.rejected.some((e) => e.action === 'pet'));
+    c.room.send(MESSAGE.PET_INTERACT, { targetSessionId: a.room.sessionId });
+    await until(() => c.rejected.some((e) => e.action === 'pet'));
+
+    // 주인이 자기 반려동물을 쓰다듬어도 된다
+    const before = a.reactions.length;
+    a.room.send(MESSAGE.PET_INTERACT, { targetSessionId: a.room.sessionId });
+    await until(() => a.reactions.length > before);
+    expect(a.reactions.at(-1)).toMatchObject({ bySessionId: a.room.sessionId });
+    await Promise.all([a.room.leave(), b.room.leave(), c.room.leave()]);
   });
 });
