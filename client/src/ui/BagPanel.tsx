@@ -19,6 +19,8 @@ import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
 import { splitBagSections } from './bagSections';
 import { setActivePet } from '../pets/petActions';
 import { usePetStore } from '../pets/petStore';
+import { useTimeModeStore } from '../settings/timeModeStore';
+import { PHASE_INFO, TIME_MODES } from '../game/environment/dayNight';
 
 type Tab = 'bag' | 'collection' | 'decorations' | 'pets' | 'furniture' | 'settings';
 
@@ -287,6 +289,40 @@ function MusicSettings() {
   );
 }
 
+/**
+ * 업데이트 7-A: 시간대 (자동 = 내 시계 따라 / 아침·낮·밤 고정). 내 브라우저에만 저장한다.
+ * 밤이 어두워 불편하면 "낮" 으로 고정할 수 있다.
+ */
+function TimeSettings() {
+  const mode = useTimeModeStore((s) => s.mode);
+  const phase = useTimeModeStore((s) => s.phase);
+  const setMode = useTimeModeStore((s) => s.setMode);
+  const now = PHASE_INFO[phase];
+  return (
+    <div className="time-settings">
+      <strong>🕰️ 시간대</strong>
+      <div className="time-mode-row" role="radiogroup" aria-label="시간대">
+        {TIME_MODES.map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={mode === m}
+            className={`time-mode${mode === m ? ' on' : ''}`}
+            onClick={() => setMode(m)}
+          >
+            {m === 'auto' ? '🕰️ 자동' : `${PHASE_INFO[m].emoji} ${PHASE_INFO[m].name}`}
+          </button>
+        ))}
+      </div>
+      <p className="time-settings-note">
+        지금: {now.emoji} {now.name}
+        {mode === 'auto' ? ' — 내 기기 시계를 따라가요.' : ' — 고정했어요.'} 이 설정은 이 기기에만 저장돼요.
+      </p>
+    </div>
+  );
+}
+
 function SettingsTab() {
   const settings = useProgressStore((s) => s.settings);
   const pending = useProgressStore((s) => s.pending);
@@ -310,6 +346,7 @@ function SettingsTab() {
         자연 소리·효과음 듣기
       </label>
       <MusicSettings />
+      <TimeSettings />
       <div>
         <strong>채팅을 숨긴 친구</strong>
         {settings.mutedUserIds.length === 0 ? (

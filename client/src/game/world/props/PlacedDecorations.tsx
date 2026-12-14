@@ -1,6 +1,7 @@
 import { memo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { radialGlowTexture, registerNightFade } from '../../environment/nightGlow';
 import { useProgressStore, type PlacedDecoration } from '../../../progress/progressStore';
 import { decorationPosition } from './decorationPlacement';
 
@@ -62,6 +63,16 @@ function FlowerPot() {
   );
 }
 
+let mushroomHalo: THREE.SpriteMaterial | null = null;
+/** 버섯 램프의 밤 불빛 (모든 버섯 램프가 같이 씀) */
+function mushroomHaloMaterial(): THREE.SpriteMaterial {
+  mushroomHalo ??= registerNightFade(
+    new THREE.SpriteMaterial({ map: radialGlowTexture(), color: '#ffab80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    0.7,
+  );
+  return mushroomHalo;
+}
+
 function MushroomLamp() {
   return (
     <group>
@@ -73,6 +84,8 @@ function MushroomLamp() {
         <sphereGeometry args={[0.24, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial color="#ff7f6e" emissive="#ff9a6e" emissiveIntensity={0.25} roughness={0.5} />
       </mesh>
+      {/* 업데이트 7-A: 밤에는 버섯 램프 아래로 은은한 불빛 */}
+      <sprite position={[0, 0.42, 0]} scale={[1.3, 1.3, 1]} material={mushroomHaloMaterial()} renderOrder={5} />
       {[0, 1, 2, 3].map((i) => {
         const a = (i / 4) * Math.PI * 2 + 0.4;
         return (

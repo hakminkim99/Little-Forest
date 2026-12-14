@@ -2,7 +2,8 @@ import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { palette } from './theme/palette';
 import { Lighting } from './environment/Lighting';
-import { Clouds, SkyDome } from './environment/Sky';
+import { Clouds, Moon, SkyDome, Stars } from './environment/Sky';
+import { DayNightDriver } from './environment/DayNightDriver';
 import { HOUSE_STYLES, World } from './world/World';
 import { HouseInterior, INTERIOR_BACKDROP } from './world/interior/HouseInterior';
 import { HomeEditPreview } from './homeEdit/HomeEditPreview';
@@ -47,11 +48,16 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       {indoors ? <color attach="background" args={[mine ? palette.mineHole : INTERIOR_BACKDROP]} /> : <fog attach="fog" args={[palette.fog, 70, 170]} />}
       <group visible={!indoors}>
         <SkyDome />
+        {/* 업데이트 7-A: 밤하늘 (낮에는 숨어 있음) */}
+        <Stars />
+        <Moon />
         <Clouds />
         <World />
         <HomeGate />
         <MineEntrance />
       </group>
+      {/* 업데이트 7-A: 아침·낮·밤 (조명·하늘·안개·밤 불빛을 시간대에 맞춤) */}
+      <DayNightDriver />
       {!indoors && <Lighting />}
       {!indoors && <PlacedDecorations />}
       {/* key 에 revision: 개인 집 배치가 바뀌면 새로 그린다 (StaticMerge 는 처음 그릴 때 한 번만 합치므로) */}

@@ -61,7 +61,7 @@ export function Shop({ building }: { building: Building }) {
       {/* 진열창 */}
       {[-1, 1].map((side) => (
         <group key={side} position={[side * (w / 2 - 1.25), BASE_H + 1.3, front]}>
-          <Window style={STYLE} width={1.6} height={1.1} />
+          <Window style={STYLE} width={1.6} height={1.1} nightGlow />
         </group>
       ))}
 
