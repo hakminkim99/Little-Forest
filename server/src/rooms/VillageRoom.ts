@@ -57,6 +57,8 @@ import {
   getHouseInterior,
   isMineSpace,
   MINE_SPACE,
+  ADVENTURE_SPACE,
+  isAdventureSpace,
   villageOnlyReason,
   isDecorationId,
   isVillagePosition,
@@ -124,6 +126,7 @@ import { PetSystem } from './systems/petSystem';
 import { HouseSystem } from './systems/houseSystem';
 import { FurnitureSystem, isSeated } from './systems/furnitureSystem';
 import { VillagerSystem } from './systems/villagerSystem';
+import { MonsterSystem } from './systems/monsterSystem';
 import { ChatRateLimiter, SocialHistory } from './systems/socialSystem';
 import { HomeInviteSystem, type HomeInvite } from './systems/homeInviteSystem';
 import { HomeVisitSystem, type HomeVisit } from './systems/homeVisitSystem';
@@ -322,6 +325,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 장식물 작업을 한 줄로 세운다 (같은 자리에 동시에 놓기 등 방지) */
   private decorationQueue: Promise<void> = Promise.resolve();
   private villagers!: VillagerSystem;
+  /** 업데이트 8-3A: 모험의 숲 몬스터 */
+  private monsters!: MonsterSystem;
   private activities!: Activities;
   /** Stage 5-3: 포근이의 도토리 상점 (shopRepo 가 없으면 null — 상점을 열 수 없다) */
   private shop: ShopSystem | null = null;
@@ -495,6 +500,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     [MESSAGE.EXIT_MINE]: validate(EmptySchema, (client: Client) => {
       this.handleMine(client, 'exit');
     }),
+    // ── 업데이트 8-3A: 모험의 숲 들어가기·나가기 (광산과 같은 방식) ──
+    [MESSAGE.ENTER_ADVENTURE]: validate(EmptySchema, (client: Client) => {
+      this.handleAdventure(client, 'enter');
+    }),
+    [MESSAGE.EXIT_ADVENTURE]: validate(EmptySchema, (client: Client) => {
+      this.handleAdventure(client, 'exit');
+    }),
     // ── 업데이트 4단계: 가구 앉기·눕기·일어나기 (자리·위치·방향은 서버가 공용 가구 데이터로 정한다) ──
     [MESSAGE.USE_FURNITURE]: validate(UseFurnitureSchema, (client: Client, { furnitureId, spot }) => {
       this.handleUseFurniture(client, furnitureId, spot);
@@ -555,6 +567,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 동물 주민과 텃밭
     this.villagers = new VillagerSystem(this.state.villagers);
     this.villagers.init(Date.now());
+    // 업데이트 8-3A: 모험의 숲 몬스터 (숲에 아무도 없으면 멈춰 있다)
+    this.monsters = new MonsterSystem(this.state.monsters);
+    this.monsters.init(Date.now());
     if (!VillageRoom.activityRepo) throw new Error('activityRepo 가 설정되지 않았어요.');
     this.activities = new Activities({
       villageId: this.villageId,
@@ -628,6 +643,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         this.activities.onTick(sessionId, player, this.clients.find((c) => c.sessionId === sessionId));
       });
       this.villagers.step(ctx.dt, Date.now());
+      this.monsters.step(ctx.dt, Date.now(), this.connectedIn(ADVENTURE_SPACE));
       // 채집 장소: 다시 나타날 시각이 지난 곳을 되돌린다 (장소마다 타이머를 만들지 않는다)
       this.activities.stepWorld();
     }, SERVER_TICK_HZ);
@@ -653,8 +669,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 같은 사용자가 이미 방에 있으면(다른 창, 재접속 대기 중) 그 캐릭터를 넘겨받는다 — 방의 위치가 DB 보다 최신
     // 넘겨받으면 집 안에 있던 상태도 그대로 (들어가기 전 마을 위치는 userId 기준으로 보관 중)
     const takenOver = this.takeOverExisting(userId);
-    // 광산(업데이트 3-A)도 집처럼 이어받는다
-    const space = takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space)) ? takenOver.space : '';
+    // 광산(업데이트 3-A)·모험의 숲(업데이트 8-3A)도 집처럼 이어받는다
+    const space =
+      takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space) || isAdventureSpace(takenOver.space)) ? takenOver.space : '';
     // 새로 들어올 때는 저장된 "마을" 위치에서만 시작한다 (마을 밖 좌표 = 실내 좌표 등은 쓰지 않음)
     const saved = entered.position && isVillagePosition(entered.position.x, entered.position.z) ? entered.position : null;
     let start = takenOver && (space || isVillagePosition(takenOver.x, takenOver.z)) ? takenOver : saved ?? this.freeSpawnPoint();
@@ -855,6 +872,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 이 공간(집)에 있는 다른 사람들의 위치 */
   private playersIn(space: string, except?: PlayerState): { x: number; z: number }[] {
     return [...this.state.players.values()].filter((p) => p !== except && p.space === space).map((p) => ({ x: p.x, z: p.z }));
+  }
+
+  /** 이 공간에 있는 연결된 사람들의 위치 (몬스터가 쫓을 대상 — 업데이트 8-3A) */
+  private connectedIn(space: string): { x: number; z: number }[] {
+    const out: { x: number; z: number }[] = [];
+    this.state.players.forEach((p) => {
+      if (p.connected && p.space === space) out.push({ x: p.x, z: p.z });
+    });
+    return out;
   }
 
   /** 마을 전용 활동(낚시·채집·텃밭·주민 대화)용: 집 안이면 거절 알림을 보내고 null */
@@ -1091,6 +1117,26 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.refreshViews();
     client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
     console.log(`[village ${this.villageId}] ${player.name}: ${result.space ? '광산에 들어감' : '광산에서 마을로 나옴'}`);
+  }
+
+  /** 모험의 숲 들어가기·나가기 (업데이트 8-3A). 광산과 같은 정리 */
+  private handleAdventure(client: Client, kind: 'enter' | 'exit') {
+    const player = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    const result =
+      kind === 'enter'
+        ? this.houses.enterAdventure(player, now, this.jumps.isAirborne(client.sessionId, now), this.playersIn(ADVENTURE_SPACE, player))
+        : this.houses.exitAdventure(player, now);
+    if (!result.ok || !player) {
+      const reason = result.ok ? '플레이어를 찾을 수 없어요.' : result.reason;
+      client.send(EVENT.SPACE_RESULT, { ok: false, space: player?.space ?? '', reason } satisfies SpaceResultEvent);
+      return;
+    }
+    this.movement.resetQueue(client.sessionId);
+    if (player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(client.sessionId, '');
+    this.refreshViews();
+    client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
+    console.log(`[village ${this.villageId}] ${player.name}: ${result.space ? '모험의 숲에 들어감' : '모험의 숲에서 마을로 나옴'}`);
   }
 
   /**

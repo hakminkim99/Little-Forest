@@ -245,6 +245,9 @@ export const MESSAGE = {
   /** 업데이트 3-A: 광산에 들어가기 / 광산에서 마을로 나가기 (내용 없음 — 입구·출구 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
   ENTER_MINE: 'enterMine',
   EXIT_MINE: 'exitMine',
+  /** 업데이트 8-3A: 모험의 숲에 들어가기 / 마을로 나가기 (내용 없음 — 입구·출구 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
+  ENTER_ADVENTURE: 'enterAdventure',
+  EXIT_ADVENTURE: 'exitAdventure',
   /** 점프 요청 (내용 없음 — 높이·시간은 서버·공용 상수로 정한다) */
   JUMP: 'jump',
   /** 집에 들어가기 (EnterHouseMessage) */

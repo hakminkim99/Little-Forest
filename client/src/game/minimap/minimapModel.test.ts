@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, PATHS, WORLD } from '@little-forest/shared';
-import { clampToFrame, minimapBackground, minimapFrameFor, minimapLabels, minimapMarkers, minimapPois, worldToMinimap, type MinimapInput } from './minimapModel';
+import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_PROPS, ADVENTURE_SPACE, BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, PATHS, WORLD } from '@little-forest/shared';
+import { MINIMAP_COLORS, clampToFrame, minimapBackground, minimapFrameFor, minimapLabels, minimapMarkers, minimapPois, worldToMinimap, type MinimapInput } from './minimapModel';
 
 const house = HOUSE_INTERIORS[0];
 
@@ -60,7 +60,7 @@ describe('점 목록', () => {
     expect(ms.filter((m) => m.kind === 'player')).toEqual([{ kind: 'player', x: 5, z: 5, edge: false }]);
     expect(ms.filter((m) => m.kind === 'villager')).toHaveLength(1);
     expect(ms[ms.length - 1]).toMatchObject({ kind: 'me', x: 3, z: -2, rotY: 1 });
-    expect(ms.filter((m) => m.kind === 'poi').map((m) => m.icon)).toEqual(expect.arrayContaining(['⛲', '🛒', '⛏️', '🏡']));
+    expect(ms.filter((m) => m.kind === 'poi').map((m) => m.icon)).toEqual(expect.arrayContaining(['⛲', '🛒', '⛏️', '🏡', '⚔️']));
   });
 
   it('광산에는 주민이 없고, 광산에 있는 사람만 보인다', () => {
@@ -70,7 +70,7 @@ describe('점 목록', () => {
     expect(ms.filter((m) => m.kind === 'poi').map((m) => m.icon)).toEqual(['🚪']);
   });
 
-  it('범위 밖 플레이어·몬스터는 가장자리에 붙는다 (몬스터는 빨간 점 자리만 준비)', () => {
+  it('범위 밖 플레이어·몬스터는 가장자리에 붙는다', () => {
     const ms = minimapMarkers({
       ...base,
       players: [{ x: 500, z: 0, space: '' }],
@@ -118,5 +118,46 @@ describe('배경', () => {
     expect(minimapLabels(minimapFrameFor('')!).map((l) => l.text)).toContain('중앙 광장');
     expect(minimapLabels(minimapFrameFor(MINE_SPACE)!)).toEqual([]);
     expect(minimapPois(minimapFrameFor(house.id)!)[0].icon).toBe('🚪');
+  });
+});
+
+describe('모험의 숲 미니맵 (업데이트 8-3A)', () => {
+  const frame = minimapFrameFor(ADVENTURE_SPACE)!;
+
+  it('숲 전체가 동그란 미니맵 안에 들어오고, 출구 🚪 가 보인다. 마을 미니맵에는 입구 ⚔️', () => {
+    expect(frame.kind).toBe('adventure');
+    expect(frame.cx).toBeCloseTo(ADVENTURE.origin.x);
+    expect(frame.cz).toBeCloseTo(ADVENTURE.origin.z);
+    const b = ADVENTURE.bounds;
+    for (const [x, z] of [
+      [b.minX, b.minZ],
+      [b.maxX, b.maxZ],
+    ]) {
+      expect(clampToFrame(frame, x, z, 0).edge).toBe(false);
+    }
+    expect(minimapPois(frame).map((p) => p.icon)).toEqual(['🚪']);
+    const village = minimapPois(minimapFrameFor('')!).find((p) => p.icon === '⚔️')!;
+    expect(village).toMatchObject({ x: ADVENTURE_GATE.x, z: ADVENTURE_GATE.z, name: '모험의 숲' });
+  });
+
+  it('몬스터는 숲 안에서만 빨간 점으로, 다른 공간 몬스터·숲 밖 화면에서는 안 보인다', () => {
+    const monsters = [
+      { x: ADVENTURE.origin.x + 3, z: ADVENTURE.origin.z, space: ADVENTURE_SPACE },
+      { x: ADVENTURE.origin.x - 5, z: ADVENTURE.origin.z + 10, space: ADVENTURE_SPACE },
+    ];
+    const input: MinimapInput = { space: ADVENTURE_SPACE, me: { x: ADVENTURE.spawn.x, z: ADVENTURE.spawn.z, rotY: Math.PI }, players: [], villagers: [{ x: 0, z: 0 }], monsters };
+    const ms = minimapMarkers(input);
+    expect(ms.filter((m) => m.kind === 'monster')).toEqual(monsters.map((m) => ({ kind: 'monster', x: m.x, z: m.z, edge: false })));
+    expect(ms.some((m) => m.kind === 'villager')).toBe(false);
+    expect(MINIMAP_COLORS.monster).toBe('#e74c3c');
+    // 마을에 있으면 숲 몬스터는 그리지 않는다
+    expect(minimapMarkers({ ...input, space: '', me: { x: 0, z: 0, rotY: 0 } }).some((m) => m.kind === 'monster')).toBe(false);
+  });
+
+  it('배경은 세 구역 + 나무·바위, 큰 지도에는 구역 이름', () => {
+    const bg = minimapBackground(frame);
+    expect(bg.slice(0, 3).every((s) => s.t === 'poly')).toBe(true);
+    expect(bg.length).toBe(3 + ADVENTURE_PROPS.length);
+    expect(minimapLabels(frame).map((l) => l.text)).toEqual(['풀밭', '숲', '깊은 숲']);
   });
 });

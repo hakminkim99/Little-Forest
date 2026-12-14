@@ -101,6 +101,29 @@ export const GardenPlotState = schema(
 );
 export type GardenPlotState = SchemaType<typeof GardenPlotState>;
 
+/**
+ * 모험의 숲 몬스터 (업데이트 8-3A) — 서버가 움직이고 모두에게 똑같이 보인다. 몬스터는 모두 'adventure' 공간에 있다.
+ * 장소 데이터일 뿐이라 개인 정보가 없어 마을 모두가 같은 값을 받는다 (클라는 모험의 숲에 있을 때만 그린다).
+ */
+export const MonsterState = schema(
+  {
+    id: t.string(),
+    /** MonsterKind ('jelly' | 'thornbean' | 'shroomkin' | 'pebblem') */
+    kind: t.string(),
+    x: t.float32(),
+    z: t.float32(),
+    rotY: t.float32(),
+    hp: t.uint16(),
+    maxHp: t.uint16(),
+    /** 'idle' | 'wander' | 'chase' | 'attack' | 'hurt' | 'dead' */
+    state: t.string(),
+    /** 공격 몸짓 횟수. 바뀔 때마다 클라가 공격 몸짓을 한 번 그린다 (3-A 는 몸짓만, 데미지는 3-B) */
+    seq: t.uint32(),
+  },
+  'MonsterState',
+);
+export type MonsterState = SchemaType<typeof MonsterState>;
+
 export const VillageState = schema(
   {
     /**
@@ -125,6 +148,8 @@ export const VillageState = schema(
      * 마을 전체가 같은 값을 받는다 (공용 장소 id 뿐이라 개인 정보가 없다).
      */
     gatherDepleted: t.map('boolean'),
+    /** 업데이트 8-3A: 모험의 숲 몬스터 id → 몬스터 */
+    monsters: t.map(MonsterState),
   },
   'VillageState',
 );

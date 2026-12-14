@@ -7,6 +7,7 @@
  */
 import { chopTargetOf, setChoppingTrees } from '../game/world/props/chopState';
 import { Client, type Room } from '@colyseus/sdk';
+import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
 import {
   CLOSE_CODES,
   EVENT,
@@ -19,6 +20,9 @@ import {
   isPlayerAction,
   isSpecies,
   isVillagerId,
+  isMonsterKind,
+  MONSTER_STATES,
+  type MonsterStateName,
   type ActivityResultEvent,
   type QuestResultEvent,
   type QuestStateEvent,
@@ -120,6 +124,17 @@ interface GardenPlotStateView {
   wateredAt: number;
   plantedAt: number;
 }
+interface MonsterStateView {
+  id: string;
+  kind: string;
+  x: number;
+  z: number;
+  rotY: number;
+  hp: number;
+  maxHp: number;
+  state: string;
+  seq: number;
+}
 type MapView<T> = Map<string, T> & { forEach(cb: (v: T, key: string) => void): void };
 interface VillageView {
   players: Map<string, PlayerView> & { forEach(cb: (p: PlayerView, key: string) => void): void };
@@ -127,6 +142,8 @@ interface VillageView {
   garden?: MapView<GardenPlotStateView>;
   /** 지금 사라져 있는 채집 장소 (spotId → true, 마을 공유) */
   gatherDepleted?: MapView<boolean>;
+  /** 업데이트 8-3A: 모험의 숲 몬스터 */
+  monsters?: MapView<MonsterStateView>;
   decorations?: Map<string, PlacedDecoration> & { forEach(cb: (d: PlacedDecoration, key: string) => void): void };
 }
 
@@ -373,6 +390,15 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.EXIT_MINE);
   }
 
+  /** 업데이트 8-3A: 모험의 숲에 들어가기 / 마을로 나가기 요청 (입구·출구 앞인지는 서버가 확인한다) */
+  enterAdventure(): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_ADVENTURE);
+  }
+
+  exitAdventure(): boolean {
+    return this.sendIfConnected(MESSAGE.EXIT_ADVENTURE);
+  }
+
   /** 가구의 몇 번 자리에 앉기·눕기 요청 (위치·방향·높이는 서버가 공용 가구 데이터로 정한다) */
   useFurniture(furnitureId: string, spot: number): boolean {
     return this.sendIfConnected(MESSAGE.USE_FURNITURE, { furnitureId, spot });
@@ -474,6 +500,7 @@ export class VillageConnection {
     }
     this.buffers.clear();
     this.clearJumps();
+    clearMonsters();
     this.stopPing();
     useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, selfSpace: '', pingMs: null });
     useSocialStore.getState().clear();
@@ -717,6 +744,32 @@ export class VillageConnection {
     }
   }
 
+  /** 업데이트 8-3A: 몬스터 — 위치·체력·상태는 매 프레임 쓰는 값이라 모듈 변수(monsterTargets)로 */
+  private readMonsters(state: VillageView): void {
+    if (!state.monsters) return;
+    const seen = new Set<string>();
+    state.monsters.forEach((m) => {
+      if (!isMonsterKind(m.kind)) return;
+      seen.add(m.id);
+      monsterTargets.set(m.id, {
+        kind: m.kind,
+        x: m.x,
+        z: m.z,
+        rotY: m.rotY,
+        hp: m.hp,
+        maxHp: m.maxHp,
+        state: (MONSTER_STATES as readonly string[]).includes(m.state) ? (m.state as MonsterStateName) : 'idle',
+        seq: m.seq,
+      });
+    });
+    for (const id of [...monsterTargets.keys()]) {
+      if (!seen.has(id)) {
+        monsterTargets.delete(id);
+        monsterShown.delete(id);
+      }
+    }
+  }
+
   /** 텃밭 (마을 사람 모두가 함께 쓰는 칸) */
   private readGarden(state: VillageView): void {
     if (!state.garden) return;
@@ -866,6 +919,7 @@ export class VillageConnection {
 
     setChoppingTrees(chopping);
     this.readVillagers(state);
+    this.readMonsters(state);
     this.readGarden(state);
     this.readGatherDepleted(state);
 

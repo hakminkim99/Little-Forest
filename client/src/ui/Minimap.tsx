@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getHouseInterior, resolveMinimapOn } from '@little-forest/shared';
+import { ADVENTURE_NAME, ADVENTURE_SPACE, getHouseInterior, resolveMinimapOn } from '@little-forest/shared';
 import { useActivityStore, villagerShown } from '../activity/activityStore';
 import { localPose } from '../game/interaction/interactables';
 import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
@@ -15,6 +15,7 @@ import {
   type MinimapInput,
 } from '../game/minimap/minimapModel';
 import { ownerPoses } from '../game/pets/ownerPoses';
+import { monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
@@ -31,9 +32,14 @@ const SMALL_SIZE_TOUCH = 100;
 /** 점을 다시 그리는 간격 (ms) — 초당 약 12번 */
 const REDRAW_MS = 80;
 
-/** 몬스터 위치 (업데이트 3-A 에서 방 상태의 monsters 를 연결한다. 지금은 몬스터가 없다) */
+/** 몬스터 위치 (업데이트 8-3A): 화면에 그려진 자리. 몬스터는 모두 모험의 숲에 있다 */
 export function readMonsterPositions(): MinimapInput['monsters'] {
-  return [];
+  const out: { x: number; z: number; space: string }[] = [];
+  for (const [id, pos] of monsterShown) {
+    const t = monsterTargets.get(id);
+    if (t && t.state !== 'dead') out.push({ x: pos.x, z: pos.z, space: ADVENTURE_SPACE });
+  }
+  return out;
 }
 
 /** 지금 그릴 점에 넣을 값들을 모은다 */
@@ -56,6 +62,7 @@ function readInput(space: string): MinimapInput {
 function frameTitle(frame: MinimapFrame): string {
   if (frame.kind === 'village') return '숲속 마을';
   if (frame.kind === 'mine') return '광산';
+  if (frame.kind === 'adventure') return ADVENTURE_NAME;
   return getHouseInterior(frame.space)?.building.name ?? '집 안';
 }
 
@@ -68,7 +75,7 @@ function drawBackground(frame: MinimapFrame, size: number, dpr: number): HTMLCan
   if (!ctx) return canvas;
   ctx.scale(dpr, dpr);
   const k = size / (frame.half * 2);
-  ctx.fillStyle = frame.kind === 'village' ? BG_COLORS.sea : frame.kind === 'mine' ? '#3a332d' : '#d9c3a0';
+  ctx.fillStyle = frame.kind === 'village' ? BG_COLORS.sea : frame.kind === 'mine' ? '#3a332d' : frame.kind === 'adventure' ? '#3f6b48' : '#d9c3a0';
   ctx.fillRect(0, 0, size, size);
   const at = (x: number, z: number) => worldToMinimap(frame, x, z, size);
   ctx.lineCap = 'round';

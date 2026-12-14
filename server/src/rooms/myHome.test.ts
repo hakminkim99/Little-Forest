@@ -110,8 +110,8 @@ describe('내 개인 집 요청 (실제 서버)', () => {
     const stateJson = JSON.stringify(b.room.state.toJSON());
     expect(stateJson).not.toContain(r.home.homeId);
     expect(stateJson).not.toContain(r.home.furniture[0].id);
-    // gatherDepleted (Stage 5-1) 는 공용 채집 장소 id 만 담는다 — 개인 집 정보가 아니다
-    expect(Object.keys(b.room.state.toJSON()).sort()).toEqual(['decorations', 'garden', 'gatherDepleted', 'players', 'villagers'].sort());
+    // gatherDepleted (Stage 5-1) 는 공용 채집 장소 id 만, monsters (업데이트 8-3A) 는 모험의 숲 몬스터만 담는다 — 개인 집 정보가 아니다
+    expect(Object.keys(b.room.state.toJSON()).sort()).toEqual(['decorations', 'garden', 'gatherDepleted', 'monsters', 'players', 'villagers'].sort());
     await Promise.all([a.room.leave(), b.room.leave()]);
   });
 

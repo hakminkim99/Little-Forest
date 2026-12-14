@@ -4,6 +4,7 @@
  * - 들어가기 전 마을 위치는 인증된 사용자 ID(userId) 기준으로 서버 메모리에 보관한다 (클라가 보낸 ID·좌표는 쓰지 않음).
  * - 실내 좌표는 DB 에 저장하지 않는다: 집 안에 있는 동안 저장할 위치는 villagePose() 가 마을 좌표로 돌려준다.
  * - 업데이트 3-A: 광산('mine')도 같은 방식으로 드나든다 (enterMine / exitMine). 광산 안 좌표도 저장하지 않는다.
+ * - 업데이트 8-3A: 모험의 숲('adventure')도 같은 방식 (enterAdventure / exitAdventure). 숲 안 좌표도 저장하지 않는다.
  */
 import {
   BUILDINGS,
@@ -32,6 +33,14 @@ import {
   MINE_ENTRANCE,
   MINE_SPACE,
   MINE_DOOR_RANGE,
+  ADVENTURE_DOOR_RANGE,
+  ADVENTURE_GATE,
+  ADVENTURE_SPACE,
+  adventureDoorstep,
+  adventureSpawnFor,
+  isAdventureSpace,
+  isAtAdventureExit,
+  isAtAdventureGate,
   type HouseInterior,
   type Pose,
   type Vec2,
@@ -55,6 +64,7 @@ export type HouseResult = { ok: true; space: string } | { ok: false; reason: str
 
 const RANGE = HOUSE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const MINE_RANGE = MINE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
+const ADVENTURE_RANGE = ADVENTURE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 /** 광산 안에서 들어온 자리 둘레로 비켜 설 거리 (다른 사람과 겹치지 않게) */
 const MINE_SPAWN_OFFSETS = [0, 1.1, -1.1, 2.2, -2.2] as const;
 
@@ -180,6 +190,53 @@ export class HouseSystem {
     return { ok: true, space: VILLAGE_SPACE };
   }
 
+  /**
+   * 모험의 숲에 들어가기 (업데이트 8-3A). 마을의 나무 아치 앞에서만. 마을 위치를 보관하고 숲 안 들어온 자리로 옮긴다.
+   * occupied: 숲 안에 이미 있는 사람들의 위치 (겹치지 않는 자리에 세운다)
+   */
+  enterAdventure(body: HouseBody | null | undefined, now: number, airborne: boolean, occupied: readonly Vec2[] = []): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (isAdventureSpace(body.space)) return { ok: false, reason: '이미 모험의 숲 안에 있어요.' };
+    if (body.space !== VILLAGE_SPACE) return { ok: false, reason: '마을에서만 모험의 숲에 들어갈 수 있어요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (body.furnitureAction) return { ok: false, reason: '먼저 일어나 주세요.' };
+    if (airborne) return { ok: false, reason: '땅에 내려온 뒤에 들어갈 수 있어요.' };
+    // 서버가 가진 위치로 잰다 (클라는 아무것도 보내지 않는다)
+    if (!isAtAdventureGate(body.x, body.z, ADVENTURE_RANGE)) return { ok: false, reason: '모험의 숲 입구에 조금 더 가까이 가 주세요.' };
+
+    this.visits.set(body.userId, { space: ADVENTURE_SPACE, pose: { x: body.x, z: body.z, rotY: body.rotY } });
+    this.lastSwitchAt.set(body.userId, now);
+    const spawn = adventureSpawnFor(occupied);
+    body.space = ADVENTURE_SPACE;
+    body.x = spawn.x;
+    body.z = spawn.z;
+    body.rotY = spawn.rotY;
+    body.moving = false;
+    return { ok: true, space: ADVENTURE_SPACE };
+  }
+
+  /** 모험의 숲에서 마을로 나가기 (업데이트 8-3A). 숲 안 출구 앞에서만. 보관한 마을 위치(안전하지 않으면 아치 앞)로 */
+  exitAdventure(body: HouseBody | null | undefined, now: number): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (!isAdventureSpace(body.space)) return { ok: false, reason: '모험의 숲 안에 있지 않아요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (!isAtAdventureExit(body.x, body.z, ADVENTURE_RANGE)) return { ok: false, reason: '숲 출구 앞으로 가 주세요.' };
+
+    const pose = this.villagePose(body)!;
+    this.visits.delete(body.userId);
+    this.lastSwitchAt.set(body.userId, now);
+    body.space = VILLAGE_SPACE;
+    body.x = pose.x;
+    body.z = pose.z;
+    body.rotY = pose.rotY;
+    body.moving = false;
+    return { ok: true, space: VILLAGE_SPACE };
+  }
+
   /** 집에서 나갈 수 있는지 (현관 앞, 연결 중, 활동·가구 사용 중 아님, 쿨다운). 위치는 바꾸지 않는다 */
   checkExit(body: HouseBody | null | undefined, now: number): { ok: true } | { ok: false; reason: string } {
     if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
@@ -281,6 +338,8 @@ export class HouseSystem {
     if (isHomeSpace(body.space)) return houseExitPose(HOME_GATE, saved);
     // 광산: 들어가기 전 마을 위치, 안전하지 않으면 광산 입구 앞 (광산 안 좌표는 저장하지 않는다)
     if (isMineSpace(body.space)) return mineExitPose(saved);
+    // 모험의 숲 (업데이트 8-3A): 들어가기 전 마을 위치, 안전하지 않으면 아치 앞 (숲 안 좌표는 저장하지 않는다)
+    if (isAdventureSpace(body.space)) return adventureExitPose(saved);
     const interior = getHouseInterior(body.space);
     if (!interior) return null;
     return houseExitPose(interior.building, saved);
@@ -313,6 +372,13 @@ export function mineExitPose(saved: Pose | null | undefined): Pose {
   if (saved && isVillagePosition(saved.x, saved.z) && !isCircleBlocked(saved.x, saved.z)) return { x: saved.x, z: saved.z, rotY: saved.rotY };
   const step = mineDoorstep();
   return { x: step.x, z: step.z, rotY: MINE_ENTRANCE.rotY };
+}
+
+/** 모험의 숲에서 나와 설 자리: 들어가기 전 마을 위치가 안전하면 그대로, 아니면 아치 앞에서 광장 쪽을 바라보게 */
+export function adventureExitPose(saved: Pose | null | undefined): Pose {
+  if (saved && isVillagePosition(saved.x, saved.z) && !isCircleBlocked(saved.x, saved.z)) return { x: saved.x, z: saved.z, rotY: saved.rotY };
+  const step = adventureDoorstep();
+  return { x: step.x, z: step.z, rotY: ADVENTURE_GATE.rotY };
 }
 
 /** 입구 근처 빈자리를 찾을 때 둘러보는 거리 */

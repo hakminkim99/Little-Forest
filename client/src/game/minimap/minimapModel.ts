@@ -1,4 +1,9 @@
 import {
+  ADVENTURE,
+  ADVENTURE_GATE,
+  ADVENTURE_PROPS,
+  ADVENTURE_ZONES,
+  isAdventureSpace,
   BRIDGE,
   BUILDINGS,
   GARDEN,
@@ -25,7 +30,7 @@ import {
  * - 같은 공간에 있는 것만 점으로 그린다 (클라는 같은 공간 사람만 그리는 것과 같은 규칙).
  */
 
-export type MinimapSpaceKind = 'village' | 'mine' | 'house';
+export type MinimapSpaceKind = 'village' | 'mine' | 'house' | 'adventure';
 
 export interface MinimapFrame {
   space: string;
@@ -37,10 +42,12 @@ export interface MinimapFrame {
   half: number;
 }
 
-/** 공간별 그릴 범위. 모르는 공간이면 null (미니맵을 숨긴다). 업데이트 3-A 의 모험의 숲은 여기에 한 줄 더한다 */
+/** 공간별 그릴 범위. 모르는 공간이면 null (미니맵을 숨긴다) */
 export function minimapFrameFor(space: string): MinimapFrame | null {
   if (space === '') return { space, kind: 'village', cx: 0, cz: 0, half: WORLD.BEACH_RADIUS };
   if (isMineSpace(space)) return rectFrame(space, 'mine', MINE.bounds);
+  // 업데이트 8-3A: 모험의 숲 (숲 전체가 동그란 미니맵 안에)
+  if (isAdventureSpace(space)) return rectFrame(space, 'adventure', ADVENTURE.bounds);
   const interior = getHouseInterior(space);
   if (interior) return rectFrame(space, 'house', interior.bounds);
   return null;
@@ -98,7 +105,7 @@ export interface MinimapInput {
   players: readonly { x: number; z: number; space: string }[];
   /** 주민 (마을에만 있다) */
   villagers: readonly { x: number; z: number }[];
-  /** 몬스터 (업데이트 3-A 에서 연결) */
+  /** 몬스터 (업데이트 8-3A: 방 상태의 monsters, 모두 모험의 숲에 있다) */
   monsters: readonly { x: number; z: number; space: string }[];
 }
 
@@ -136,16 +143,21 @@ export function minimapPois(frame: MinimapFrame): { x: number; z: number; icon: 
       { x: PLAZA.x, z: PLAZA.z, icon: '⛲', name: '분수' },
       ...(shop ? [{ x: shop.x, z: shop.z, icon: '🛒', name: shop.name }] : []),
       { x: MINE_ENTRANCE.x, z: MINE_ENTRANCE.z, icon: '⛏️', name: MINE_ENTRANCE.name },
+      { x: ADVENTURE_GATE.x, z: ADVENTURE_GATE.z, icon: '⚔️', name: ADVENTURE_GATE.name },
       { x: HOME_GATE.x, z: HOME_GATE.z, icon: '🏡', name: HOME_GATE.name },
     ];
   }
   if (frame.kind === 'mine') return [{ x: MINE.exit.x, z: MINE.exit.z, icon: '🚪', name: '나가는 곳' }];
+  if (frame.kind === 'adventure') return [{ x: ADVENTURE.exit.x, z: ADVENTURE.exit.z, icon: '🚪', name: '나가는 곳' }];
   const interior = getHouseInterior(frame.space);
   return interior ? [{ x: interior.door.x, z: interior.door.z, icon: '🚪', name: '현관문' }] : [];
 }
 
-/** 큰 지도에 쓸 장소 이름 (마을만) */
+/** 큰 지도에 쓸 장소 이름 (마을 장소 / 모험의 숲 구역) */
 export function minimapLabels(frame: MinimapFrame): { x: number; z: number; text: string }[] {
+  if (frame.kind === 'adventure') {
+    return ADVENTURE_ZONES.map((zn) => ({ x: ADVENTURE.origin.x, z: ADVENTURE.origin.z + (zn.minZ + zn.maxZ) / 2, text: zn.name }));
+  }
   if (frame.kind !== 'village') return [];
   return PLACES.map((p) => ({ x: p.x, z: p.z, text: p.name }));
 }
@@ -173,6 +185,10 @@ export const BG_COLORS = {
   rock: '#9a9a92',
   mineFloor: '#6f645a',
   mineRock: '#463f38',
+  advMeadow: '#b9e192',
+  advForest: '#8fc477',
+  advDeep: '#5f8f5f',
+  advTree: '#3f7a4c',
   houseFloor: '#ead6b4',
   furniture: '#b8936d',
 } as const;
@@ -194,6 +210,19 @@ function colliderShape(c: Collider, fill: string): BgShape {
 /** 배경 도형 목록 (뒤 → 앞 순서). 공간이 바뀔 때 한 번만 그려 캐시한다 */
 export function minimapBackground(frame: MinimapFrame): BgShape[] {
   if (frame.kind === 'village') return villageBackground();
+  if (frame.kind === 'adventure') {
+    const o = ADVENTURE.origin;
+    const b = ADVENTURE.bounds;
+    const zoneFill = { meadow: BG_COLORS.advMeadow, forest: BG_COLORS.advForest, deep: BG_COLORS.advDeep } as const;
+    return [
+      ...ADVENTURE_ZONES.map(
+        (zn): BgShape => ({ t: 'poly', pts: rectPts({ minX: b.minX, maxX: b.maxX, minZ: o.z + zn.minZ, maxZ: o.z + zn.maxZ }), fill: zoneFill[zn.id] }),
+      ),
+      ...ADVENTURE_PROPS.map(
+        (p): BgShape => ({ t: 'circle', x: o.x + p.x, z: o.z + p.z, r: Math.max(p.r, 0.5), fill: p.kind === 'rock' ? BG_COLORS.rock : BG_COLORS.advTree }),
+      ),
+    ];
+  }
   if (frame.kind === 'mine') {
     const b = MINE.bounds;
     return [

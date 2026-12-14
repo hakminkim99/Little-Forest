@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BUILDINGS, distanceToSegment, worldToLocal, WORLD_PROPS } from '@little-forest/shared';
+import { ADVENTURE, ADVENTURE_PROPS, BUILDINGS, distanceToSegment, worldToLocal, WORLD_PROPS } from '@little-forest/shared';
 
 /**
  * 카메라와 캐릭터 사이를 가리는 큰 물체(건물·나무)를 단순한 기둥 모양으로 근사한 목록.
@@ -23,6 +23,15 @@ const OCCLUDERS: Occluder[] = [
     .filter((p) => p.kind === 'roundTree' || p.kind === 'pineTree')
     // 나무는 줄기 아래(잎 아래쪽)로는 보이므로 잎 높이 구간만 가림으로 친다
     .map<Occluder>((p) => ({ type: 'circle', x: p.x, z: p.z, r: 1.05 * p.scale, h: 3.5 * p.scale, bottom: 1.2 * p.scale })),
+  // 업데이트 8-3A: 모험의 숲 나무 (마을과 멀리 떨어진 좌표라 서로 섞이지 않는다)
+  ...ADVENTURE_PROPS.filter((p) => p.kind === 'tree' || p.kind === 'pine').map<Occluder>((p) => ({
+    type: 'circle',
+    x: ADVENTURE.origin.x + p.x,
+    z: ADVENTURE.origin.z + p.z,
+    r: 1.0 * p.scale,
+    h: 3.0 * p.scale,
+    bottom: 1.0 * p.scale,
+  })),
 ];
 
 function boundingRadius(o: Occluder): number {

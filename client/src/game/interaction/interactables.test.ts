@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
+import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_SPACE, adventureDoorstep, GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
@@ -114,6 +114,24 @@ describe('광산 입구·출구 (업데이트 3-A)', () => {
     expect(findInteractable(MINE.origin.x, MINE.origin.z - 5)).toBeNull();
     // 광산 안에서는 마을 입구 좌표에 서 있어도(있을 수 없지만) 마을 버튼이 나오지 않는다
     expect(findInteractable(step.x, step.z)?.id ?? '').not.toBe('door:mine');
+    useNetworkStore.setState({ selfSpace: '' } as never);
+  });
+});
+
+describe('모험의 숲 입구·출구 (업데이트 8-3A)', () => {
+  it('마을 아치 앞에서 "⚔️ 모험의 숲에 들어가기", 숲 안 출구 앞에서 "마을로 나가기", 숲 한가운데서는 아무것도 없다', () => {
+    useNetworkStore.setState({ selfSpace: '' } as never);
+    const step = adventureDoorstep(0.6);
+    expect(findInteractable(step.x, step.z)).toMatchObject({ id: 'door:adventure', actionLabel: '⚔️ 모험의 숲에 들어가기' });
+    expect(findInteractable(ADVENTURE_GATE.x, ADVENTURE_GATE.z)?.id).toBe('door:adventure');
+    // 아치 뒤(숲 쪽)에서는 버튼이 없다
+    const back = adventureDoorstep(-1.4);
+    expect(findInteractable(back.x, back.z)?.id ?? '').not.toBe('door:adventure');
+    useNetworkStore.setState({ selfSpace: ADVENTURE_SPACE } as never);
+    expect(findInteractable(ADVENTURE.exit.x, ADVENTURE.exit.z - 0.6)).toMatchObject({ id: 'door:adventure-exit', actionLabel: '마을로 나가기' });
+    expect(findInteractable(ADVENTURE.origin.x, ADVENTURE.origin.z)).toBeNull();
+    // 숲 안에서는 마을 입구 좌표여도 마을 버튼이 나오지 않는다
+    expect(findInteractable(step.x, step.z)?.id ?? '').not.toBe('door:adventure');
     useNetworkStore.setState({ selfSpace: '' } as never);
   });
 });

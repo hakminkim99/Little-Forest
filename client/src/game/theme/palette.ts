@@ -53,6 +53,31 @@ export const palette = {
   // 업데이트 3-B: 광석 바위에 박힌 색 점
   ore: { stoneRock: '#a39a92', coalRock: '#2b2725', copperRock: '#e3874a', ironRock: '#d9c7a8', goldRock: '#f5cf45', diamondRock: '#7fe0f2' },
   oreCrack: '#2a221e',
+  // 업데이트 8-3A: 모험의 숲 (구역별 바닥·깊은 숲 잎·하늘)
+  advGround: { meadow: '#b9e192', forest: '#94c97c', deep: '#6f9f6a' },
+  advPath: '#dcc596',
+  advDeepLeaf: ['#4f8f6a', '#5a9a72', '#46805f'],
+  advSky: '#cfe9d9',
+  advFogMeadow: '#e3f2dc',
+  advFogDeep: '#6d8f78',
+  // 업데이트 8-3A: 몬스터 (귀엽게, 무섭지 않게)
+  monster: {
+    jelly: '#9be36b',
+    jellyDark: '#6fbf4a',
+    thornbean: '#6fbf5a',
+    thornbeanPod: '#a7dc78',
+    thorn: '#f3f0c8',
+    shroomCap: '#ff7b72',
+    shroomDot: '#fff6ea',
+    shroomStem: '#fbe8cf',
+    pebble: '#a8a39b',
+    pebbleDark: '#8c877f',
+    moss: '#7cbf6a',
+    eye: '#2b2622',
+    cheek: '#ffb0b8',
+    hpBack: '#3b3532',
+    hpFill: '#ff6f7d',
+  },
 
   // 나무
   trunk: '#a9785a',

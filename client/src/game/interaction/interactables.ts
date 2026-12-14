@@ -30,6 +30,11 @@ import {
   isOreRockKind,
   MINE_ENTER_MESSAGE,
   mineEntrancePoint,
+  ADVENTURE_ENTER_MESSAGE,
+  adventureGatePoint,
+  isAdventureSpace,
+  isAtAdventureExit,
+  isAtAdventureGate,
   isAtInteriorDoor,
   nearestGardenPlot,
   plotStage,
@@ -173,6 +178,12 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     const friend = nearestFriend(x, z, net.selfSpace, rock ? rock.dist : Infinity);
     return friend?.target ?? rock?.target ?? nearestPet(x, z, net.selfSpace);
   }
+  // 모험의 숲(업데이트 8-3A): 출구로 나가기 + 같은 숲 안 친구에게 인사하기 (싸우기는 3-B)
+  if (isAdventureSpace(net.selfSpace)) {
+    if (isAtAdventureExit(x, z)) return { id: `${DOOR_PREFIX}adventure-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    const friend = nearestFriend(x, z, net.selfSpace, Infinity);
+    return friend?.target ?? nearestPet(x, z, net.selfSpace);
+  }
   const interior = getHouseInterior(net.selfSpace);
   if (interior) {
     // 앉거나 누워 있으면 "일어나기"만 (문·다른 가구·인사보다 먼저)
@@ -297,6 +308,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
         bestDist = d;
       }
     }
+    // 모험의 숲 입구 (업데이트 8-3A): 친구 인사보다 먼저
+    if (isAtAdventureGate(x, z)) {
+      const gate = adventureGatePoint();
+      const d = Math.hypot(x - gate.x, z - gate.z) - DOOR_PRIORITY;
+      if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
+        best = { id: `${DOOR_PREFIX}adventure`, actionLabel: '⚔️ 모험의 숲에 들어가기', keyboardLabel: 'E 키를 눌러 모험의 숲에 들어가기' };
+        bestDist = d;
+      }
+    }
     // 광산 입구 (업데이트 3-A): 친구 인사보다 먼저
     if (isAtMineEntrance(x, z)) {
       const hole = mineEntrancePoint();
@@ -414,6 +434,17 @@ function openDoor(what: string): boolean {
   }
   if (what === 'mine-exit') {
     void runSpaceTransition(() => connection.exitMine());
+    return true;
+  }
+  // 업데이트 8-3A: 모험의 숲 (들어가면 나에게만 안내)
+  if (what === 'adventure') {
+    void runSpaceTransition(() => connection.enterAdventure()).then((ok) => {
+      if (ok) useSocialStore.getState().toast(ADVENTURE_ENTER_MESSAGE);
+    });
+    return true;
+  }
+  if (what === 'adventure-exit') {
+    void runSpaceTransition(() => connection.exitAdventure());
     return true;
   }
   if (what === 'home') {
