@@ -1,6 +1,10 @@
 import type { Building } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
+import { glowMaterial } from '../../environment/nightGlow';
+
+/** 밤에 켜지는 창문 불빛 색 */
+const WINDOW_NIGHT = '#ffd58a';
 
 export interface HouseStyle {
   wall: string;
@@ -88,7 +92,7 @@ export function House({ building, style }: { building: Building; style: HouseSty
       {/* 앞 창문 + 화분 */}
       {[-1, 1].map((side) => (
         <group key={side} position={[side * windowX, BASE_H + 1.25, front]}>
-          <Window style={style} />
+          <Window style={style} nightGlow />
           <mesh position={[0, -0.5, 0.12]} castShadow>
             <boxGeometry args={[0.8, 0.18, 0.24]} />
             <LowPolyMaterial color={style.flowerBox} />
@@ -104,7 +108,7 @@ export function House({ building, style }: { building: Building; style: HouseSty
       {/* 옆 창문 */}
       {[-1, 1].map((side) => (
         <group key={side} position={[(side * w) / 2 + side * 0.03, BASE_H + 1.25, 0]} rotation-y={(side * Math.PI) / 2}>
-          <Window style={style} />
+          <Window style={style} nightGlow />
         </group>
       ))}
     </group>
@@ -112,17 +116,34 @@ export function House({ building, style }: { building: Building; style: HouseSty
 }
 
 /** 따뜻하게 빛나는 창문 (z=0 면에 붙어 +z 를 바라봄) */
-export function Window({ style, width = 0.8, height = 0.8 }: { style: Pick<HouseStyle, 'trim' | 'window'>; width?: number; height?: number }) {
+/** nightGlow: 마을에 보이는 바깥 창문 — 업데이트 7-A 밤에는 노란 불빛이 켜진다 (집 안 창문은 그대로) */
+export function Window({
+  style,
+  width = 0.8,
+  height = 0.8,
+  nightGlow = false,
+}: {
+  style: Pick<HouseStyle, 'trim' | 'window'>;
+  width?: number;
+  height?: number;
+  nightGlow?: boolean;
+}) {
   return (
     <group>
       <mesh castShadow>
         <boxGeometry args={[width, height, 0.08]} />
         <LowPolyMaterial color={style.trim} />
       </mesh>
-      <mesh position-z={0.03}>
-        <boxGeometry args={[width - 0.18, height - 0.18, 0.06]} />
-        <LowPolyMaterial color={style.window} emissive={style.window} emissiveIntensity={0.35} roughness={0.4} />
-      </mesh>
+      {nightGlow ? (
+        <mesh position-z={0.03} material={glowMaterial(style.window, 0.35, WINDOW_NIGHT, 1.5)}>
+          <boxGeometry args={[width - 0.18, height - 0.18, 0.06]} />
+        </mesh>
+      ) : (
+        <mesh position-z={0.03}>
+          <boxGeometry args={[width - 0.18, height - 0.18, 0.06]} />
+          <LowPolyMaterial color={style.window} emissive={style.window} emissiveIntensity={0.35} roughness={0.4} />
+        </mesh>
+      )}
       <mesh position-z={0.065}>
         <boxGeometry args={[0.05, height - 0.18, 0.02]} />
         <LowPolyMaterial color={style.trim} />

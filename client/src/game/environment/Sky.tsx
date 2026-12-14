@@ -1,9 +1,9 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { createRng } from '@little-forest/shared';
 import { palette } from '../theme/palette';
-import { LowPolyMaterial } from '../theme/materials';
+import { sceneLook } from './dayNight';
 import { StaticMerge } from '../world/StaticMerge';
 
 /** 지평선은 따뜻한 복숭아색, 위로 갈수록 파스텔 하늘색이 되는 하늘 돔 */
@@ -39,6 +39,12 @@ export function SkyDome() {
     [],
   );
 
+  // 업데이트 7-A: 하늘색은 시간대를 따른다
+  useFrame(() => {
+    material.uniforms.topColor.value.copy(sceneLook.skyTop);
+    material.uniforms.bottomColor.value.copy(sceneLook.skyHorizon);
+  });
+
   return (
     <mesh material={material} frustumCulled={false} renderOrder={-1}>
       <sphereGeometry args={[300, 32, 16]} />
@@ -73,7 +79,16 @@ export function Clouds({ count = 10 }: { count?: number }) {
   }, [count]);
 
   const groups = useRef<(THREE.Group | null)[]>([]);
+  // 업데이트 7-A: 모든 구름이 재질 하나를 같이 쓴다 → 시간대에 맞춰 한 번에 색을 바꾼다 (밤에는 어두운 구름)
+  const material = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: palette.cloud, emissive: palette.cloud, emissiveIntensity: 0.25, roughness: 0.9, metalness: 0, flatShading: true }),
+    [],
+  );
+  useEffect(() => () => material.dispose(), [material]);
   useFrame((_, dt) => {
+    material.color.copy(sceneLook.cloudColor);
+    material.emissive.copy(sceneLook.cloudColor);
+    material.emissiveIntensity = sceneLook.cloudGlow;
     clouds.forEach((c, i) => {
       const g = groups.current[i];
       if (!g) return;
@@ -89,14 +104,89 @@ export function Clouds({ count = 10 }: { count?: number }) {
           {/* 구름 하나의 뭉게뭉게 조각들은 하나로 합쳐 그린다 (구름 전체는 그대로 흘러감) */}
           <StaticMerge>
             {c.puffs.map((p, j) => (
-              <mesh key={j} position={[p.x, p.y, p.z]} scale={[1, 0.7, 1]}>
+              <mesh key={j} position={[p.x, p.y, p.z]} scale={[1, 0.7, 1]} material={material}>
                 <icosahedronGeometry args={[p.r, 1]} />
-                <LowPolyMaterial color={palette.cloud} emissive={palette.cloud} emissiveIntensity={0.25} />
               </mesh>
             ))}
           </StaticMerge>
         </group>
       ))}
+    </group>
+  );
+}
+
+const STAR_COUNT = 260;
+const STAR_RADIUS = 280;
+
+/**
+ * 업데이트 7-A: 밤하늘의 별 (두 묶음이 번갈아 살짝 반짝인다). 낮에는 보이지 않는다.
+ * 하늘 돔(반지름 300) 바로 안쪽, 지평선 위쪽에만 뿌린다 (카메라가 위를 많이 못 보므로 낮은 하늘에 더 많이).
+ */
+export function Stars() {
+  const sets = useMemo(() => {
+    const rng = createRng(7);
+    return [0, 1].map(() => {
+      const pos = new Float32Array((STAR_COUNT / 2) * 3);
+      for (let i = 0; i < STAR_COUNT / 2; i++) {
+        const a = rng() * Math.PI * 2;
+        // 지평선보다 위, 카메라에 잘 보이는 낮은 하늘에 더 많이
+        const y = 0.03 + Math.pow(rng(), 1.8) * 0.97;
+        const r = Math.sqrt(1 - y * y);
+        pos.set([Math.cos(a) * r * STAR_RADIUS, y * STAR_RADIUS, Math.sin(a) * r * STAR_RADIUS], i * 3);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const material = new THREE.PointsMaterial({ color: '#fff8e6', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
+      return { geometry, material };
+    });
+  }, []);
+  useEffect(
+    () => () =>
+      sets.forEach((s) => {
+        s.geometry.dispose();
+        s.material.dispose();
+      }),
+    [sets],
+  );
+  const group = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    const k = sceneLook.stars;
+    if (group.current) group.current.visible = k > 0.01;
+    const t = clock.elapsedTime;
+    sets.forEach((s, i) => {
+      s.material.opacity = k * (0.75 + 0.25 * Math.sin(t * (1.3 + i * 0.7) + i * 2));
+    });
+  });
+  return (
+    <group ref={group} visible={false}>
+      {sets.map((s, i) => (
+        <points key={i} geometry={s.geometry} material={s.material} frustumCulled={false} renderOrder={0} />
+      ))}
+    </group>
+  );
+}
+
+/** 업데이트 7-A: 밤에 뜨는 달 (카메라에 보이도록 지평선 가까이, 은은한 빛무리와 함께) */
+export function Moon() {
+  const group = useRef<THREE.Group>(null);
+  const moon = useRef<THREE.MeshBasicMaterial>(null);
+  const halo = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(() => {
+    const k = sceneLook.stars;
+    if (group.current) group.current.visible = k > 0.01;
+    if (moon.current) moon.current.opacity = k;
+    if (halo.current) halo.current.opacity = k * 0.18;
+  });
+  return (
+    <group ref={group} position={[-110, 42, -175]} visible={false}>
+      <mesh renderOrder={0}>
+        <sphereGeometry args={[8, 20, 14]} />
+        <meshBasicMaterial ref={moon} color="#fff3d2" transparent opacity={0} fog={false} depthWrite={false} />
+      </mesh>
+      <mesh renderOrder={0}>
+        <sphereGeometry args={[15, 20, 14]} />
+        <meshBasicMaterial ref={halo} color="#cfd8ff" transparent opacity={0} fog={false} depthWrite={false} />
+      </mesh>
     </group>
   );
 }

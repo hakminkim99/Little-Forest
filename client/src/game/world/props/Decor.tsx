@@ -1,6 +1,31 @@
 import { DECOR, type Decor as DecorData } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
+import { glowMaterial, radialGlowTexture, registerNightFade } from '../../environment/nightGlow';
+import * as THREE from 'three';
+
+/** 밤 가로등 불빛 색 */
+const LAMP_NIGHT = '#ffd27a';
+
+let halo: THREE.SpriteMaterial | null = null;
+/** 가로등 전구 둘레의 빛무리 (모든 가로등이 같이 씀, 밤에만 보임) */
+function lampHaloMaterial(): THREE.SpriteMaterial {
+  halo ??= registerNightFade(
+    new THREE.SpriteMaterial({ map: radialGlowTexture(), color: LAMP_NIGHT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    0.75,
+  );
+  return halo;
+}
+
+let pool: THREE.MeshBasicMaterial | null = null;
+/** 가로등 아래 땅에 비친 동그란 불빛 */
+function lampPoolMaterial(): THREE.MeshBasicMaterial {
+  pool ??= registerNightFade(
+    new THREE.MeshBasicMaterial({ map: radialGlowTexture(), color: LAMP_NIGHT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }),
+    0.4,
+  );
+  return pool;
+}
 
 /** 벤치·가로등·표지판·우체통·통나무 의자. 위치는 shared/world/layout.ts 의 DECOR 가 정한다. */
 export function Decor() {
@@ -71,9 +96,13 @@ function Lamp() {
         <cylinderGeometry args={[0.06, 0.08, 2.2, 6]} />
         <LowPolyMaterial color={palette.metal} />
       </mesh>
-      <mesh position-y={2.42}>
+      {/* 업데이트 7-A: 밤이 되면 전구가 환해지고, 빛무리와 땅에 비친 불빛이 생긴다 */}
+      <mesh position-y={2.42} material={glowMaterial(palette.lampGlow, 0.6, LAMP_NIGHT, 2.6)}>
         <icosahedronGeometry args={[0.24, 1]} />
-        <LowPolyMaterial color={palette.lampGlow} emissive={palette.lampGlow} emissiveIntensity={0.6} roughness={0.4} />
+      </mesh>
+      <sprite position-y={2.42} scale={[2.2, 2.2, 1]} material={lampHaloMaterial()} renderOrder={5} />
+      <mesh position-y={0.06} rotation-x={-Math.PI / 2} material={lampPoolMaterial()} renderOrder={1}>
+        <circleGeometry args={[3.2, 24]} />
       </mesh>
       <mesh position-y={2.7} castShadow>
         <coneGeometry args={[0.3, 0.25, 6]} />

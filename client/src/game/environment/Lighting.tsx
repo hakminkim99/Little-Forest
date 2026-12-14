@@ -1,14 +1,36 @@
+import { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type * as THREE from 'three';
 import { palette } from '../theme/palette';
+import { sceneLook } from './dayNight';
 
 const SHADOW_EXTENT = 36; // 섬 전체를 덮는 그림자 범위
 
-/** 따뜻한 오후 햇살 + 하늘빛 반사광 */
+/** 햇살(밤에는 달빛) + 하늘빛 반사광. 업데이트 7-A: 색·세기·방향은 시간대(sceneLook)를 따른다 */
 export function Lighting() {
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  const ambient = useRef<THREE.AmbientLight>(null);
+  const sun = useRef<THREE.DirectionalLight>(null);
+  useFrame(() => {
+    const l = sceneLook;
+    if (hemi.current) {
+      hemi.current.color.copy(l.hemiSky);
+      hemi.current.groundColor.copy(l.hemiGround);
+      hemi.current.intensity = l.hemiIntensity;
+    }
+    if (ambient.current) ambient.current.intensity = l.ambientIntensity;
+    if (sun.current) {
+      sun.current.color.copy(l.sunColor);
+      sun.current.intensity = l.sunIntensity;
+      sun.current.position.copy(l.sunPos);
+    }
+  });
   return (
     <>
-      <hemisphereLight args={[palette.hemiSky, palette.hemiGround, 1.25]} />
-      <ambientLight intensity={0.2} />
+      <hemisphereLight ref={hemi} args={[palette.hemiSky, palette.hemiGround, 1.25]} />
+      <ambientLight ref={ambient} intensity={0.2} />
       <directionalLight
+        ref={sun}
         position={[24, 34, 16]}
         color={palette.sun}
         intensity={2.3}

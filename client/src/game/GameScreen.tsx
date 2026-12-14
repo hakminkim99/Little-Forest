@@ -16,7 +16,8 @@ import { useActivityStore } from '../activity/activityStore';
 import { tryLocalJump } from './player/localJump';
 import { currentSpaceContext } from './player/jumpControls';
 import { setSoundEnabled, startSoundscape, stopSoundscape } from '../sound/soundscape';
-import { applyMusicSettings, startMusic, stopMusic } from '../sound/music';
+import { applyMusicSettings, setMusicPhase, startMusic, stopMusic } from '../sound/music';
+import { useTimeModeStore } from '../settings/timeModeStore';
 import { escapeGuestPanel } from '../net/homeInviteSync';
 import { closeShop, confirmDialogue } from '../shop/shopActions';
 import { closeQuestPanel, questPrimary } from '../quest/questActions';
@@ -63,9 +64,13 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
     };
     apply();
     const unsubscribe = useProgressStore.subscribe(apply);
+    // 업데이트 7-B: 시간대(아침·낮·밤)가 바뀌면 곡도 바뀐다
+    setMusicPhase(useTimeModeStore.getState().phase);
+    const unsubscribePhase = useTimeModeStore.subscribe((s) => setMusicPhase(s.phase));
     return () => {
       for (const e of events) window.removeEventListener(e, start);
       unsubscribe();
+      unsubscribePhase();
       stopMusic();
       stopSoundscape();
     };

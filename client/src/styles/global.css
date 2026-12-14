@@ -2280,6 +2280,45 @@ button {
   color: var(--brown-soft);
 }
 
+/* 업데이트 7-A: 시간대 설정 (자동·아침·낮·밤) */
+.time-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.time-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.time-mode {
+  flex: 1 1 0;
+  min-width: 64px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1.5px solid rgba(107, 79, 58, 0.18);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--brown);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.time-mode.on {
+  border-color: #7cb66a;
+  background: #e6f4dc;
+  font-weight: 700;
+}
+
+.time-settings-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+}
+
 .music-volume.off {
   opacity: 0.5;
 }
