@@ -16,12 +16,17 @@ const { SettingsTab } = await import('./BagPanel');
 
 const noop = () => undefined;
 
-describe('소리·시간대 설정은 Esc 메뉴에 (업데이트 8)', () => {
+describe('소리·시간대 설정은 Esc 메뉴에 (업데이트 7+)', () => {
   it('Esc 메뉴에 "소리·시간대" 묶음 버튼이 있고 처음에는 접혀 있다', () => {
     const html = renderToStaticMarkup(<GameMenu onClose={noop} onEditCharacter={noop} onLogout={noop} onExit={noop} />);
     expect(html).toContain('소리·시간대');
     expect(html).toMatch(/aria-expanded="false"[^>]*>🔊 소리·시간대/);
     expect(html).not.toContain('배경음악 듣기');
+  });
+
+  it('메뉴에 "미니맵 보기" 켜기·끄기가 있고 처음에는 켜져 있다 (업데이트 8-1)', () => {
+    const html = renderToStaticMarkup(<GameMenu onClose={noop} onEditCharacter={noop} onLogout={noop} onExit={noop} />);
+    expect(html).toMatch(/<input type="checkbox" checked=""\/>🗺️ 미니맵 보기/);
   });
 
   it('펼치면 효과음·배경음악·음악 크기·시간대가 있다', () => {

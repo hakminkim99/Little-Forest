@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { CHOP_ACTION_MS, CHOP_SWINGS, GATHER_SPOTS } from '@little-forest/shared';
 
 /**
- * 나무 베기 화면 연출용 계산 (업데이트 8). 나뭇가지·나무가 쓰러지는 때는 모두 서버가 정한다.
+ * 나무 베기 화면 연출용 계산 (업데이트 7+). 나뭇가지·나무가 쓰러지는 때는 모두 서버가 정한다.
  * 여기서는 "누가 어느 나무를 베고 있는지"를 방 상태(위치·동작)로 짐작해 그 나무를 흔들기만 한다.
  */
 

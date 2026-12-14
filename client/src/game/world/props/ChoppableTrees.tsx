@@ -92,7 +92,7 @@ export function useTreeChopState() {
   }, []);
 
   const chopped = useMemo(() => new Set(key ? key.split(',') : []), [key]);
-  // 업데이트 8: 누군가 베고 있는 나무 (아직 서 있는 것만)
+  // 업데이트 7+: 누군가 베고 있는 나무 (아직 서 있는 것만)
   const choppingKey = useChoppingStore((s) => s.key);
   const chopping = useMemo(() => {
     const list: TreeFx[] = [];
@@ -295,7 +295,7 @@ const CHIP_MS = 520;
 const chipGeometry = new THREE.BoxGeometry(0.09, 0.05, 0.07);
 
 /**
- * 베고 있는 나무 (업데이트 8): 도끼가 닿을 때마다 부르르 흔들리고 나무 조각이 튄다.
+ * 베고 있는 나무 (업데이트 7+): 도끼가 닿을 때마다 부르르 흔들리고 나무 조각이 튄다.
  * 시작 시각은 화면에 나타난 때 — 도끼질 동작·소리(Avatar 의 ChopThuds)와 같은 때에 시작한다.
  */
 function ChoppingTree({ prop, geometries }: { prop: ScatterProp; geometries: TreeGeometries }) {

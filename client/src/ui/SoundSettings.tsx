@@ -6,7 +6,7 @@ import { useTimeModeStore } from '../settings/timeModeStore';
 import { PHASE_INFO, TIME_MODES } from '../game/environment/dayNight';
 
 /**
- * 소리·시간대 설정 (업데이트 8: 가방 → Esc 메뉴로 옮김).
+ * 소리·시간대 설정 (업데이트 7+: 가방 → Esc 메뉴로 옮김).
  * - 자연 소리·효과음, 배경음악 켜기·크기: 계정에 저장 (다른 기기에서도 같다)
  * - 시간대: 이 기기에만 저장
  */

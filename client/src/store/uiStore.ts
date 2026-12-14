@@ -43,6 +43,10 @@ interface UiState {
   openQuestJournal: (tab?: JournalTab) => void;
   closeQuestJournal: () => void;
 
+  /** 업데이트 8-1: 크게 본 미니맵 (M 키 / 미니맵 누르기) */
+  minimapOpen: boolean;
+  setMinimapOpen: (open: boolean) => void;
+
   /** 내 집 손님 관리 창 (초대·보낸 초대·놀러 온 손님) — 내 집 안에서만 */
   guestPanelOpen: boolean;
   setGuestPanelOpen: (open: boolean) => void;
@@ -82,6 +86,9 @@ export const useUiStore = create<UiState>()((set) => ({
   questJournalTab: null,
   openQuestJournal: (tab) => set({ questJournalOpen: true, questJournalTab: tab ?? null }),
   closeQuestJournal: () => set({ questJournalOpen: false, questJournalTab: null }),
+
+  minimapOpen: false,
+  setMinimapOpen: (minimapOpen) => set({ minimapOpen }),
 
   shopOpen: false,
   setShopOpen: (shopOpen) => set({ shopOpen }),

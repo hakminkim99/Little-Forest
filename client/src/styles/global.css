@@ -196,6 +196,91 @@ kbd {
   align-items: center;
 }
 
+/* ───────── 업데이트 8-1: 미니맵 ───────── */
+.hud-top-right-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hud-minimap {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.hud-minimap canvas {
+  display: block;
+  border-radius: 50%;
+}
+
+.hud-minimap.dimmed {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.minimap-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  animation: pop 0.2s ease-out;
+}
+
+.minimap-big canvas {
+  display: block;
+  border-radius: 14px;
+  max-width: 100%;
+  height: auto;
+}
+
+.minimap-big-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+}
+
+.minimap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.minimap-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.minimap-big-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+}
+
+.menu-check {
+  padding: 8px 14px;
+  background: #fff;
+  border-radius: 12px;
+}
+
 .hud-bottom {
   align-items: flex-end;
   justify-content: space-between;

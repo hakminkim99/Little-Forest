@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from 'react';
 import { loadControlsHelpOpen, saveControlsHelpOpen } from './controlsHelp';
+import { Minimap, MinimapBigOverlay } from './Minimap';
 import { SPECIES_INFO, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { AdminPanel } from '../admin/AdminPanel';
@@ -70,6 +71,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           {/* Stage 5-4: 진행 중인 부탁 */}
           <QuestTracker />
         </div>
+        <div className="hud-top-right-col">
         <div className="hud-top-right">
           <div className="hud-card hud-place" aria-live="polite">
             <span aria-hidden>📍</span> {placeName ?? '숲속 마을'}
@@ -95,6 +97,9 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           <button type="button" className="hud-card icon-button" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
             ☰
           </button>
+        </div>
+          {/* 업데이트 8-1: 미니맵 (누르거나 M 으로 크게 보기) */}
+          <Minimap touch={touch} />
         </div>
       </div>
 
@@ -147,6 +152,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {bagOpen && <BagPanel onClose={() => setBagOpen(false)} />}
       {shopOpen && <ShopPanel onClose={closeShop} />}
       {questJournalOpen && <QuestJournal onClose={closeQuestJournal} />}
+      <MinimapBigOverlay />
       <QuestPanel />
       <HomeGuestPanel />
     </div>
@@ -236,6 +242,9 @@ function ControlsHelp() {
       </span>
       <span>
         <kbd>Q</kbd> 퀘스트
+      </span>
+      <span>
+        <kbd>M</kbd> 지도
       </span>
       <span>
         <kbd>Esc</kbd> 메뉴

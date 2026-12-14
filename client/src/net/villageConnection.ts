@@ -791,7 +791,7 @@ export class VillageConnection {
     const now = performance.now();
     this.jitter.push(now);
     const list: NetPlayer[] = [];
-    // 업데이트 8: 도끼질하는 사람이 베고 있는 나무 (화면에서 그 나무를 흔든다)
+    // 업데이트 7+: 도끼질하는 사람이 베고 있는 나무 (화면에서 그 나무를 흔든다)
     const chopping: string[] = [];
 
     state.players.forEach((p, sessionId) => {
