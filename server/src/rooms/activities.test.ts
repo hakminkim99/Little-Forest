@@ -163,7 +163,7 @@ async function talkTo(j: Joined, villagerId: string) {
 }
 
 beforeAll(async () => {
-  VillageRoom.timing = { fishBiteDelayMs: () => 300, reelWindowMs: 700, gardenGrowMs: GROW_MS, gatherRespawnMs: () => 60_000 };
+  VillageRoom.timing = { fishBiteDelayMs: () => 300, reelWindowMs: 700, gardenGrowMs: GROW_MS, gatherRespawnMs: () => 60_000, chopActionMs: 300 };
   const local = await openLocalDatabase();
   pg = local.pg;
   repo = activityRepo(local.db);
@@ -652,6 +652,73 @@ describe('나무 베기 (업데이트 4)', () => {
       expect(at - Date.now()).toBeGreaterThan(60_000 * 9);
       expect(at - Date.now()).toBeLessThanOrEqual(60_000 * 30);
       await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = saved;
+    }
+  });
+
+  it('도끼질이 끝나기 전(서버 시계)에는 나뭇가지도 없고 나무도 모두에게 서 있다. 끝나면 받고 쓰러진다', async () => {
+    const saved = VillageRoom.timing;
+    VillageRoom.timing = { ...VillageRoom.timing, chopActionMs: 1500 };
+    try {
+      const am = await newMember('느린도끼');
+      const a = await join(am.token);
+      const b = await join((await newMember('나무구경')).token);
+      const tree = trees[2];
+      const before = await dbQty(am.userId, 'branch');
+      await standAtTree(a, tree);
+      a.room.send(MESSAGE.GATHER, { spotId: tree.id });
+      await until(() => b.room.state.players.get(a.room.sessionId)?.action === 'chop');
+      await sleep(700);
+      expect(gatherResults(a)).toHaveLength(0);
+      expect(await dbQty(am.userId, 'branch')).toBe(before);
+      expect(depleted(a)).not.toContain(tree.id);
+      expect(depleted(b)).not.toContain(tree.id);
+      // 베는 중에는 다른 사람이 같은 나무를 벨 수 없다
+      await standAtTree(b, tree);
+      b.room.send(MESSAGE.GATHER, { spotId: tree.id });
+      await until(() => gatherResults(b).length === 1);
+      expect(gatherResults(b)[0].ok).toBe(false);
+      expect(gatherResults(b)[0].message).toContain('베고 있거나');
+      await until(() => gatherResults(a).length === 1, 4000);
+      expect(gatherResults(a)[0].ok).toBe(true);
+      expect(await dbQty(am.userId, 'branch')).toBe(before + 10);
+      await until(() => depleted(a).includes(tree.id) && depleted(b).includes(tree.id));
+      await leaveAll(a, b);
+    } finally {
+      VillageRoom.timing = saved;
+    }
+  });
+
+  it('베는 도중에 걸으면 멈추고, 나뭇가지는 없으며 나무는 그대로 남는다', async () => {
+    const saved = VillageRoom.timing;
+    VillageRoom.timing = { ...VillageRoom.timing, chopActionMs: 1500 };
+    try {
+      const am = await newMember('멈춘도끼');
+      const a = await join(am.token);
+      const tree = trees[3];
+      const before = await dbQty(am.userId, 'branch');
+      await standAtTree(a, tree);
+      a.room.send(MESSAGE.GATHER, { spotId: tree.id });
+      await until(() => me(a).action === 'chop');
+      // 나무에서 멀어지는 방향 (한 번만 계산 — 걷는 동안 위치가 바뀐다)
+      const ox = me(a).x - tree.x;
+      const oz = me(a).z - tree.z;
+      const d = Math.hypot(ox, oz) || 1;
+      const away = { dx: ox / d, dz: oz / d };
+      for (let i = 1; i <= 4; i++) {
+        a.room.send(MESSAGE.INPUT, { seq: i, ...away });
+        await sleep(33);
+      }
+      await until(() => gatherResults(a).length === 1);
+      expect(gatherResults(a)[0]).toMatchObject({ ok: false });
+      expect(gatherResults(a)[0].message).toContain('나무 베기를 멈췄어요');
+      await sleep(1600);
+      expect(await dbQty(am.userId, 'branch')).toBe(before);
+      expect(depleted(a)).not.toContain(tree.id);
+      expect(serverRoom(a)['activities'].gatherNodes.availability(tree.id)).toBe('available');
+      expect(me(a).action).toBe('');
+      await leaveAll(a);
     } finally {
       VillageRoom.timing = saved;
     }

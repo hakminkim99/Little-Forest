@@ -5,6 +5,7 @@
  *   · 자주 바뀌는 위치 → 보간 버퍼(SnapshotBuffer)·내 캐릭터 보정값 (React 리렌더 없음, 3D 쪽이 매 프레임 꺼내 씀)
  *   · 가끔 바뀌는 정보(이름·접속 여부·감정) → networkStore (HUD 가 구독)
  */
+import { chopTargetOf, setChoppingTrees } from '../game/world/props/chopState';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   CLOSE_CODES,
@@ -790,8 +791,11 @@ export class VillageConnection {
     const now = performance.now();
     this.jitter.push(now);
     const list: NetPlayer[] = [];
+    // 업데이트 8: 도끼질하는 사람이 베고 있는 나무 (화면에서 그 나무를 흔든다)
+    const chopping: string[] = [];
 
     state.players.forEach((p, sessionId) => {
+      if (p.action === 'chop') chopping.push(chopTargetOf(p.x, p.z, p.space ?? ''));
       const isSelf = sessionId === room.sessionId;
       // 점프: jumpSeq 가 바뀌었을 때만 새 점프. 처음 보는 값(입장·재입장 직후)은 기록만 해서 지난 점프를 다시 그리지 않는다.
       // 내 점프는 누르는 즉시 화면에 그리므로(예측) 여기서는 기록만 한다.
@@ -860,6 +864,7 @@ export class VillageConnection {
       useProgressStore.getState().setDecorations(decorations);
     }
 
+    setChoppingTrees(chopping);
     this.readVillagers(state);
     this.readGarden(state);
     this.readGatherDepleted(state);

@@ -19,6 +19,7 @@ import {
   GARDEN_PLOTS,
   GARDEN_REACH,
   gatherActionFor,
+  CHOP_ACTION_MS,
   rollRespawnMsFor,
   type GatherKind,
   SEED_ITEM,
@@ -80,9 +81,11 @@ export interface ActivityTiming {
   gatherRecheckMs?: (attempt: number) => number;
   /** 광석 바위 한 번 캐는 시간 (업데이트 3-B, 없으면 MINE_ACTION_MS) */
   mineActionMs?: number;
+  /** 나무 한 그루 베는 시간 (없으면 CHOP_ACTION_MS) */
+  chopActionMs?: number;
 }
 
-/** 광석 캐기 기다림이 끝난 이유: 시간이 다 됨 / 걷기 시작함 / 방을 떠남 */
+/** 광석 캐기·나무 베기 기다림이 끝난 이유: 시간이 다 됨 / 걷기 시작함 / 방을 떠남 */
 type MineWaitEnd = 'done' | 'moved' | 'left';
 
 /** 채집 저장 응답을 이만큼 기다려도 안 오면 "결과를 모름"으로 본다 */
@@ -224,7 +227,7 @@ export class Activities {
   /** 서버 틱마다: 걷기 시작하면 하던 활동을 멈춘다 */
   onTick(sessionId: string, player: PlayerState, client: Client | undefined): void {
     if (!player.moving) return;
-    // 광석 캐기 중이면 캐기를 멈춘다 (결과 알림은 gather 가 보낸다)
+    // 광석 캐기·나무 베기 중이면 멈춘다 (결과 알림은 gather 가 보낸다)
     this.finishMining(sessionId, 'moved');
     if (this.fishing.has(sessionId)) {
       this.stopFishing(sessionId, player);
@@ -394,12 +397,18 @@ export class Activities {
       }
     }
     // 같은 장소를 여럿이 동시에 요청해도 claim 은 동기라서 한 명만 통과한다
-    if (!this.gatherNodes.claim(spot.id)) {
+    // 나무는 다 벨 때까지 모두의 화면에 서 있어야 해서 화면에는 아직 알리지 않는다 (다 베면 showDepleted)
+    const isChop = spot.kind === 'chopTree';
+    if (!this.gatherNodes.claim(spot.id, !isChop)) {
       this.end(client.sessionId);
       client.send(EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
         ok: false,
-        message: isOreRockKind(spot.kind) ? '누군가 먼저 캐고 있거나 이미 캤어요. 조금 지나면 다시 생겨요.' : '누군가 먼저 따 갔어요. 조금 지나면 다시 자라요.',
+        message: isOreRockKind(spot.kind)
+          ? '누군가 먼저 캐고 있거나 이미 캤어요. 조금 지나면 다시 생겨요.'
+          : isChop
+            ? '누군가 이 나무를 베고 있거나 이미 베었어요.'
+            : '누군가 먼저 따 갔어요. 조금 지나면 다시 자라요.',
       } satisfies ActivityResultEvent);
       return;
     }
@@ -413,27 +422,32 @@ export class Activities {
       this.setAction(client.sessionId, player, motion.action, motion.ms);
       const reward = gatherReward(spot, () => this.host.random());
       // 업데이트 3-B: 광석 바위는 곡괭이질이 끝날 때까지(서버 시계) 기다린 뒤에만 보상을 준다.
-      // 바위는 위의 claim 으로 맡아 두었으므로 그동안 다른 사람이 캘 수 없다. 걷거나 떠나면 멈추고 바위는 그대로.
-      if (isOreRockKind(spot.kind)) {
+      // 나무 베기도 같다: 도끼질(CHOP_ACTION_MS)이 끝나야 나뭇가지를 주고 나무가 쓰러진다.
+      // 바위·나무는 위의 claim 으로 맡아 두었으므로 그동안 다른 사람이 캘·벨 수 없다. 걷거나 떠나면 멈추고 그대로 남는다.
+      const ore = isOreRockKind(spot.kind);
+      if (ore || isChop) {
         const start = { x: player.x, z: player.z };
-        const how = await this.waitMining(client.sessionId);
+        const ms = ore ? (this.host.timing.mineActionMs ?? MINE_ACTION_MS) : (this.host.timing.chopActionMs ?? CHOP_ACTION_MS);
+        const how = await this.waitTimedAction(client.sessionId, ms);
         const ok =
           how === 'done' &&
           player.connected &&
-          player.space === MINE_SPACE &&
+          player.space === spotSpace &&
           Math.hypot(player.x - start.x, player.z - start.z) <= MINE_MOVE_TOLERANCE &&
           Math.hypot(player.x - spot.x, player.z - spot.z) <= spot.reach + 0.5;
         if (!ok) {
-          if (player.action === 'mine') this.setAction(client.sessionId, player, '');
+          if (player.action === motion.action) this.setAction(client.sessionId, player, '');
           if (how !== 'left') {
             client.send(EVENT.ACTIVITY_RESULT, {
               kind: 'gather',
               ok: false,
-              message: '움직여서 캐기를 멈췄어요. 바위는 그대로 있어요.',
+              message: ore ? '움직여서 캐기를 멈췄어요. 바위는 그대로 있어요.' : '움직여서 나무 베기를 멈췄어요. 나무는 그대로 있어요.',
             } satisfies ActivityResultEvent);
           }
-          return; // outcome = 'released' → finally 에서 바위를 되돌린다
+          return; // outcome = 'released' → finally 에서 바위·나무를 되돌린다
         }
+        // 다 벴다: 이제 모두의 화면에서 나무가 쓰러진다 (저장이 실패하면 finally 의 release 가 다시 세운다)
+        if (isChop) this.gatherNodes.showDepleted(spot.id);
       }
       // 이 채집 시도 하나의 사건 id (서버가 만든다). 재확인도 같은 id 로 한다
       const eventId = randomUUID();
@@ -654,10 +668,10 @@ export class Activities {
     if (player.action === 'fishing' || player.action === 'fishBite') this.setAction(sessionId, player, '');
   }
 
-  /** 광석 캐기: 정해진 시간이 지나거나(done), 걷기 시작하거나(moved), 방을 떠나면(left) 끝난다 */
-  private waitMining(sessionId: string): Promise<MineWaitEnd> {
+  /** 광석 캐기·나무 베기: 정해진 시간이 지나거나(done), 걷기 시작하거나(moved), 방을 떠나면(left) 끝난다 */
+  private waitTimedAction(sessionId: string, ms: number): Promise<MineWaitEnd> {
     return new Promise((resolve) => {
-      const timer = this.host.setTimeout(() => this.finishMining(sessionId, 'done'), this.host.timing.mineActionMs ?? MINE_ACTION_MS);
+      const timer = this.host.setTimeout(() => this.finishMining(sessionId, 'done'), ms);
       this.mining.set(sessionId, { timer, resolve });
     });
   }

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { MINE_ACTION_MS, MOVE_SPEED, jumpProgress, type Emote } from '@little-forest/shared';
+import { CHOP_ACTION_MS, CHOP_SWINGS, MINE_ACTION_MS, MOVE_SPEED, jumpProgress, type Emote } from '@little-forest/shared';
 import type { AnimalKind, AvatarMotionRef } from './types';
 
 /** 애니메이션으로 움직일 몸의 부분들 (모델이 ref 로 채워 준다) */
@@ -333,8 +333,8 @@ const ACTION_POSE: Record<string, Pose | undefined> = {
 };
 
 const mix = (from: number, to: number, k: number) => from + (to - from) * k;
-/** 도끼질 한 번의 길이 (초). 나무 베기 동작 2초 동안 세 번 */
-export const CHOP_SWING_S = 0.65;
+/** 도끼질 한 번의 길이 (초). 나무 베기 동작(CHOP_ACTION_MS) 동안 CHOP_SWINGS 번 — 나무가 흔들리는 시각과 맞춘다 */
+export const CHOP_SWING_S = CHOP_ACTION_MS / CHOP_SWINGS / 1000;
 /** 곡괭이질 한 번의 길이 (초). 광석 캐기 동작(2.4초) 동안 세 번 — 바위에 금이 가는 시각과 맞춘다 */
 export const MINE_SWING_S = MINE_ACTION_MS / 3 / 1000;
 /** 동전 던지기 (업데이트 1): 팔을 뒤로 젖혔다가 이 시각(초)에 앞으로 휙 — 동전이 손을 떠나는 순간 */

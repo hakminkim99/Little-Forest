@@ -7,6 +7,7 @@ import { useActivityStore } from '../../../activity/activityStore';
 import { localPose } from '../../interaction/interactables';
 import { playSfx } from '../../../sound/soundscape';
 import type { PartInstance } from './InstancedParts';
+import { chopHitState, useChoppingStore } from './chopState';
 
 /**
  * 나무 베기 (업데이트 4) — 벨 수 있는 나무의 모습 바꾸기.
@@ -41,7 +42,8 @@ export interface TreeFx {
 
 /**
  * 베인 나무 상태 + 연출 목록.
- * hidden: 줄기·잎을 그리지 않을 나무 (베인 나무 + 지금 자라는 연출 중인 나무). 베인 나무에는 그루터기를 그린다.
+ * hidden: 줄기·잎을 그리지 않을 나무 (베인 나무 + 지금 자라는 연출 중인 나무 + 지금 베고 있는 나무).
+ * 베인 나무에는 그루터기를 그린다. 베고 있는 나무는 따로(ChoppingTree) 그려서 도끼가 닿을 때마다 흔든다.
  */
 export function useTreeChopState() {
   const key = useActivityStore((s) => choppedKeyOf(s.gatherDepleted));
@@ -90,12 +92,23 @@ export function useTreeChopState() {
   }, []);
 
   const chopped = useMemo(() => new Set(key ? key.split(',') : []), [key]);
+  // 업데이트 8: 누군가 베고 있는 나무 (아직 서 있는 것만)
+  const choppingKey = useChoppingStore((s) => s.key);
+  const chopping = useMemo(() => {
+    const list: TreeFx[] = [];
+    for (const id of choppingKey ? choppingKey.split(',') : []) {
+      const prop = PROP_BY_ID.get(id);
+      if (prop && !chopped.has(id)) list.push({ key: id, prop });
+    }
+    return list;
+  }, [choppingKey, chopped]);
   const hidden = useMemo(() => {
     const set = new Set(chopped);
     for (const g of growing) set.add(g.prop.id);
+    for (const c of chopping) set.add(c.prop.id);
     return set;
-  }, [chopped, growing]);
-  return { chopped, hidden, falling, growing };
+  }, [chopped, growing, chopping]);
+  return { chopped, hidden, falling, growing, chopping };
 }
 
 /** 나무 한 그루의 부분들 (Nature 의 인스턴스 목록과 연출이 같은 모양을 쓴다) */
@@ -145,10 +158,23 @@ export interface TreeGeometries {
   pineCone3: THREE.BufferGeometry;
 }
 
-/** 쓰러지는 나무·다시 자라는 나무 */
-export function TreeEffects({ falling, growing, geometries }: { falling: readonly TreeFx[]; growing: readonly TreeFx[]; geometries: TreeGeometries }) {
+/** 쓰러지는 나무·다시 자라는 나무·베고 있는 나무 */
+export function TreeEffects({
+  falling,
+  growing,
+  chopping = [],
+  geometries,
+}: {
+  falling: readonly TreeFx[];
+  growing: readonly TreeFx[];
+  chopping?: readonly TreeFx[];
+  geometries: TreeGeometries;
+}) {
   return (
     <group>
+      {chopping.map((c) => (
+        <ChoppingTree key={c.key} prop={c.prop} geometries={geometries} />
+      ))}
       {falling.map((f) => (
         <FallingTree key={f.key} prop={f.prop} geometries={geometries} />
       ))}
@@ -257,6 +283,77 @@ function FallingTree({ prop, geometries }: { prop: ScatterProp; geometries: Tree
         {seeds.map((_, i) => (
           <mesh key={i} geometry={leafGeometry}>
             <meshStandardMaterial color={leafColor} flatShading roughness={0.9} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+const CHIP_COUNT = 6;
+const CHIP_MS = 520;
+const chipGeometry = new THREE.BoxGeometry(0.09, 0.05, 0.07);
+
+/**
+ * 베고 있는 나무 (업데이트 8): 도끼가 닿을 때마다 부르르 흔들리고 나무 조각이 튄다.
+ * 시작 시각은 화면에 나타난 때 — 도끼질 동작·소리(Avatar 의 ChopThuds)와 같은 때에 시작한다.
+ */
+function ChoppingTree({ prop, geometries }: { prop: ScatterProp; geometries: TreeGeometries }) {
+  const sway = useRef<THREE.Group>(null);
+  const chips = useRef<THREE.Group>(null);
+  const start = useRef<number | null>(null);
+  const lastHit = useRef(0);
+  const hitAt = useRef(-Infinity);
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: CHIP_COUNT }, (_, i) => {
+        const a = hash01(`${prop.id}:c${i}`) * Math.PI * 2;
+        const sp = 0.8 + hash01(`${prop.id}:v${i}`) * 1.2;
+        return { vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, vy: 1.6 + hash01(`${prop.id}:u${i}`) * 1.4, spin: 6 + i * 2 };
+      }),
+    [prop.id],
+  );
+  const axis = useMemo(() => {
+    const a = hash01(prop.id) * Math.PI * 2;
+    return new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+  }, [prop.id]);
+
+  useFrame(({ clock }) => {
+    if (start.current === null) start.current = clock.elapsedTime;
+    const now = (clock.elapsedTime - start.current) * 1000;
+    const { hits, jolt } = chopHitState(now);
+    if (hits > lastHit.current) {
+      lastHit.current = hits;
+      hitAt.current = now;
+    }
+    if (sway.current) {
+      const wobble = Math.sin(now * 0.06) * 0.045 * jolt;
+      sway.current.quaternion.setFromAxisAngle(axis, wobble);
+    }
+    if (chips.current) {
+      const ct = (now - hitAt.current) / CHIP_MS;
+      chips.current.visible = ct >= 0 && ct < 1;
+      if (ct >= 0 && ct < 1) {
+        const lt = ct * (CHIP_MS / 1000);
+        chips.current.children.forEach((m, i) => {
+          const sd = seeds[(i + lastHit.current) % CHIP_COUNT];
+          m.position.set(sd.vx * lt, Math.max(0.03, 0.55 + sd.vy * lt - 4.9 * lt * lt), sd.vz * lt);
+          m.rotation.set(sd.spin * lt, sd.spin * lt * 0.6, 0);
+          m.scale.setScalar(1 - ct * 0.6);
+        });
+      }
+    }
+  });
+
+  return (
+    <group position={[prop.x, 0, prop.z]}>
+      <group ref={sway}>
+        <TreeShape prop={prop} geometries={geometries} />
+      </group>
+      <group ref={chips} visible={false}>
+        {seeds.map((_, i) => (
+          <mesh key={i} geometry={chipGeometry}>
+            <meshStandardMaterial color={i % 2 ? '#d9b27c' : '#c79a62'} flatShading roughness={0.9} />
           </mesh>
         ))}
       </group>

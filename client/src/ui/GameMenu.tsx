@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SoundTimeSettings } from './SoundSettings';
 import { requestCameraReset } from '../game/camera/cameraFocus';
 import { useUiStore } from '../store/uiStore';
 
@@ -14,6 +15,7 @@ interface GameMenuProps {
 /** 간단한 게임 메뉴 (Esc 또는 ☰ 버튼). 열려 있는 동안 캐릭터는 움직이지 않는다. */
 export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdmin }: GameMenuProps) {
   const [showHelp, setShowHelp] = useState(false);
+  const [showSound, setShowSound] = useState(false);
   const showColliders = useUiStore((s) => s.showColliders);
   const toggleColliders = useUiStore((s) => s.toggleColliders);
 
@@ -34,6 +36,14 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
         >
           카메라 시점 초기화
         </button>
+        <button type="button" className="menu-item" onClick={() => setShowSound((v) => !v)} aria-expanded={showSound}>
+          🔊 소리·시간대 {showSound ? '▲' : '▼'}
+        </button>
+        {showSound && (
+          <div className="menu-sound">
+            <SoundTimeSettings />
+          </div>
+        )}
         <button type="button" className="menu-item" onClick={() => setShowHelp((v) => !v)} aria-expanded={showHelp}>
           조작 방법 {showHelp ? '▲' : '▼'}
         </button>
@@ -60,11 +70,11 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
               <kbd>Space</kbd> — 낚시할 때 당기기, 대화 넘기기
             </li>
             <li>
-              <kbd>B</kbd> — 가방 (가방·도감·장식물·설정)
+              <kbd>B</kbd> — 가방 (가방·도감·장식물·반려동물·설정)
             </li>
             <li>친구 목록의 🔈 — 그 친구의 채팅 숨기기 (음소거)</li>
             <li>
-              <kbd>Esc</kbd> — 메뉴 열기·닫기
+              <kbd>Esc</kbd> — 메뉴 열기·닫기 (소리·배경음악·시간대 설정도 여기에)
             </li>
           </ul>
         )}

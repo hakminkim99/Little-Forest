@@ -67,8 +67,8 @@ export function Nature() {
       <InstancedParts geometry={geometries.mushroomCap} items={parts.mushroomCaps} />
       {/* 딸 수 있는 꽃·열매·도토리·솔방울 (내가 딴 것은 다시 자랄 때까지 숨김) */}
       <GatherVisuals stem={geometries.stem} bloom={geometries.bloom} fruit={geometries.fruit} />
-      {/* 베일 때 쓰러지는 나무 · 다시 자라는 나무 */}
-      <TreeEffects falling={chop.falling} growing={chop.growing} geometries={geometries} />
+      {/* 베일 때 쓰러지는 나무 · 다시 자라는 나무 · 베고 있는 나무 */}
+      <TreeEffects falling={chop.falling} growing={chop.growing} chopping={chop.chopping} geometries={geometries} />
     </group>
   );
 }
