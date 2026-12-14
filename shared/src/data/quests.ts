@@ -1,6 +1,7 @@
 /**
  * Stage 5-4: 주민이 차례대로 주는 개인 연속 퀘스트 (보리 → 나루 → 포근이 → 포근이).
  * 업데이트 2: 그 뒤에 모모 → 여울 → 곰돌 → 모모 → 여울 → 곰돌 (order 5~10, 20261221000000_more_npc_quests.sql).
+ * 업데이트 6-3B: 새 주민 망고 → 루루 → 호두 → 코코 (order 11~14, 20261223000000_new_villager_quests.sql).
  *
  * - 퀘스트는 플레이어마다 따로 진행된다 (마을 공유 아님). 한 번에 하나, 순서대로만.
  * - 진행도·완료·보상은 서버와 DB 가 정한다. 여기 있는 값은 DB 의 quest_defs / quest_objectives 와 같아야 한다
@@ -21,7 +22,12 @@ export type QuestId =
   | 'gomdol_wood_bundle'
   | 'momo_fountain_wish'
   | 'yeoul_shiny_stones'
-  | 'gomdol_golden_gift';
+  | 'gomdol_golden_gift'
+  // 업데이트 6-3B
+  | 'mango_fruit_basket'
+  | 'lulu_delivery_flowers'
+  | 'hodu_brave_miner'
+  | 'coco_old_wish';
 
 /** 퀘스트 상태. not_started 는 DB 에 행이 없는 상태 */
 export type QuestStatus = 'not_started' | 'active' | 'ready_to_claim' | 'completed';
@@ -206,9 +212,68 @@ export const QUESTS: readonly QuestDef[] = [
     intro: ['음~ 꿀단지 뚜껑을 금으로 꾸미면 얼마나 예쁠까~', '광산 깊은 곳에 금이 있다던데~ 하나만 캐다 주겠니~?'],
     inProgress: '노랗게 반짝이는 바위를 찾아보렴~ 광산 안쪽 깊은 곳에 있단다~',
     readyLine: '허허, 정말 금이구나~ 꿀단지가 반짝반짝 빛나겠어~',
-    afterClaim: '덕분에 마을이 한층 풍성해졌구나~ 앞으로도 자주 들르렴~',
+    afterClaim: '덕분에 마을이 한층 풍성해졌구나~ 참, 망고가 과일 바구니를 들고 기다리던데~ 가 보렴~',
     objectives: [{ id: 'gold', event: 'gather', itemId: 'gold_ore', target: 1, label: '금 광석', emoji: '🟡' }],
     rewardCurrency: 80,
+  },
+  // ── 업데이트 6-3B: 새 주민 퀘스트 ──
+  {
+    id: 'mango_fruit_basket',
+    order: 11,
+    giver: 'mango',
+    title: '과일 바구니',
+    emoji: '🧺',
+    intro: ['우끼끼! {name}, 딱 좋은 때 왔다!', '과일 바구니를 꽉 채워서 여울이한테 자랑하고 싶어! 사과 세 개랑 산딸기 세 개만 모아 줄래? 우끼!'],
+    inProgress: '사과는 나무를 살살 흔들고, 산딸기는 덤불 속을 잘 봐! 우끼!',
+    readyLine: '우끼끼끼! 바구니가 꽉 찼다! 이제 여울이도 깜짝 놀라겠지?',
+    afterClaim: '고마워, 우끼! 아 맞다, 루루가 꽃 배달 준비로 바쁘던데? 가서 도와줘!',
+    objectives: [
+      { id: 'apple', event: 'gather', itemId: 'apple', target: 3, label: '사과', emoji: '🍎' },
+      { id: 'raspberry', event: 'gather', itemId: 'raspberry', target: 3, label: '산딸기', emoji: '🍓' },
+    ],
+    rewardCurrency: 45,
+  },
+  {
+    id: 'lulu_delivery_flowers',
+    order: 12,
+    giver: 'lulu',
+    title: '꽃 배달 준비',
+    emoji: '💐',
+    intro: ['통! 통! {name}! 큰일! 꽃 배달 주문이 밀렸어!', '코스모스 세 송이, 들꽃 세 다발! 모아 주면 바로 배달 출발! 통!'],
+    inProgress: '코스모스는 꽃밭! 들꽃은 마을 바깥 풀밭! 통통!',
+    readyLine: '통! 꽃 다 모였다! 배달 준비 끝! 최고야!',
+    afterClaim: '배달 완료! 통! 그런데 호두가 광산 앞에서 망설이던데? 가 봐!',
+    objectives: [
+      { id: 'cosmos', event: 'gather', itemId: 'cosmos', target: 3, label: '코스모스', emoji: '🪻' },
+      { id: 'wildflower', event: 'gather', itemId: 'wildflower', target: 3, label: '들꽃', emoji: '💐' },
+    ],
+    rewardCurrency: 45,
+  },
+  {
+    id: 'hodu_brave_miner',
+    order: 13,
+    giver: 'hodu',
+    title: '용감한 광부',
+    emoji: '⛏️',
+    intro: ['어흥! …사, 사실 부탁이 있다구.', '광산에서 철 광석을 캐 오면… 내가 용감하다는 증거로 삼고 싶다구! 철 광석 세 개만 부탁한다구!'],
+    inProgress: '회색으로 묵직한 바위를 캐면 철 광석이 나온다구. 조, 조심하라구!',
+    readyLine: '우와… 진짜 철 광석이다구! {name}, 너 정말 용감하다구!',
+    afterClaim: '고맙다구! 코코 할머니가 분수 앞에서 옛 소원 이야기를 하시던데… 들어 보라구!',
+    objectives: [{ id: 'iron', event: 'gather', itemId: 'iron_ore', target: 3, label: '철 광석', emoji: '⚙️' }],
+    rewardCurrency: 60,
+  },
+  {
+    id: 'coco_old_wish',
+    order: 14,
+    giver: 'coco',
+    title: '옛 소원 다시 빌기',
+    emoji: '⛲',
+    intro: ['어서 오렴, {name}. 아주 옛날, 분수가 처음 생기던 날 빌었던 소원이 있지요.', '이 늙은 코끼리 대신 분수에 동전을 두 번 던져 주겠니? 마을이 오래오래 평화롭기를 빌어 주렴.'],
+    inProgress: '은색 동전은 집 안 어딘가에서 반짝인단다. 찾으면 광장 분수에 던져 주렴.',
+    readyLine: '물소리가 참 맑구나… 소원이 잘 닿았을 거란다. 고맙지요.',
+    afterClaim: '이제 마을의 부탁을 모두 들어주었구나. 네 덕분에 이 마을이 더 따뜻해졌단다. 앞으로도 자주 들르렴.',
+    objectives: [{ id: 'wish', event: 'wish', itemId: null, target: 2, label: '분수에 동전 던지기', emoji: '🪙' }],
+    rewardCurrency: 50,
   },
 ];
 

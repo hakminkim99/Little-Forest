@@ -24,11 +24,28 @@ export interface AvatarRig {
   axe: THREE.Group | null;
   /** 곡괭이 (업데이트 3-B 광석 캐기) */
   pick: THREE.Group | null;
+  /** 코끼리 코 뿌리 (업데이트 6-3A, 다른 종은 null) */
+  trunk: THREE.Group | null;
 }
 
 export function createEmptyRig(): AvatarRig {
-  return { root: null, body: null, head: null, eyes: null, armL: null, armR: null, legL: null, legR: null, earL: null, earR: null, tail: null, rod: null, can: null, axe: null, pick: null };
+  return { root: null, body: null, head: null, eyes: null, armL: null, armR: null, legL: null, legR: null, earL: null, earR: null, tail: null, rod: null, can: null, axe: null, pick: null, trunk: null };
 }
+
+/** 가끔 귀를 쫑긋하는 종 */
+const TWITCH_EARS = new Set<AnimalKind>(['cat', 'fox', 'squirrel', 'raccoon', 'tiger', 'kangaroo', 'monkey']);
+
+/** 종별 꼬리 흔들기 [크기, 빠르기]. 없으면 [0.15, 5] (토끼·곰의 작은 꼬리) */
+const TAIL_WAG: Partial<Record<AnimalKind, [number, number]>> = {
+  cat: [0.35, 2.4],
+  fox: [0.28, 3.2],
+  squirrel: [0.18, 2.8],
+  raccoon: [0.22, 2.2],
+  tiger: [0.3, 2.0],
+  elephant: [0.4, 3.6],
+  kangaroo: [0.08, 1.6],
+  monkey: [0.25, 1.8],
+};
 
 /**
  * 절차적(코드로 계산하는) 애니메이션.
@@ -90,7 +107,8 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
         s.lastYaw = yaw;
       }
       const lean = Math.max(-0.14, Math.min(0.14, -s.turnRate * 0.035)) * w;
-      rig.root.position.y = Math.abs(Math.sin(s.phase)) * 0.09 * w;
+      // 캥거루(업데이트 6-3A)는 걷는 대신 통통 크게 뛴다
+      rig.root.position.y = Math.abs(Math.sin(s.phase)) * (species === 'kangaroo' ? 0.3 : 0.09) * w;
       rig.root.rotation.x = 0.08 * w;
       rig.root.rotation.z = swing * 0.05 * w + lean;
     }
@@ -103,8 +121,15 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
       rig.head.rotation.x = Math.sin(s.phase * 2) * 0.04 * w + Math.sin(t * 0.5) * 0.03 * idle;
       rig.head.position.y = 1.1 + Math.sin(t * 2.2 + 0.6) * 0.012 * idle;
     }
-    if (rig.legL) rig.legL.rotation.x = swing * 0.75 * w;
-    if (rig.legR) rig.legR.rotation.x = -swing * 0.75 * w;
+    if (species === 'kangaroo') {
+      // 두 발을 모아 함께 구른다
+      const kick = -Math.abs(swing) * 0.55 * w;
+      if (rig.legL) rig.legL.rotation.x = kick;
+      if (rig.legR) rig.legR.rotation.x = kick;
+    } else {
+      if (rig.legL) rig.legL.rotation.x = swing * 0.75 * w;
+      if (rig.legR) rig.legR.rotation.x = -swing * 0.75 * w;
+    }
     if (rig.armL) {
       rig.armL.rotation.x = -swing * 0.7 * w;
       rig.armL.rotation.z = -0.15 - Math.sin(t * 2.2) * 0.04 * idle;
@@ -120,7 +145,12 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
         const flop = -0.35 * w - Math.abs(swing) * 0.15 * w; // 걸으면 귀가 뒤로 젖혀짐
         rig.earL.rotation.x = flop + Math.sin(t * 1.6) * 0.06 * idle;
         rig.earR.rotation.x = flop + Math.sin(t * 1.6 + 1.2) * 0.06 * idle;
-      } else if (species === 'cat' || species === 'fox' || species === 'squirrel' || species === 'raccoon') {
+      } else if (species === 'elephant') {
+        // 부채 귀를 천천히 펄럭 (걸으면 조금 더 크게)
+        const flap = Math.sin(t * 1.3) * (0.12 + 0.1 * w);
+        rig.earL.rotation.y = 0.35 - flap;
+        rig.earR.rotation.y = -0.35 + flap;
+      } else if (TWITCH_EARS.has(species)) {
         const twitch = Math.sin(t * 0.7) > 0.97 ? Math.sin(t * 40) * 0.12 : 0; // 가끔 귀를 쫑긋
         rig.earL.rotation.x = twitch;
         rig.earR.rotation.x = -twitch * 0.5;
@@ -128,9 +158,13 @@ export function useAvatarAnimation(rig: AvatarRig, motionRef: AvatarMotionRef, s
     }
     // 꼬리
     if (rig.tail) {
-      const wag = species === 'cat' ? 0.35 : species === 'fox' ? 0.28 : species === 'squirrel' ? 0.18 : species === 'raccoon' ? 0.22 : 0.15;
-      const beat = species === 'cat' ? 2.4 : species === 'fox' ? 3.2 : species === 'squirrel' ? 2.8 : species === 'raccoon' ? 2.2 : 5;
+      const [wag, beat] = TAIL_WAG[species] ?? [0.15, 5];
       rig.tail.rotation.y = Math.sin(t * beat) * wag + swing * 0.2 * w;
+    }
+    // 코끼리 코: 대기 중에는 느리게 살랑, 걸으면 걸음에 맞춰 흔들림
+    if (rig.trunk) {
+      rig.trunk.rotation.z = Math.sin(t * 0.9) * 0.12 * idle + swing * 0.18 * w;
+      rig.trunk.rotation.x = Math.sin(t * 0.6) * 0.06 * idle;
     }
 
     // 감정 표현 몸 동작

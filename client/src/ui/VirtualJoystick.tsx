@@ -56,7 +56,7 @@ function useTyping(): boolean {
 export function MobileControls() {
   const touch = useTouchControls();
   const typing = useTyping();
-  const panelOpen = useUiStore((s) => s.menuOpen || s.bagOpen || s.adminOpen);
+  const panelOpen = useUiStore((s) => s.menuOpen || s.bagOpen || s.questJournalOpen || s.adminOpen);
   const talking = useActivityStore((s) => Boolean(s.dialogue));
   // Stage 5-6: 부탁 창이 열려 있는 동안은 이동·점프가 잠겨 있으므로, 일반 대화처럼 조작 버튼도 숨긴다 (창과 겹쳐 보이지 않게)
   const questOpen = useQuestStore((s) => s.panel !== null);

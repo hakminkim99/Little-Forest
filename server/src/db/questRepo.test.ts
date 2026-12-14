@@ -104,11 +104,11 @@ describe('퀘스트 정의', () => {
   it('DB 의 순서·주는 주민·보상·목표가 shared 의 정의와 정확히 같다 (보리 → 나루 → 포근이 → 포근이 → 모모 → 여울 → 곰돌 → 모모 → 여울 → 곰돌)', async () => {
     const defs = (await pg.query('select quest_id, quest_order, giver, reward_currency from public.quest_defs order by quest_order')).rows;
     expect(defs).toEqual(QUESTS.map((q) => ({ quest_id: q.id, quest_order: q.order, giver: q.giver, reward_currency: q.rewardCurrency })));
-    expect(defs.map((d: any) => d.giver)).toEqual(['bori', 'naru', 'pogeun', 'pogeun', 'momo', 'yeoul', 'gomdol', 'momo', 'yeoul', 'gomdol']);
+    expect(defs.map((d: any) => d.giver)).toEqual(['bori', 'naru', 'pogeun', 'pogeun', 'momo', 'yeoul', 'gomdol', 'momo', 'yeoul', 'gomdol', 'mango', 'lulu', 'hodu', 'coco']);
     const objs = (await pg.query('select quest_id, objective_id, event_type, item_id, target from public.quest_objectives order by quest_id, objective_id')).rows;
     const expected = QUESTS.flatMap((q) => q.objectives.map((o) => ({ quest_id: q.id, objective_id: o.id, event_type: o.event, item_id: o.itemId, target: o.target })));
     expect(objs).toEqual(expected.sort((a, b) => a.quest_id.localeCompare(b.quest_id) || a.objective_id.localeCompare(b.objective_id)));
-    expect(QUESTS.map((q) => q.rewardCurrency)).toEqual([20, 30, 40, 50, 40, 45, 50, 40, 60, 80]);
+    expect(QUESTS.map((q) => q.rewardCurrency)).toEqual([20, 30, 40, 50, 40, 45, 50, 40, 60, 80, 45, 45, 60, 50]);
   });
 });
 
@@ -150,7 +150,7 @@ describe('순서와 개인별 진행', () => {
     expect(await quests.start(a, villageId, 'naru')).toMatchObject({ ok: true, questId: 'gather_forest_materials' });
   });
 
-  it('네 퀘스트를 끝내면 완료 이력 4개, 다음은 모모의 5번 (업데이트 2). 열 개를 모두 끝내면 다음은 없다', async () => {
+  it('네 퀘스트를 끝내면 완료 이력 4개, 다음은 모모의 5번 (업데이트 2). 열네 개(업데이트 6-3B 포함)를 모두 끝내면 다음은 없다', async () => {
     const a = await newPlayer();
     await finishUpTo(a, 4);
     expect(await quests.getState(a)).toEqual({
@@ -166,10 +166,61 @@ describe('순서와 개인별 진행', () => {
     ]);
     expect(await quests.start(a, villageId, 'pogeun')).toEqual({ ok: false, code: 'wrong_npc' });
     const before = await currency(a);
-    await finishUpTo(a, 10, 5);
-    expect(await currency(a)).toBe(before + 40 + 45 + 50 + 40 + 60 + 80);
+    await finishUpTo(a, 14, 5);
+    expect(await currency(a)).toBe(before + 40 + 45 + 50 + 40 + 60 + 80 + 45 + 45 + 60 + 50);
     expect(await quests.getState(a)).toEqual({ current: null, completed: QUESTS.map((q) => q.id), next: null });
     expect(await quests.start(a, villageId, 'gomdol')).toEqual({ ok: false, code: 'all_done' });
+    expect(await quests.start(a, villageId, 'coco')).toEqual({ ok: false, code: 'all_done' });
+  });
+});
+
+describe('업데이트 6-3B: 새 주민 퀘스트 (11~14)', () => {
+  it('10번까지 끝내면 다음은 망고의 11번. 망고에게서만 시작할 수 있다', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 10);
+    expect((await quests.getState(a)).next).toBe('mango_fruit_basket');
+    for (const v of ['gomdol', 'lulu', 'hodu', 'coco']) expect(await quests.start(a, villageId, v)).toEqual({ ok: false, code: 'wrong_npc' });
+    expect(await quests.start(a, villageId, 'mango')).toMatchObject({ ok: true, questId: 'mango_fruit_basket', state: { current: { progress: { apple: 0, raspberry: 0 } } } });
+  });
+
+  it('11번 과일·12번 꽃·13번 철 광석: 채집으로 세고, 다른 아이템은 세지 않는다', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 10);
+    await quests.start(a, villageId, 'mango');
+    await gather(a, 'branch');
+    for (let i = 0; i < 4; i++) await gather(a, 'apple');
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { apple: 3, raspberry: 0 } });
+    for (let i = 0; i < 3; i++) await gather(a, 'raspberry');
+    expect(await quests.claim(a, villageId, 'mango')).toMatchObject({ ok: true, reward: 45 });
+    expect((await quests.getState(a)).next).toBe('lulu_delivery_flowers');
+
+    await quests.start(a, villageId, 'lulu');
+    await gather(a, 'tulip');
+    for (let i = 0; i < 3; i++) await gather(a, 'cosmos');
+    for (let i = 0; i < 2; i++) await gather(a, 'wildflower');
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { cosmos: 3, wildflower: 2 } });
+    await gather(a, 'wildflower');
+    expect(await quests.claim(a, villageId, 'lulu')).toMatchObject({ ok: true, reward: 45 });
+
+    await quests.start(a, villageId, 'hodu');
+    await gather(a, 'copper_ore');
+    for (let i = 0; i < 2; i++) await gather(a, 'iron_ore');
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { iron: 2 } });
+    expect(await gather(a, 'iron_ore')).toMatchObject({ quest: { current: { questId: 'hodu_brave_miner', status: 'ready_to_claim' } } });
+    expect(await quests.claim(a, villageId, 'hodu')).toMatchObject({ ok: true, reward: 60 });
+    expect((await quests.getState(a)).next).toBe('coco_old_wish');
+  });
+
+  it('14번 코코: 동전 두 번이면 완료, 같은 사건은 한 번만. 보상 뒤에는 모두 끝', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 13);
+    expect(await quests.start(a, villageId, 'coco')).toMatchObject({ ok: true, questId: 'coco_old_wish' });
+    const ev = randomUUID();
+    expect(await wish(a, ev)).toMatchObject({ quest: { current: { progress: { wish: 1 } } } });
+    expect(await wishes.throwCoin(a, villageId, { kind: 'none' }, ev)).not.toHaveProperty('quest');
+    expect(await wish(a)).toMatchObject({ quest: { current: { status: 'ready_to_claim', progress: { wish: 2 } } } });
+    expect(await quests.claim(a, villageId, 'coco')).toMatchObject({ ok: true, reward: 50 });
+    expect(await quests.getState(a)).toEqual({ current: null, completed: QUESTS.map((q) => q.id), next: null });
   });
 });
 

@@ -8,6 +8,7 @@ import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
 import { useSocialStore } from '../../social/socialStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
+import { ownerPoses, writeOwnerPose } from '../pets/ownerPoses';
 
 /** 같은 마을에 있는 다른 플레이어들 — 나와 같은 공간(마을 / 같은 집 안)에 있는 사람만 그린다 */
 export function RemotePlayers() {
@@ -54,6 +55,13 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     },
     [player.name],
   );
+  // 업데이트 6-1B: 화면에서 사라지면 반려동물이 따라갈 위치도 지운다
+  useEffect(
+    () => () => {
+      ownerPoses.delete(player.sessionId);
+    },
+    [player.sessionId],
+  );
 
   useFrame((_, rawDt) => {
     const g = group.current;
@@ -96,6 +104,7 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
     }
     g.position.set(view.current!.x, view.current!.y, view.current!.z);
     g.rotation.y = view.current!.rotY;
+    writeOwnerPose(player.sessionId, view.current!.x, view.current!.y, view.current!.z, view.current!.rotY, motion.current.speed);
     // 점프: 서버가 승인한 점프(jumpSeq 증가)가 도착한 시각을 위치와 같은 "과거 시점"으로 그린다
     // → 위치 보간과 점프가 같은 순간에 맞고, 끝난 점프는 다시 그려지지 않는다
     const jumpStart = connection.remoteJumpStart(player.sessionId);

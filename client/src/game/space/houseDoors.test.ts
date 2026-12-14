@@ -28,7 +28,7 @@ const { useUiStore } = await import('../../store/uiStore');
 const { useSocialStore } = await import('../../social/socialStore');
 
 function player(sessionId: string, space: string, isSelf = false) {
-  return { sessionId, userId: `u-${sessionId}`, name: sessionId, species: 'rabbit' as const, colorId: 'snow', connected: true, emote: '' as const, action: '', space, furnitureAction: '' as const, furnitureId: '', furnitureSpot: 0, isSelf };
+  return { sessionId, userId: `u-${sessionId}`, name: sessionId, species: 'rabbit' as const, colorId: 'snow', connected: true, emote: '' as const, action: '', space, furnitureAction: '' as const, furnitureId: '', furnitureSpot: 0, pet: '' as const, isSelf };
 }
 
 beforeEach(() => {

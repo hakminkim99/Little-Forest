@@ -18,6 +18,11 @@ import {
   getCollectible,
   isSellableItemId,
   isShopFurnitureKind,
+  isPetKind,
+  PET_SHOP_THANKS,
+  PETS,
+  type MyPets,
+  type PetBuyMessage,
   type HomeStorageItem,
   type PlayerProgress,
   type QuestStateEvent,
@@ -25,9 +30,10 @@ import {
   type ShopStateEvent,
   type ShopTradeMessage,
   type ShopTradeType,
+  type ShopResultType,
   villageOnlyReason,
 } from '@little-forest/shared';
-import type { ShopRepo, ShopTradeResult } from '../../db/shopRepo';
+import type { ShopRepo, ShopTradeRecord, ShopTradeResult } from '../../db/shopRepo';
 import type { PlayerState } from '../schema/VillageState';
 
 /** 실제로 DB 에 반영된 거래 (Stage 5-4 퀘스트 진행도가 이것만 센다) */
@@ -51,6 +57,8 @@ export interface ShopHost {
   /** 주민의 지금 위치 (서버가 움직이는 값) */
   villagerPosition: (id: string) => { x: number; z: number } | null;
   sendProgress: (userId: string, progress: PlayerProgress) => void;
+  /** 업데이트 6-1A: 반려동물을 산 뒤 바뀐 내 반려동물 목록 (그 사람의 모든 창에) */
+  sendPets?: (userId: string, pets: MyPets) => void;
 }
 
 const ERRORS: Record<string, string> = {
@@ -64,6 +72,7 @@ const ERRORS: Record<string, string> = {
   not_member: '이 마을 구성원만 거래할 수 있어요.',
   no_progress: '캐릭터 정보를 불러오지 못했어요.',
   bad_request: '거래 요청이 올바르지 않아요.',
+  already_owned: '이미 함께하고 있는 친구예요.',
 };
 
 export class ShopSystem {
@@ -144,9 +153,55 @@ export class ShopSystem {
       message: describe(t.type, t.productId, t.quantity, t.total),
       ...(r.storage ? { storage: r.storage } : {}),
     } satisfies ShopResultEvent);
+    this.emit(userId, t);
+  }
+
+  /**
+   * 업데이트 6-1A: 반려동물 사기. 가구 구매와 같은 확인(마을·포근이 곁·앉기/낚시 아님·한 번에 하나)을 거친 뒤
+   * DB(lf_shop_buy_pet)가 도토리·보유 여부를 잠그고 확인한다. 결과는 SHOP_RESULT (type 'pet').
+   * 퀘스트 진행도는 오르지 않고, onTradeCompleted 이벤트도 내지 않는다 (가구 구매 퀘스트와 섞이지 않게).
+   */
+  async buyPet(client: Client, player: PlayerState, msg: PetBuyMessage): Promise<void> {
+    const fail = (code: string, message: string) =>
+      client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code, message } satisfies ShopResultEvent);
+    const why = this.blocked(player);
+    if (why) return fail('not_allowed', why);
+    if (!isPetKind(msg.kind)) return fail('not_for_sale', ERRORS.not_for_sale);
+    const userId = player.userId;
+    if (this.pending.has(userId)) return fail('busy', '앞의 거래를 처리하는 중이에요.');
+    this.pending.add(userId);
+    let r: ShopTradeResult;
+    try {
+      r = await this.host.repo.buyPet(userId, this.host.villageId, msg.requestId, msg.kind);
+    } catch (e) {
+      console.error(`[village ${this.host.villageId}] 반려동물 구매 저장 실패:`, e);
+      return fail('save_failed', '거래를 저장하지 못했어요. 도토리는 그대로예요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.pending.delete(userId);
+    }
+    if (!r.ok) return fail(r.code, ERRORS[r.code] ?? '거래하지 못했어요.');
+    const t = r.trade;
+    this.host.sendProgress(userId, r.progress);
+    if (r.pets) this.host.sendPets?.(userId, r.pets);
+    client.send(EVENT.SHOP_RESULT, {
+      ok: true,
+      requestId: t.requestId,
+      type: 'pet',
+      productId: t.productId,
+      quantity: t.quantity,
+      unitPrice: t.unitPrice,
+      total: t.total,
+      duplicate: t.duplicate,
+      message: `${PETS[msg.kind].emoji} ${PETS[msg.kind].name}를 도토리 ${t.total}개에 데려왔어요. ${PET_SHOP_THANKS}`,
+    } satisfies ShopResultEvent);
+  }
+
+  private emit(userId: string, t: ShopTradeRecord): void {
+    if (t.type === 'pet') return;
     // 실제로 반영된 거래만 (같은 요청 id 를 다시 받은 경우는 이미 한 번 낸 이벤트라 다시 내지 않는다)
     if (!t.duplicate) {
-      const { requestId, type, productId, quantity, unitPrice, total } = t;
+      const { requestId, productId, quantity, unitPrice, total } = t;
+      const type = t.type;
       const event: ShopTradeCompleted = { userId, villageId: this.host.villageId, requestId, type, productId, quantity, unitPrice, total };
       for (const l of this.listeners) {
         try {
@@ -159,7 +214,7 @@ export class ShopSystem {
   }
 }
 
-function describe(type: ShopTradeType, productId: string, quantity: number, total: number): string {
+function describe(type: ShopResultType, productId: string, quantity: number, total: number): string {
   if (type === 'sell') return `${getCollectible(productId)?.name ?? productId} ${quantity}개를 팔고 도토리 ${total}개를 받았어요.`;
   return `가구 ${quantity}개를 도토리 ${total}개에 샀어요. 내 집 꾸미기의 보관함에 넣어 두었어요.`;
 }

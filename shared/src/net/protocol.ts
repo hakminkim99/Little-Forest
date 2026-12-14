@@ -13,6 +13,7 @@ import type { PlayerProgress, VillageSettings } from '../data/progress';
 import type { VillagerId } from '../data/villagers';
 import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/homeFurniture';
 import type { ShopTradeType } from '../data/shop';
+import type { MyPets, PetKind, PetReaction } from '../data/pets';
 import type { QuestId, QuestState } from '../data/quests';
 
 /** Colyseus 방 이름 */
@@ -310,7 +311,36 @@ export const MESSAGE = {
   QUEST_START: 'questStart',
   /** Stage 5-4: 퀘스트 보상 받기 (QuestNpcMessage). 목표를 다 채웠는지는 DB 가 다시 확인한다 */
   QUEST_CLAIM: 'questClaim',
+  /**
+   * 업데이트 6-1A: 포근이에게서 반려동물 사기 (PetBuyMessage). 요청 id·종류만 읽는다 — 가격·잔액은 DB 상품표로.
+   * 결과는 보낸 사람에게만 SHOP_RESULT (type 'pet'), 바뀐 목록은 그 사람의 모든 창에 MY_PETS.
+   */
+  PET_BUY: 'petBuy',
+  /** 업데이트 6-1A: 데리고 다닐 반려동물 고르기 (SetActivePetMessage, null = 모두 쉬기). 가진 것만 고를 수 있다 (DB 확인) */
+  SET_ACTIVE_PET: 'setActivePet',
+  /**
+   * 업데이트 6-1C: 반려동물 쓰다듬기 (PetInteractMessage). 대상 주인의 sessionId 만 읽는다.
+   * 서버가 공간·거리·쿨다운을 확인하고 반응을 골라 같은 공간 사람들에게 PET_REACTION 으로.
+   */
+  PET_INTERACT: 'petInteract',
 } as const;
+
+/** C→S 반려동물 쓰다듬기 (반응 종류는 보내도 읽지 않는다) */
+export interface PetInteractMessage {
+  targetSessionId: string;
+}
+
+/** C→S 반려동물 사기 */
+export interface PetBuyMessage {
+  /** 같은 구매를 두 번 보내도 한 번만 처리되게 하는 요청 id (UUID) */
+  requestId: string;
+  kind: PetKind;
+}
+
+/** C→S 데리고 다닐 반려동물 */
+export interface SetActivePetMessage {
+  kind: PetKind | null;
+}
 
 /** C→S 퀘스트 수락·보상 받기: 누구에게 말했는지만 (questId·progress·reward·userId 는 보내도 읽지 않는다) */
 export interface QuestNpcMessage {
@@ -564,7 +594,33 @@ export const EVENT = {
   QUEST_STATE: 'questState',
   /** Stage 5-4: 퀘스트 수락·보상 결과 (QuestResultEvent) — 요청한 사람에게만 */
   QUEST_RESULT: 'questResult',
+  /** 업데이트 6-1A: 내 반려동물 목록·데리고 다니는 반려동물 (MyPetsEvent) — 나에게만. 입장할 때·사거나 바꿀 때 */
+  MY_PETS: 'myPets',
+  /** 업데이트 6-1A: 데리고 다닐 반려동물 고르기 실패 (PetResultEvent) — 요청한 사람에게만 */
+  PET_RESULT: 'petResult',
+  /** 업데이트 6-1C: 반려동물 반응 (PetReactionEvent) — 그 반려동물과 같은 공간에 있는 사람들에게 */
+  PET_REACTION: 'petReaction',
 } as const;
+
+/** S→C 누군가 반려동물을 쓰다듬었다 (반응은 서버가 고른 것) */
+export interface PetReactionEvent {
+  /** 반려동물 주인의 연결 id */
+  ownerSessionId: string;
+  kind: PetKind;
+  reaction: PetReaction;
+  /** 쓰다듬은 사람 */
+  bySessionId: string;
+  byName: string;
+}
+
+/** S→C 내 반려동물 (DB 에서 읽은 값 그대로) */
+export type MyPetsEvent = MyPets;
+
+/** S→C 반려동물 고르기 결과 (성공이면 MY_PETS 도 함께 온다) */
+export interface PetResultEvent {
+  ok: boolean;
+  message: string;
+}
 
 /** S→C 내 퀘스트 상태 (DB 에서 읽은 값 그대로) */
 export interface QuestStateEvent {
@@ -584,11 +640,15 @@ export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | {
  * 성공하면 바뀐 가방·도토리는 PLAYER_DATA 로 함께 오고, 구매면 새 보관함(storage)이 여기 담긴다.
  * duplicate = 같은 요청 id 가 이미 처리되어 있었음 (두 번째로 바뀐 것은 없음).
  */
+/** 거래 결과의 종류: 판매·가구 구매·반려동물 구매 */
+export type ShopResultType = ShopTradeType | 'pet';
+
 export type ShopResultEvent =
   | {
       ok: true;
       requestId: string;
-      type: ShopTradeType;
+      /** 'pet' = 반려동물 구매 (업데이트 6-1A, productId 는 pet_ 종류) */
+      type: ShopResultType;
       productId: string;
       quantity: number;
       unitPrice: number;
@@ -621,7 +681,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

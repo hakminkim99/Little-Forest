@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { HomeStorageItem, ShopResultEvent, ShopStateEvent, ShopTradeType } from '@little-forest/shared';
+import type { HomeStorageItem, ShopResultEvent, ShopResultType, ShopStateEvent } from '@little-forest/shared';
 
 /**
  * Stage 5-3 도토리 상점 화면 상태.
@@ -9,7 +9,8 @@ import type { HomeStorageItem, ShopResultEvent, ShopStateEvent, ShopTradeType } 
  */
 export interface ShopPending {
   requestId: string;
-  type: ShopTradeType;
+  /** 'pet' = 반려동물 구매 (업데이트 6-1A) */
+  type: ShopResultType;
   productId: string;
   quantity: number;
 }

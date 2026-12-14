@@ -14,6 +14,10 @@ export const AVATAR_MODELS: Record<AnimalKind, ComponentType<AvatarModelProps>> 
   fox: PrimitiveAnimal,
   squirrel: PrimitiveAnimal,
   raccoon: PrimitiveAnimal,
+  tiger: PrimitiveAnimal,
+  elephant: PrimitiveAnimal,
+  kangaroo: PrimitiveAnimal,
+  monkey: PrimitiveAnimal,
 };
 
 /** 머리 위 이름표 높이 */

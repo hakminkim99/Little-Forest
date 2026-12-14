@@ -3,6 +3,7 @@ import { CURRENCY, SHOP_KEEPER_ID, fillQuestName, getQuest, getVillager, questIn
 import { useNetworkStore } from '../net/networkStore';
 import { acceptQuest, claimQuest, closeQuestPanel, nextQuestFromSameVillager } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
+import { useUiStore } from '../store/uiStore';
 import { openShop } from '../shop/shopActions';
 
 /**
@@ -15,7 +16,7 @@ import { openShop } from '../shop/shopActions';
 /** 버튼은 포커스를 가져가지 않는다 (Enter 가 버튼 클릭 + 첫 버튼으로 두 번 눌리지 않도록) */
 const noFocus = (e: MouseEvent) => e.preventDefault();
 
-function ObjectiveList({ quest, current }: { quest: QuestDef; current: PlayerQuest | null }) {
+export function ObjectiveList({ quest, current }: { quest: QuestDef; current: PlayerQuest | null }) {
   return (
     <ul className="quest-objectives">
       {quest.objectives.map((o) => {
@@ -127,9 +128,13 @@ export function QuestPanel() {
   );
 }
 
-/** 진행 중인 퀘스트 (왼쪽 위). 누르면 접고 펼친다 */
+/**
+ * 진행 중인 퀘스트 (왼쪽 위). 제목·목표를 누르면 퀘스트 일지가 '진행 중' 탭으로 열리고,
+ * 옆의 ▴/▾ 버튼으로 접고 펼친다 (업데이트 6-2).
+ */
 export function QuestTracker() {
   const state = useQuestStore((s) => s.state);
+  const openJournal = useUiStore((s) => s.openQuestJournal);
   const [folded, setFolded] = useState(false);
   const current = state?.current ?? null;
   if (!state) return null;
@@ -138,9 +143,9 @@ export function QuestTracker() {
     if (!next) return null;
     const giver = getVillager(next.giver);
     return (
-      <div className="hud-card quest-tracker quest-hint" aria-live="polite">
+      <button type="button" className="hud-card quest-tracker quest-hint" aria-live="polite" aria-label={`${giver?.name ?? '주민'}에게 말을 걸어 보세요. 눌러서 퀘스트 창 열기`} onClick={() => openJournal('available')}>
         📜 {giver?.emoji} {giver?.name}에게 말을 걸어 보세요
-      </div>
+      </button>
     );
   }
   const quest = getQuest(current.questId);
@@ -148,30 +153,27 @@ export function QuestTracker() {
   const ready = current.status === 'ready_to_claim';
   const giver = getVillager(quest.giver);
   return (
-    <button
-      type="button"
-      className={`hud-card quest-tracker${ready ? ' ready' : ''}`}
-      aria-expanded={!folded}
-      aria-label={`진행 중인 부탁: ${quest.title}. 눌러서 ${folded ? '펼치기' : '접기'}`}
-      onClick={() => setFolded((f) => !f)}
-    >
-      <span className="quest-tracker-title">
-        📜 {quest.title} <span className="quest-tracker-fold" aria-hidden>{folded ? '▾' : '▴'}</span>
-      </span>
-      {!folded &&
-        quest.objectives.map((o) => {
-          const n = current.progress[o.id] ?? 0;
-          return (
-            <span key={o.id} className={`quest-tracker-row${n >= o.target ? ' done' : ''}`}>
-              {o.emoji} {o.label} {n} / {o.target}
-            </span>
-          );
-        })}
-      {!folded && ready && (
-        <span className="quest-tracker-row ready">
-          ✅ {giver?.name}에게 돌아가 보고하기
-        </span>
-      )}
-    </button>
+    <div className={`hud-card quest-tracker${ready ? ' ready' : ''}`}>
+      <button type="button" className="quest-tracker-open" aria-label={`진행 중인 부탁: ${quest.title}. 눌러서 퀘스트 창 열기`} onClick={() => openJournal('inProgress')}>
+        <span className="quest-tracker-title">📜 {quest.title}</span>
+        {!folded &&
+          quest.objectives.map((o) => {
+            const n = current.progress[o.id] ?? 0;
+            return (
+              <span key={o.id} className={`quest-tracker-row${n >= o.target ? ' done' : ''}`}>
+                {o.emoji} {o.label} {n} / {o.target}
+              </span>
+            );
+          })}
+        {!folded && ready && (
+          <span className="quest-tracker-row ready">
+            ✅ {giver?.name}에게 돌아가 보고하기
+          </span>
+        )}
+      </button>
+      <button type="button" className="quest-tracker-fold" aria-expanded={!folded} aria-label={folded ? '진행 표시 펼치기' : '진행 표시 접기'} onClick={() => setFolded((f) => !f)}>
+        {folded ? '▾' : '▴'}
+      </button>
+    </div>
   );
 }

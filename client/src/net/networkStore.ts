@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Emote, Species } from '@little-forest/shared';
+import type { Emote, PetKind, Species } from '@little-forest/shared';
 
 /**
  * 연결 상태
@@ -30,6 +30,8 @@ export interface NetPlayer {
   /** 쓰고 있는 가구 id 와 자리 번호 */
   furnitureId: string;
   furnitureSpot: number;
+  /** 업데이트 6-1B: 데리고 다니는 반려동물 ('' = 없음, 서버가 정한 값) */
+  pet: PetKind | '';
   isSelf: boolean;
 }
 

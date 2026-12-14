@@ -9,15 +9,17 @@
  * - 나루(고양이, Stage 5-2): 마을 안내·대화 담당. 다정한 반말로 숲 구경을 권한다
  * - 보리(다람쥐, Stage 5-2): 모으기를 좋아하는 다람쥐. 나중에 퀘스트를 줄 예정 (지금은 대화만)
  * - 포근이(너구리, Stage 5-3): 도토리 상점 주인. 대화가 끝나면 상점을 열 수 있다 (shop.ts)
+ * - 업데이트 6-3A: 호두(호랑이, 씩씩한 척하는 겁쟁이 "~다구!"), 코코(코끼리, 옛이야기 할머니 "~지요, ~하렴"),
+ *   루루(캥거루, 통통 튀는 배달부 "통! 통!"), 망고(원숭이, 과일 좋아하는 장난꾸러기 "우끼끼!")
  */
 import type { CollectibleId, Reward } from './items';
 import type { PlayerProgress } from './progress';
 
-export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun'] as const;
+export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango'] as const;
 export type VillagerId = (typeof VILLAGER_IDS)[number];
 
-/** 주민 모델 종류 (여우·다람쥐·너구리는 주민 전용) */
-export type VillagerSpecies = 'rabbit' | 'bear' | 'fox' | 'cat' | 'squirrel' | 'raccoon';
+/** 주민 모델 종류 (여우·다람쥐·너구리, 업데이트 6-3A 의 호랑이·코끼리·캥거루·원숭이는 주민 전용) */
+export type VillagerSpecies = 'rabbit' | 'bear' | 'fox' | 'cat' | 'squirrel' | 'raccoon' | 'tiger' | 'elephant' | 'kangaroo' | 'monkey';
 
 /** 주민이 가끔 하는 귀여운 행동 (다른 사람에게도 똑같이 보임) */
 export type VillagerAction = '' | 'hop' | 'stretch' | 'spin' | 'wave' | 'happy' | 'sniff' | 'nap';
@@ -115,6 +117,60 @@ export const VILLAGERS: readonly VillagerDef[] = [
     speed: 1.0,
     idleActions: ['wave', 'stretch', 'sniff'],
   },
+  // ── 업데이트 6-3A 새 주민 (자리는 activities.test.ts 의 배치 조건을 모두 통과하는 곳) ──
+  {
+    // 숲속 산책로 입구와 광산 가는 길 사이 (광산은 무섭지만 궁금해서 근처를 서성인다)
+    id: 'hodu',
+    name: '호두',
+    species: 'tiger',
+    emoji: '🐯',
+    personality: '겉으론 씩씩한 척하지만 겁이 많고 다정한 호랑이. "어흥!" 하고 나서 금방 수줍어해요.',
+    color: { id: 'hodu', name: '호박', main: '#f2a03d', belly: '#fff4e2', accent: '#3b2a22' },
+    home: { x: -10.5, z: -9.5 },
+    wanderRadius: 2,
+    speed: 1.4,
+    idleActions: ['stretch', 'wave', 'sniff'],
+  },
+  {
+    // 광장 분수와 연못 사이 (분수를 바라보며 옛이야기를 떠올린다). 느릿느릿 멀리 가지 않는다
+    id: 'coco',
+    name: '코코',
+    species: 'elephant',
+    emoji: '🐘',
+    personality: '차분하고 기억력 좋은 할머니 코끼리. 마을 옛이야기를 들려줘요.',
+    color: { id: 'coco', name: '회청', main: '#a9b4c2', belly: '#e6ebf1', accent: '#f2b8c6' },
+    home: { x: -4.5, z: 6 },
+    wanderRadius: 1.6,
+    speed: 0.8,
+    idleActions: ['stretch', 'nap', 'wave'],
+  },
+  {
+    // 나무다리를 건너 꽃밭 가는 길목의 서쪽 빈터. 배달부라 바쁘게 오간다
+    // (꽃 채집 자리 한가운데에 두면 말을 걸려 해도 꽃 따기가 먼저 잡혀서, 꽃이 없는 쪽에 둔다)
+    id: 'lulu',
+    name: '루루',
+    species: 'kangaroo',
+    emoji: '🦘',
+    personality: '통통 튀는 마을 배달부 캥거루. 주머니에 이것저것 넣고 다녀요.',
+    color: { id: 'lulu', name: '모래', main: '#d2a274', belly: '#f6e3c8', accent: '#7a5236' },
+    home: { x: -2.5, z: 19 },
+    wanderRadius: 1.8,
+    speed: 1.9,
+    idleActions: ['hop', 'wave', 'spin'],
+  },
+  {
+    // 광장 북쪽, 숲길 옆 열매 나무 근처 (사과를 노리고 있다)
+    id: 'mango',
+    name: '망고',
+    species: 'monkey',
+    emoji: '🐵',
+    personality: '과일과 나무 타기를 좋아하는 장난꾸러기 원숭이. 여울과 단짝 라이벌이에요.',
+    color: { id: 'mango', name: '밤색', main: '#9a6a45', belly: '#f3d9b8', accent: '#5a3a26' },
+    home: { x: 3, z: -9 },
+    wanderRadius: 2,
+    speed: 1.7,
+    idleActions: ['hop', 'spin', 'happy'],
+  },
 ];
 
 export function getVillager(id: string): VillagerDef | undefined {
@@ -140,6 +196,11 @@ export const FIRST_GIFTS: Partial<Record<VillagerId, Reward>> = {
   momo: { items: [], currency: 30 },
   gomdol: { items: [{ itemId: 'flower_seed', quantity: 3 }], currency: 0 },
   yeoul: { items: [{ itemId: 'clover', quantity: 1 }], currency: 0 },
+  // 업데이트 6-3A
+  hodu: { items: [], currency: 20 },
+  coco: { items: [{ itemId: 'clover', quantity: 1 }], currency: 0 },
+  lulu: { items: [{ itemId: 'flower_seed', quantity: 2 }], currency: 0 },
+  mango: { items: [{ itemId: 'apple', quantity: 2 }], currency: 0 },
 };
 
 /** 꽃씨가 다 떨어지면 곰돌이 조금 더 준다 */
@@ -305,6 +366,99 @@ const SCRIPTS: Record<VillagerId, Script> = {
     ],
     farewell: ['또 와, {name}!', '천천히 둘러보고 가!'],
   },
+  // ── 업데이트 6-3A ──
+  hodu: {
+    firstMeet: [
+      '어흥! …놀, 놀랐지? 나는 호두라구!',
+      '{name}? 이, 이름 멋지다구…',
+      '이거 받아. 도토리 스무 개야. 친구 된 기념이라구!',
+      '사실 광산은 좀 무섭지만… 같이 가면 괜찮을 것 같다구!',
+    ],
+    greet: {
+      morning: ['어흥! 좋은 아침이라구, {name}!', '아, 아침 운동 중이었다구! 진짜라구!'],
+      day: ['어흥! …아, {name}이었구나. 반갑다구!', '햇볕이 따뜻해서 줄무늬가 반짝반짝하다구!'],
+      evening: ['저녁노을은 내 털 색이랑 똑같다구. 멋지지?', '{name}, 해 지기 전에 집에 가야 한다구… 어, 어두운 게 무서운 건 아니라구!'],
+      night: ['히익! …아, {name}이구나. 놀란 거 아니라구!', '밤 숲은 조용해서… 조금만 같이 있어 줄래? 조금만이라구.'],
+    },
+    again: ['어흥! 또 왔구나, {name}! …사실 기다렸다구.', '또 보니까 기분 좋다구!'],
+    topics: [
+      ['저기 서쪽에 광산 입구 있지? 안은 깜깜하다구…', '그래도 반짝이는 바위를 캐면 광석이 나온대. 언젠가 꼭 들어가 볼 거라구!'],
+      ['숲속 산책로를 한 바퀴 걸으면 다리가 튼튼해진다구.', '나는 매일 걷는다구! …중간에 쉬긴 하지만.'],
+      ['코코 할머니가 그러는데, 내 줄무늬는 용기의 표시래.', '헤헤… 그 말 듣고 조금 용감해졌다구!'],
+      ['망고 녀석이 나무 위에서 갑자기 "우끼!" 하고 소리 질렀다구.', '놀라서 꼬리가 펑 부풀었다구… 비밀이라구!'],
+      ['광장 분수에 동전을 던지면 소원이 이루어진대.', '나는 "겁쟁이가 아니게 해 주세요" 하고 빌 거라구.'],
+    ],
+    farewell: ['어흥! 또 보자구!', '조심해서 가라구, {name}! …진짜 조심하라구!'],
+  },
+  coco: {
+    firstMeet: [
+      '어서 오렴. 나는 코코란다. 이 마을에서 제일 오래 살았지요.',
+      '{name}… 좋은 이름이구나. 잊지 않으마.',
+      '이 네잎클로버는 아주 옛날, 분수가 처음 생기던 날 찾은 거란다. 너에게 주마.',
+      '궁금한 옛이야기가 있으면 언제든 오렴.',
+    ],
+    greet: {
+      morning: ['좋은 아침이구나, {name}. 아침 이슬이 참 곱지요.', '일찍 일어났구나. 부지런한 아이는 복을 받는단다.'],
+      day: ['어서 오렴, {name}. 오늘 해는 유난히 포근하지요.', '천천히 쉬었다 가렴. 바쁠 것 없단다.'],
+      evening: ['노을이 지는구나, {name}. 이맘때면 옛 생각이 나지요.', '저녁 바람이 선선하구나. 감기 조심하렴.'],
+      night: ['늦었구나, {name}. 별을 세다 보면 금방 잠이 온단다.', '밤에는 분수 소리가 더 또렷이 들리지요. 가만히 들어 보렴.'],
+    },
+    again: ['또 왔구나, {name}. 나는 다 기억하고 있단다.', '반갑구나. 할 이야기가 남았던가요?'],
+    topics: [
+      ['옛날 옛적, 이 광장에는 분수 대신 작은 샘이 있었지요.', '마을 동물들이 모여 샘을 넓히고 돌을 쌓아 지금의 분수를 만들었단다.'],
+      ['연못의 비단잉어는 아주 오래 산단다. 나만큼이나 말이지요.', '여울이가 그 잉어를 잡겠다고 매일 연못가에 앉아 있지. 귀엽지요.'],
+      ['서쪽 광산은 옛날에 곰돌이네 할아버지가 처음 찾았단다.', '깊이 들어갈수록 귀한 돌이 나온다는데… 조심해서 다니렴.'],
+      ['포근이의 상점 자리는 원래 도토리를 모아 두던 창고였지요.', '그래서 지금도 도토리를 받는 거란다. 재미있지요?'],
+      ['숲속 산책로의 큰 나무들은 내가 어릴 적에도 이만큼 컸단다.', '나무에게 인사하고 지나가면 그늘을 더 시원하게 해 준다지요.'],
+    ],
+    farewell: ['조심히 가렴, {name}.', '또 오렴. 다음엔 다른 이야기를 해 주마.'],
+  },
+  lulu: {
+    firstMeet: [
+      '통! 통! 안녕! 나 루루! 마을 배달부야!',
+      '{name}! 이름 접수 완료! 통!',
+      '주머니에서… 짠! 꽃씨 두 알! 곰돌 아저씨 텃밭에 심어 봐!',
+      '바쁘다 바빠! 또 봐! 통통!',
+    ],
+    greet: {
+      morning: ['통! 좋은 아침! {name}! 오늘 첫 손님!', '아침 배달 출발! 통통!'],
+      day: ['통! {name}! 점심 배달 중!', '햇볕 좋다! 뛰기 딱 좋아! 통!'],
+      evening: ['통! 저녁 배달 마지막! {name}, 안녕!', '노을! 예뻐! 통통!'],
+      night: ['통… 쉿! 밤이니까 살금살금! {name}!', '야간 배달! 별빛 따라 통통!'],
+    },
+    again: ['통! 또 왔어? {name}! 반가워!', '통통! 방금 봤는데! 또 봐서 좋아!'],
+    topics: [
+      ['나무다리 건너서 꽃밭까지! 하루에 백 번 뛰어! 통!', '다리는 튼튼해! 걱정 마!'],
+      ['주머니 속 보여 줄까? 편지, 꽃잎, 도토리, 그리고… 비밀!', '비밀은 비밀! 통!'],
+      ['모모한테 편지 배달 갔는데! 모모가 사탕 줬어!', '모모 최고! 통통!'],
+      ['곰돌 아저씨 텃밭! 해바라기 피면 나한테 꼭 보여 줘!', '사진 대신 기억해 둘게! 통!'],
+      ['광장 분수! 동전 던지면 소원! 나는 "더 빨리 뛰게 해 주세요"!', '벌써 빠르다고? 헤헤, 더 빨리! 통!'],
+    ],
+    farewell: ['통! 통! 안녕!', '배달 가야 해! 또 봐, {name}! 통!'],
+  },
+  mango: {
+    firstMeet: [
+      '우끼끼! 새 친구다! 나는 망고야!',
+      '{name}? 오~ 나무 타기 잘해? 못 해도 괜찮아! 우끼!',
+      '자, 사과 두 개! 내가 제일 높은 가지에서 땄다구!',
+      '여울이한테는 비밀인데… 내가 낚시보다 사과 따기를 더 잘해! 우끼끼!',
+    ],
+    greet: {
+      morning: ['우끼! 좋은 아침! {name}, 아침밥은 과일이 최고야!', '아침 해 보러 나무 꼭대기까지 올라갔다 왔어! 우끼끼!'],
+      day: ['우끼끼! {name}! 오늘도 사과가 주렁주렁!', '낮잠? 나무 위에서 자면 꿀잠이야! 우끼!'],
+      evening: ['우끼~ 노을 보면 바나나 생각나! 노랗잖아!', '{name}! 저녁 간식 같이 찾으러 갈래? 우끼!'],
+      night: ['우끼… 밤엔 조용히! 나무가 자고 있거든!', '{name}, 별 따러 나무 올라갈래? 농담이야! 우끼끼!'],
+    },
+    again: ['우끼! 또 왔네! 나랑 놀고 싶구나?', '우끼끼! {name}, 또 보니까 반가워!'],
+    topics: [
+      ['나무를 살살 흔들면 사과가 톡! 떨어져. 우끼!', '세게 흔들면 안 돼! 나무가 깜짝 놀라거든!'],
+      ['여울이랑 내기했어! 누가 먼저 열 개 모으나!', '물고기 열 마리 대 사과 열 개! 당연히 내가 이기지! 우끼끼!'],
+      ['숲속 덤불에 산딸기가 숨어 있어. 새콤달콤해!', '빨간 게 보이면 그게 산딸기야! 우끼!'],
+      ['호두는 겁쟁이야! 내가 "우끼!" 하니까 꼬리가 펑!', '…다음엔 살살 놀래 줘야지. 미안하니까. 우끼.'],
+      ['제일 높은 나무에 올라가면 마을이 다 보여!', '분수, 연못, 꽃밭… {name} 집도 보인다! 우끼끼!'],
+    ],
+    farewell: ['우끼끼! 또 놀자!', '바이바이, {name}! 우끼!'],
+  },
 };
 
 /** 지금 가방 상황에 따라 끼어드는 대사 (있으면 이야깃거리 대신) */
@@ -324,6 +478,24 @@ function contextLine(id: VillagerId, have: (item: CollectibleId) => number, gotR
     const fish = have('minnow') + have('crucian');
     if (fish >= 3) return ['킁킁… 너한테서 연못 냄새가 나!', '물고기 많이 잡았구나? 나도 낚시 구경하러 갈래!'];
     if (have('apple') > 0) return ['어? 사과다! 반짝반짝 빨갛다~', '…나 한 입만? 헤헷, 농담이야 농담!'];
+  }
+  // ── 업데이트 6-3A ──
+  if (id === 'hodu') {
+    if (have('gold_ore') > 0) return ['어, 어흥?! 그거 금 광석이라구?!', '광산 깊은 데까지 갔다 온 거야? {name}, 진짜 용감하다구…!'];
+    const ores = have('stone') + have('coal') + have('copper_ore') + have('iron_ore') + have('diamond');
+    if (ores > 0) return ['킁킁… 가방에서 광산 냄새가 난다구!', '광산 다녀왔구나? 안에 무서운 거 없었어? …궁금해서 묻는 거라구!'];
+  }
+  if (id === 'coco') {
+    if (have('silver_coin') > 0) return ['어머나, 은색 동전을 가지고 있구나.', '광장 분수에 던지고 소원을 빌어 보렴. 옛날부터 그렇게 해 왔단다.'];
+    if (have('clover') > 0) return ['네잎클로버를 아직 가지고 있구나.', '행운은 나눌수록 커진단다. 소중히 하렴.'];
+  }
+  if (id === 'lulu') {
+    const flowers = have('tulip') + have('daisy') + have('cosmos') + have('wildflower');
+    if (flowers >= 5) return ['통! 꽃 많다! 배달해 줄까?', '…아, {name} 거구나! 예쁘다! 통통!'];
+  }
+  if (id === 'mango') {
+    if (have('apple') > 0) return ['우끼?! 가방에서 사과 냄새!', '내 나무에서 딴 거지? 괜찮아, 맛있게 먹어! 우끼끼!'];
+    if (have('raspberry') > 0) return ['우끼! 산딸기다! 새콤달콤!', '어디서 찾았어? 나도 알려 줘! 우끼!'];
   }
   return null;
 }

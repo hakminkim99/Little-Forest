@@ -22,6 +22,14 @@ import {
   type QuestResultEvent,
   type QuestStateEvent,
   type ShopResultEvent,
+  type MyPetsEvent,
+  type PetBuyMessage,
+  type PetKind,
+  type PetResultEvent,
+  type SetActivePetMessage,
+  type PetInteractMessage,
+  type PetReactionEvent,
+  isPetKind,
   type ShopStateEvent,
   type ShopTradeMessage,
   type Emote,
@@ -51,6 +59,8 @@ import {
   type VillageInfoEvent,
 } from '@little-forest/shared';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
+import { usePetStore } from '../pets/petStore';
+import { usePetReactionStore } from '../pets/petReactionStore';
 import { useSocialStore } from '../social/socialStore';
 import { GAME_SERVER_URL } from './config';
 import { getAccessToken } from '../auth/supabaseClient';
@@ -89,6 +99,8 @@ interface PlayerView {
   furnitureAction?: string;
   furnitureId?: string;
   furnitureSpot?: number;
+  /** 업데이트 6-1B: 데리고 다니는 반려동물 ('' = 없음) */
+  pet?: string;
 }
 interface VillagerStateView {
   id: string;
@@ -314,6 +326,21 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.SHOP_TRADE, msg);
   }
 
+  /** 업데이트 6-1A: 반려동물 사기. 요청 id·종류만 보낸다 (가격·잔액은 서버·DB 가 정한다) */
+  petBuy(msg: PetBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.PET_BUY, msg);
+  }
+
+  /** 업데이트 6-1A: 데리고 다닐 반려동물 (null = 모두 쉬기) */
+  setActivePet(kind: PetKind | null): boolean {
+    return this.sendIfConnected(MESSAGE.SET_ACTIVE_PET, { kind } satisfies SetActivePetMessage);
+  }
+
+  /** 업데이트 6-1C: 반려동물 쓰다듬기 (주인의 연결 id 만, 반응은 서버가 고른다) */
+  petInteract(targetSessionId: string): boolean {
+    return this.sendIfConnected(MESSAGE.PET_INTERACT, { targetSessionId } satisfies PetInteractMessage);
+  }
+
   garden(plotId: string, action: 'plant' | 'water' | 'harvest'): boolean {
     return this.sendIfConnected(MESSAGE.GARDEN, { plotId, action });
   }
@@ -452,6 +479,8 @@ export class VillageConnection {
     useProgressStore.getState().reset();
     useActivityStore.getState().reset();
     useShopStore.getState().reset();
+    usePetStore.getState().reset();
+    usePetReactionStore.getState().reset();
     useQuestStore.getState().reset();
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
@@ -616,6 +645,17 @@ export class VillageConnection {
       if (!useShopStore.getState().receiveResult(event)) return;
       // 산 가구는 집 꾸미기 보관함에도 바로 보이게 (서버가 보낸 최신 보관함 그대로)
       if (event.ok && event.storage) useHomeStore.setState({ storage: event.storage, storageMissing: false });
+    });
+    // 업데이트 6-1A: 내 반려동물 (나에게만)
+    room.onMessage(EVENT.MY_PETS, (event: MyPetsEvent) => {
+      usePetStore.getState().receive(event);
+    });
+    room.onMessage(EVENT.PET_RESULT, (event: PetResultEvent) => {
+      usePetStore.getState().receiveResult(event);
+    });
+    // 업데이트 6-1C: 같은 공간의 반려동물 반응 (모두에게)
+    room.onMessage(EVENT.PET_REACTION, (event: PetReactionEvent) => {
+      usePetReactionStore.getState().receive(event);
     });
     room.onMessage(EVENT.ACTIVITY_RESULT, (event: ActivityResultEvent) => {
       useActivityStore.getState().receiveResult(event);
@@ -804,6 +844,7 @@ export class VillageConnection {
         furnitureAction,
         furnitureId,
         furnitureSpot,
+        pet: isPetKind(p.pet) ? p.pet : '',
         isSelf,
       });
     });
@@ -835,7 +876,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });

@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, VILLAGERS, WISH, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
+import { GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
 const gather = vi.fn(() => true);
 const throwCoin = vi.fn(() => true);
-vi.mock('../../net/villageConnection', () => ({ getVillageConnection: () => ({ talk, gather, throwCoin, buffers: new Map() }) }));
+const petInteract = vi.fn((_s: string) => true);
+vi.mock('../../net/villageConnection', () => ({ getVillageConnection: () => ({ talk, gather, throwCoin, petInteract, buffers: new Map() }) }));
 vi.mock('../../sound/soundscape', () => ({ playSfx: () => undefined }));
 const memoryStorage = () => {
   const m = new Map<string, string>();
@@ -20,6 +21,7 @@ const { useProgressStore } = await import('../../progress/progressStore');
 const { useUiStore } = await import('../../store/uiStore');
 const { useActivityStore, villagerShown } = await import('../../activity/activityStore');
 const { useNetworkStore } = await import('../../net/networkStore');
+const { petPoses } = await import('../pets/ownerPoses');
 
 useNetworkStore.setState({ status: 'connected', players: [], selfSpace: '' } as never);
 
@@ -127,5 +129,96 @@ describe('광석 바위 (업데이트 3-B)', () => {
     useActivityStore.getState().setGatherDepleted(new Set());
     useNetworkStore.setState({ selfSpace: '' } as never);
     expect(findInteractable(at.x, at.z)?.id ?? '').not.toBe('gather:ore-25');
+  });
+});
+
+describe('반려동물 쓰다듬기 (업데이트 6-1C)', () => {
+  const me = (x: number, z: number, space = '') => ({
+    sessionId: 'me', userId: 'u-me', name: '나', species: 'bear', colorId: 'cocoa', connected: true, emote: '', action: '',
+    space, furnitureAction: '', furnitureId: '', furnitureSpot: 0, pet: 'puppy', isSelf: true, _x: x, _z: z,
+  });
+  const friend = (space = '') => ({
+    sessionId: 'friend', userId: 'u-f', name: '숲지기', species: 'rabbit', colorId: 'snow', connected: true, emote: '', action: '',
+    space, furnitureAction: '', furnitureId: '', furnitureSpot: 0, pet: 'chick', isSelf: false,
+  });
+  /** (x, z) 에 서 있고, 내 반려동물이 바로 옆 (0.8) 에 있다 */
+  function withMyPet(x: number, z: number, space = '') {
+    useNetworkStore.setState({ status: 'connected', players: [me(x, z, space)], selfSpace: space } as never);
+    petPoses.clear();
+    petPoses.set('me', { x: x + 0.8, z });
+  }
+
+  it('다른 대상이 없으면 내 반려동물 "🐶 강아지 쓰다듬기", 친구 반려동물은 주인 이름과 함께. E 로 주인 id 만 보낸다', () => {
+    // 아무 대상도 없는 빈 자리 찾기
+    useNetworkStore.setState({ status: 'connected', players: [], selfSpace: '' } as never);
+    let p: { x: number; z: number } | null = null;
+    for (let gx = -20; gx <= 20 && !p; gx += 1.5) {
+      for (let gz = -20; gz <= 20 && !p; gz += 1.5) {
+        if (!isCircleBlocked(gx, gz) && findInteractable(gx, gz) === null && findInteractable(gx, gz + 3) === null) p = { x: gx, z: gz };
+      }
+    }
+    if (!p) throw new Error('빈 자리가 없음');
+    withMyPet(p.x, p.z);
+    expect(findInteractable(p.x, p.z)).toEqual({ id: 'pet:me', actionLabel: '🐶 강아지 쓰다듬기' });
+    // 멀면 없음
+    petPoses.set('me', { x: p.x + 3, z: p.z });
+    expect(findInteractable(p.x, p.z)).toBeNull();
+    // 친구 반려동물
+    useNetworkStore.setState({ players: [me(p.x, p.z), friend()] } as never);
+    petPoses.set('friend', { x: p.x, z: p.z + 0.5 });
+    const t = findInteractable(p.x, p.z)!;
+    expect(t.actionLabel).toBe('숲지기의 🐥 병아리 쓰다듬기');
+    useUiStore.setState({ interactTarget: t } as never);
+    expect(interactWithCurrentTarget()).toBe(true);
+    expect(petInteract).toHaveBeenLastCalledWith('friend');
+    // 다른 공간(집 안)의 반려동물은 잡히지 않는다
+    useNetworkStore.setState({ players: [me(p.x, p.z), friend('house-sky')] } as never);
+    expect(findInteractable(p.x, p.z)?.id ?? '').not.toBe('pet:friend');
+    petPoses.clear();
+  });
+
+  it('반려동물은 주민 대화·채집·분수·낚시·광산 출구를 가로막지 않는다', () => {
+    // 주민
+    const v = VILLAGERS[0];
+    villagerShown.set(v.id, { x: v.home.x, z: v.home.z });
+    const nearV = standNear(v.home.x, v.home.z, 1.2);
+    withMyPet(nearV.x, nearV.z);
+    petPoses.set('me', { x: nearV.x + 0.1, z: nearV.z }); // 주민보다 훨씬 가까워도
+    expect(findInteractable(nearV.x, nearV.z)?.id).toBe(`villager:${v.id}`);
+    villagerShown.delete(v.id);
+
+    // 채집물
+    const spot = GATHER_SPOTS.find((s) => s.kind === 'mushroom')!;
+    const nearS = standNear(spot.x, spot.z, 0.6);
+    withMyPet(nearS.x, nearS.z);
+    expect(findInteractable(nearS.x, nearS.z)?.id).toBe(`gather:${spot.id}`);
+
+    // 분수
+    const at = { x: PLAZA.x, z: PLAZA.z + (WISH.minDist + WISH.maxDist) / 2 };
+    withMyPet(at.x, at.z);
+    expect(findInteractable(at.x, at.z)?.id ?? '').toMatch(/^wish:/);
+
+    // 낚시 (연못가)
+    let bank: { x: number; z: number } | null = null;
+    for (let a = 0; a < 64 && !bank; a++) {
+      const x = POND.x + Math.cos((a / 64) * Math.PI * 2) * (POND.waterRadius + 0.5);
+      const z = POND.z + Math.sin((a / 64) * Math.PI * 2) * (POND.waterRadius + 0.5);
+      if (canFishFrom(x, z) && !isCircleBlocked(x, z)) bank = { x, z };
+    }
+    expect(bank).not.toBeNull();
+    withMyPet(bank!.x, bank!.z);
+    const fish = findInteractable(bank!.x, bank!.z);
+    expect(fish?.id.startsWith('pet:')).toBe(false);
+
+    // 광산 출구 (동굴 안)
+    const exit = { x: MINE.exit.x, z: MINE.exit.z - 0.6 };
+    withMyPet(exit.x, exit.z, MINE_SPACE);
+    expect(findInteractable(exit.x, exit.z)?.id).toBe('door:mine-exit');
+    // 광산 안 빈 곳에서는 반려동물
+    const inside = { x: MINE.origin.x, z: MINE.origin.z - 5 };
+    withMyPet(inside.x, inside.z, MINE_SPACE);
+    expect(findInteractable(inside.x, inside.z)?.id).toBe('pet:me');
+    petPoses.clear();
+    useNetworkStore.setState({ status: 'connected', players: [], selfSpace: '' } as never);
   });
 });

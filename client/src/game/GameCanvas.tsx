@@ -11,6 +11,7 @@ import { PlacedDecorations } from './world/props/PlacedDecorations';
 import { CameraRig } from './camera/CameraRig';
 import { LocalPlayer } from './player/LocalPlayer';
 import { RemotePlayers } from './player/RemotePlayers';
+import { Pets } from './pets/Pets';
 import { Villagers } from './villagers/Villagers';
 import { ColliderDebug } from './debug/ColliderDebug';
 import { PerfProbe } from './debug/PerfProbe';
@@ -69,6 +70,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       {/* 순서 중요: 캐릭터가 먼저 움직이고 카메라가 같은 프레임에 따라간다 */}
       <LocalPlayer appearance={appearance} />
       <RemotePlayers />
+      {/* 업데이트 6-1B: 데리고 다니는 반려동물 (주인보다 뒤에: 같은 프레임의 주인 위치를 따라간다) */}
+      <Pets />
       {/* 주민은 마을에만 (숨기기만 해서 나왔을 때 그 자리 그대로) */}
       <group visible={!indoors}>
         <Villagers />

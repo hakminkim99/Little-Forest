@@ -79,6 +79,7 @@ const player = (over: Partial<NetPlayer>): NetPlayer => ({
   furnitureAction: '',
   furnitureId: '',
   furnitureSpot: 0,
+  pet: '',
   isSelf: false,
   ...over,
 });

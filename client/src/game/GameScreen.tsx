@@ -21,6 +21,7 @@ import { escapeGuestPanel } from '../net/homeInviteSync';
 import { closeShop, confirmDialogue } from '../shop/shopActions';
 import { closeQuestPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
+import { handleQuestJournalKey } from '../quest/questJournal';
 
 interface GameScreenProps {
   userId: string;
@@ -105,6 +106,9 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           if (code === 'Escape') closeShop();
           return;
         }
+        // 업데이트 6-2 퀘스트 일지: 열려 있으면 Q·Esc 로 닫기만, 닫혀 있으면 Q 로 열기
+        // (다른 창·대화·가구 편집 중에는 열지 않는다. 편집 중 Q 는 keyboardInput 의 가로채기가 먼저 받아 회전만 한다)
+        if (handleQuestJournalKey(code)) return;
         // 가방: B 로 열고 닫기, 열려 있으면 Esc 로 닫기
         if (ui.bagOpen) {
           if (code === 'Escape' || code === 'KeyB') ui.setBagOpen(false);
@@ -146,6 +150,7 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       ui.setInteractTarget(null);
       ui.setAdminOpen(false);
       ui.setBagOpen(false);
+      ui.closeQuestJournal();
       closeShop();
       closeQuestPanel();
       ui.setSceneReady(false);
