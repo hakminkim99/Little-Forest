@@ -3,6 +3,7 @@ import {
   COLLECTIBLES,
   CURRENCY,
   DECORATIONS,
+  PETS,
   checkDecorationSpot,
   getCollectible,
   getDecoration,
@@ -16,8 +17,10 @@ import { useProgressStore } from '../progress/progressStore';
 import { useSocialStore } from '../social/socialStore';
 import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
 import { splitBagSections } from './bagSections';
+import { setActivePet } from '../pets/petActions';
+import { usePetStore } from '../pets/petStore';
 
-type Tab = 'bag' | 'collection' | 'decorations' | 'furniture' | 'settings';
+type Tab = 'bag' | 'collection' | 'decorations' | 'pets' | 'furniture' | 'settings';
 
 /**
  * 가방 창 (B 키). 보이는 값은 모두 서버(DB)가 보내 준 것.
@@ -53,6 +56,7 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
               ['bag', '가방'],
               ['collection', '도감'],
               ['decorations', '장식물'],
+              ['pets', '반려동물'],
               ['furniture', '가구'],
               ['settings', '설정'],
             ] as const
@@ -74,6 +78,8 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
           <CollectionTab />
         ) : shown === 'decorations' ? (
           <DecorationsTab online={online} onPlaced={onClose} />
+        ) : shown === 'pets' ? (
+          <PetsTab online={online} />
         ) : shown === 'furniture' ? (
           <HomeFurnitureTab online={online} onStart={onClose} />
         ) : (
@@ -329,5 +335,49 @@ function SettingsTab() {
         {saving ? '💾 저장하는 중…' : pending ? '⚠️ 아직 서버에 저장하지 못했어요. 다시 연결되면 저장해요.' : '✅ 설정은 계정에 저장돼요 (다른 기기에서도 같아요).'}
       </p>
     </div>
+  );
+}
+
+/** 업데이트 6-1A: 내 반려동물 — 데리고 다닐 한 마리 고르기 (바뀐 값은 서버 답으로만) */
+function PetsTab({ online }: { online: boolean }) {
+  const pets = usePetStore((s) => s.pets);
+  const active = usePetStore((s) => s.activePet);
+  const busy = usePetStore((s) => s.busy);
+  const loaded = usePetStore((s) => s.loaded);
+  const notice = usePetStore((s) => s.notice);
+  if (!loaded) return <p className="admin-empty">{online ? '불러오는 중…' : '마을 서버에 연결되면 볼 수 있어요.'}</p>;
+  if (pets.length === 0) return <p className="admin-empty">아직 함께하는 반려동물이 없어요. 포근이의 상점에서 만나 보세요! 🐾</p>;
+  const disabled = !online || busy;
+  return (
+    <>
+      <p className="admin-hint">데리고 다니는 친구는 한 마리예요. 나머지는 집에서 쉬어요.</p>
+      <ul className="admin-list">
+        {pets.map((p) => {
+          const def = PETS[p.kind];
+          const withMe = active === p.kind;
+          return (
+            <li key={p.kind} className={withMe ? 'bag-row pet-row active' : 'bag-row pet-row'}>
+              <span className="bag-emoji" aria-hidden>
+                {def.emoji}
+              </span>
+              <div className="bag-row-main">
+                <strong>{p.nickname ?? def.name}</strong>
+                <span className="admin-meta">{withMe ? '함께 다니는 중 💕' : '집에서 쉬는 중'}</span>
+              </div>
+              {withMe ? (
+                <button type="button" className="small-button" disabled={disabled} onClick={() => setActivePet(null)}>
+                  집에서 쉬게 하기
+                </button>
+              ) : (
+                <button type="button" className="small-button" disabled={disabled} onClick={() => setActivePet(p.kind)}>
+                  데리고 다니기
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {notice && <p className="shop-notice error">{notice}</p>}
+    </>
   );
 }

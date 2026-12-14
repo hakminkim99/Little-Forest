@@ -4,6 +4,8 @@ import {
   FURNITURE_PRICES,
   FURNITURE_STORAGE_MAX,
   HOME_FURNITURE_KINDS,
+  PETS,
+  PET_KINDS,
   SELLABLE_ITEM_IDS,
   SELL_PRICES,
   SHOP_MAX_SELL,
@@ -15,10 +17,17 @@ import {
 import { HOME_FURNITURE_INFO } from '../game/homeEdit/homeEditModel';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
-import { sendTrade } from '../shop/shopActions';
+import { usePetStore } from '../pets/petStore';
+import { buyPet, sendTrade } from '../shop/shopActions';
 import { useShopStore } from '../shop/shopStore';
 
-type Tab = 'sell' | 'buy';
+type Tab = 'sell' | 'buy' | 'pet';
+
+const SHOP_HINT: Record<Tab, string> = {
+  sell: '모은 채집물을 도토리로 바꿔 줄게!',
+  buy: '산 가구는 내 집 꾸미기의 보관함에 들어가요.',
+  pet: '같은 친구는 한 번만 데려올 수 있어요. 데리고 다닐 친구는 가방에서 골라요.',
+};
 
 /** 가구는 싼 것부터 */
 const FURNITURE_BY_PRICE: HomeFurnitureKind[] = [...HOME_FURNITURE_KINDS].sort((a, b) => FURNITURE_PRICES[a] - FURNITURE_PRICES[b] || a.localeCompare(b));
@@ -56,6 +65,7 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
             [
               ['sell', '채집물 판매'],
               ['buy', '가구 구매'],
+              ['pet', '반려동물 🐾'],
             ] as const
           ).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
@@ -63,9 +73,11 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <div className="shop-list">{tab === 'sell' ? <SellTab disabled={!online || !!pending} /> : <BuyTab disabled={!online || !!pending} />}</div>
+        <div className="shop-list">
+          {tab === 'sell' ? <SellTab disabled={!online || !!pending} /> : tab === 'buy' ? <BuyTab disabled={!online || !!pending} /> : <PetTab disabled={!online || !!pending} />}
+        </div>
         <p className={`shop-notice${notice ? (notice.ok ? ' ok' : ' error') : ''}`} aria-live="polite">
-          {pending ? '포근이가 거래를 확인하는 중이에요…' : (notice?.text ?? (tab === 'sell' ? '모은 채집물을 도토리로 바꿔 줄게!' : '산 가구는 내 집 꾸미기의 보관함에 들어가요.'))}
+          {pending ? '포근이가 거래를 확인하는 중이에요…' : (notice?.text ?? SHOP_HINT[tab])}
         </p>
       </div>
     </div>
@@ -148,6 +160,46 @@ function BuyTab({ disabled }: { disabled: boolean }) {
             </span>
             <button type="button" className="small-button shop-action" disabled={disabled || poor || full} onClick={() => sendTrade('buy', kind, 1)}>
               {pendingId === kind ? '사는 중…' : full ? '가득 참' : poor ? '도토리 부족' : '사기'}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** 업데이트 6-1A: 반려동물 탭. 가진 것은 "함께하는 중" (다시 살 수 없음), 도토리가 모자라면 잠금 (최종 확인은 서버·DB) */
+function PetTab({ disabled }: { disabled: boolean }) {
+  const currency = useProgressStore((s) => s.progress?.currency ?? 0);
+  const owned = usePetStore((s) => s.pets);
+  const loaded = usePetStore((s) => s.loaded);
+  const pendingId = useShopStore((s) => s.pending?.productId);
+  return (
+    <ul className="shop-rows">
+      {PET_KINDS.map((kind) => {
+        const pet = PETS[kind];
+        const have = owned.some((p) => p.kind === kind);
+        const poor = currency < pet.price;
+        return (
+          <li key={kind} className="bag-row shop-row pet-shop-row">
+            <span className="bag-emoji" aria-hidden>
+              {pet.emoji}
+            </span>
+            <div className="bag-row-main">
+              <span className="bag-name">{pet.name}</span>
+              <span className="bag-qty">{pet.description}</span>
+              {!have && poor && <span className="pet-shop-poor">도토리가 조금 모자라요</span>}
+            </div>
+            <span className="shop-price">
+              {CURRENCY.emoji} {pet.price}
+            </span>
+            <button
+              type="button"
+              className="small-button shop-action"
+              disabled={disabled || !loaded || have || poor}
+              onClick={() => buyPet(kind)}
+            >
+              {pendingId === `pet_${kind}` ? '데려오는 중…' : have ? '함께하는 중 💕' : poor ? '도토리 부족' : '데려오기'}
             </button>
           </li>
         );

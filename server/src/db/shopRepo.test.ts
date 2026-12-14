@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { FURNITURE_PRICES, HOME_FURNITURE_KINDS, SELL_PRICES } from '@little-forest/shared';
+import { FURNITURE_PRICES, HOME_FURNITURE_KINDS, PET_PRICES, SELL_PRICES, petProductId, type PetKind } from '@little-forest/shared';
 import { openLocalDatabase } from './pgliteDb';
 import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { shopRepo, type ShopRepo } from './shopRepo';
@@ -56,11 +56,13 @@ beforeAll(async () => {
 });
 
 describe('상품표', () => {
-  it('DB 상품표가 shared 의 가격표와 정확히 같다 (판매 3종 + 가구 13종)', async () => {
+  it('DB 상품표가 shared 의 가격표와 정확히 같다 (판매 14종 + 가구 13종 + 반려동물 5종)', async () => {
     const rows = (await pg.query<{ product_id: string; trade_type: string; unit_price: number }>('select * from public.shop_products order by product_id')).rows;
     const expected = [
       ...Object.entries(SELL_PRICES).map(([id, p]) => ({ product_id: id, trade_type: 'sell', unit_price: p })),
       ...Object.entries(FURNITURE_PRICES).map(([id, p]) => ({ product_id: id, trade_type: 'buy', unit_price: p })),
+      // 업데이트 6-1A: 반려동물 (거래 종류 'pet' → 가구 구매 함수로는 살 수 없다)
+      ...Object.entries(PET_PRICES).map(([kind, p]) => ({ product_id: petProductId(kind as PetKind), trade_type: 'pet', unit_price: p })),
     ].sort((a, b) => a.product_id.localeCompare(b.product_id));
     expect(rows).toEqual(expected);
     expect(rows.filter((r) => r.trade_type === 'buy').map((r) => r.product_id).sort()).toEqual([...HOME_FURNITURE_KINDS].sort());
@@ -229,7 +231,7 @@ describe('보안 (RLS·권한)', () => {
     expect(await qty(u, 'wildflower')).toBe(2);
   });
 
-  it('게임 서버(service_role)는 판매·구매 두 함수만 부를 수 있다 (도우미는 불가)', async () => {
+  it('게임 서버(service_role)는 판매·구매(가구·반려동물) 함수만 부를 수 있다 (도우미는 불가)', async () => {
     const rows = (
       await pg.query<{ name: string; ok: boolean }>(
         `select p.proname as name, has_function_privilege('service_role', p.oid, 'execute') as ok
@@ -239,6 +241,8 @@ describe('보안 (RLS·권한)', () => {
     ).rows;
     expect(rows).toEqual([
       { name: 'lf_shop_buy', ok: true },
+      // 업데이트 6-1A: 반려동물 사기
+      { name: 'lf_shop_buy_pet', ok: true },
       // Stage 5-4: 거래 + 퀘스트 기록을 한 트랜잭션으로 하는 서버 전용 함수
       { name: 'lf_shop_buy_tracked', ok: true },
       { name: 'lf_shop_check', ok: false },

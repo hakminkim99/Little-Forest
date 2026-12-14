@@ -3264,3 +3264,25 @@ div.quest-tracker {
   font-size: 0.7rem;
   line-height: 1;
 }
+
+/* ───────────── 업데이트 6-1A: 반려동물 (상점 탭·가방 탭) ───────────── */
+.pet-shop-poor {
+  font-size: 0.75rem;
+  color: #c0563b;
+}
+
+.admin-list li.bag-row.pet-row .bag-emoji {
+  flex: none;
+  width: 2rem;
+  font-size: 1.5rem;
+  text-align: center;
+}
+
+.admin-list li.bag-row.pet-row .bag-row-main {
+  flex: 1;
+}
+
+.admin-list li.bag-row.pet-row.active {
+  border-color: #f5b98b;
+  background: #fff7ee;
+}

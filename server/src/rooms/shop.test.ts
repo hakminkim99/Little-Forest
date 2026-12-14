@@ -14,6 +14,8 @@ import {
   SHOP_KEEPER_ID,
   SHOP_RANGE,
   isCircleBlocked,
+  type MyPetsEvent,
+  type PetResultEvent,
   type PlayerDataEvent,
   type ShopResultEvent,
   type ShopStateEvent,
@@ -73,19 +75,23 @@ interface Joined {
   data: PlayerDataEvent[];
   states: ShopStateEvent[];
   results: ShopResultEvent[];
+  pets: MyPetsEvent[];
+  petResults: PetResultEvent[];
   left: boolean;
 }
 
 async function join(token: string): Promise<Joined> {
   colyseus.sdk.auth.token = token;
   const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId })) as ClientRoom<any, any>;
-  const j: Joined = { room, data: [], states: [], results: [], left: false };
+  const j: Joined = { room, data: [], states: [], results: [], pets: [], petResults: [], left: false };
   room.onMessage(EVENT.PLAYER_DATA, (e: PlayerDataEvent) => j.data.push(e));
   room.onMessage(EVENT.SHOP_STATE, (e: ShopStateEvent) => j.states.push(e));
   room.onMessage(EVENT.SHOP_RESULT, (e: ShopResultEvent) => j.results.push(e));
+  room.onMessage(EVENT.MY_PETS, (e: MyPetsEvent) => j.pets.push(e));
+  room.onMessage(EVENT.PET_RESULT, (e: PetResultEvent) => j.petResults.push(e));
   room.onMessage('*', () => undefined);
   room.onLeave(() => void (j.left = true));
-  await until(() => room.state?.players !== undefined && j.data.length > 0);
+  await until(() => room.state?.players !== undefined && j.data.length > 0 && j.pets.length > 0);
   return j;
 }
 
@@ -357,6 +363,104 @@ describe('서버가 막는 경우', () => {
     expect(await qty(b.userId, 'mushroom')).toBe(2);
     expect(await owned(b.userId, 'plant')).toBe(0);
     expect(jb.results).toEqual([]);
+    await Promise.all([ja.room.leave(), jb.room.leave()]);
+  });
+});
+
+describe('업데이트 6-1A: 반려동물', () => {
+  async function buyPet(j: Joined, msg: Record<string, unknown>): Promise<ShopResultEvent> {
+    const before = j.results.length;
+    j.room.send(MESSAGE.PET_BUY, msg);
+    await until(() => j.results.length > before);
+    return j.results[j.results.length - 1];
+  }
+  const petsNow = async (u: string) =>
+    (await pg.query<{ k: string }>('select pet_kind as k from public.owned_pets where user_id = $1 order by 1', [u])).rows.map((r) => r.k);
+
+  it('입장하면 내 반려동물(없음)을 받고, 포근이 곁에서 사면 도토리·목록이 서버 값으로 바뀐다', async () => {
+    const m = await newMember('집사', 300);
+    const j = await join(m.token);
+    expect(j.pets[0]).toEqual({ pets: [], activePet: null });
+    await standNearKeeper(j);
+    // 가격·userId 를 넣어 보내도 무시된다
+    const r = await buyPet(j, { requestId: randomUUID(), kind: 'puppy', price: 1, userId: owner.userId });
+    expect(r).toMatchObject({ ok: true, type: 'pet', productId: 'pet_puppy', total: 200, duplicate: false });
+    expect(r.ok && r.message).toContain('새 친구가 생겼네');
+    await until(() => j.pets.length > 1);
+    expect(j.pets.at(-1)).toMatchObject({ pets: [{ kind: 'puppy' }], activePet: 'puppy' });
+    expect(j.data.at(-1)?.progress.currency).toBe(100);
+    expect(await currency(m.userId)).toBe(100);
+    // 도토리가 모자라면 서버(DB)가 거절
+    expect(await buyPet(j, { requestId: randomUUID(), kind: 'kitten' })).toMatchObject({ ok: false, code: 'not_enough_currency' });
+    // 같은 종류는 다시 못 산다 (도토리가 넉넉해도)
+    await pg.query('update public.player_progress set currency = 1000 where user_id = $1', [m.userId]);
+    expect(await buyPet(j, { requestId: randomUUID(), kind: 'puppy' })).toMatchObject({ ok: false, code: 'already_owned' });
+    expect(await currency(m.userId)).toBe(1000);
+    expect(await petsNow(m.userId)).toEqual(['puppy']);
+    await j.room.leave();
+  });
+
+  it('포근이에게서 멀거나 집 안이면 살 수 없고, 없는 종류·잘못된 요청 id 는 처리되지 않는다', async () => {
+    const m = await newMember('멀리', 1000);
+    const j = await join(m.token);
+    await standNearKeeper(j);
+    const p = serverPlayer(j);
+    p.x += SHOP_RANGE + 3;
+    expect(await buyPet(j, { requestId: randomUUID(), kind: 'chick' })).toMatchObject({ ok: false, code: 'not_allowed' });
+    await standNearKeeper(j);
+    expect(await buyPet(j, { requestId: randomUUID(), kind: 'dragon' })).toMatchObject({ ok: false, code: 'not_for_sale' });
+    j.room.send(MESSAGE.PET_BUY, { requestId: 'not-a-uuid', kind: 'chick' });
+    await sleep(250);
+    expect(await petsNow(m.userId)).toEqual([]);
+    expect(await currency(m.userId)).toBe(1000);
+    await j.room.leave();
+  });
+
+  it('가방에서 고르기: 가진 것·null 만, 바뀐 값은 같은 사용자의 모든 창에. 다시 들어와도 그대로', async () => {
+    const m = await newMember('두창', 1000);
+    const a = await join(m.token);
+    await standNearKeeper(a);
+    expect(await buyPet(a, { requestId: randomUUID(), kind: 'hamster' })).toMatchObject({ ok: true });
+    expect(await buyPet(a, { requestId: randomUUID(), kind: 'duckling' })).toMatchObject({ ok: true });
+    await until(() => a.pets.at(-1)?.pets.length === 2);
+    expect(a.pets.at(-1)?.activePet).toBe('hamster');
+
+    const before = a.pets.length;
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: 'duckling' });
+    await until(() => a.pets.length > before);
+    expect(a.pets.at(-1)?.activePet).toBe('duckling');
+
+    // 가지지 않은 반려동물은 거절 (값 그대로)
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: 'kitten' });
+    await until(() => a.petResults.length > 0);
+    expect(a.petResults.at(-1)).toMatchObject({ ok: false });
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: 'dragon' });
+    await until(() => a.petResults.length > 1);
+    expect(a.petResults.at(-1)).toMatchObject({ ok: false });
+
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: null });
+    await until(() => a.pets.at(-1)?.activePet === null);
+    await a.room.leave();
+    await sleep(150);
+
+    const again = await join(m.token);
+    expect(again.pets[0]).toMatchObject({ activePet: null });
+    expect(again.pets[0].pets.map((p) => p.kind)).toEqual(['hamster', 'duckling']);
+    await again.room.leave();
+  });
+
+  it('다른 사람의 반려동물 고르기·구매는 내게 오지 않는다', async () => {
+    const a = await newMember('가', 500);
+    const b = await newMember('나', 500);
+    const ja = await join(a.token);
+    const jb = await join(b.token);
+    await standNearKeeper(ja);
+    const seen = jb.pets.length;
+    expect(await buyPet(ja, { requestId: randomUUID(), kind: 'chick' })).toMatchObject({ ok: true });
+    await sleep(200);
+    expect(jb.pets.length).toBe(seen);
+    expect(jb.results).toEqual([]);
+    expect(await petsNow(b.userId)).toEqual([]);
     await Promise.all([ja.room.leave(), jb.room.leave()]);
   });
 });

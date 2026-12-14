@@ -22,6 +22,11 @@ import {
   type QuestResultEvent,
   type QuestStateEvent,
   type ShopResultEvent,
+  type MyPetsEvent,
+  type PetBuyMessage,
+  type PetKind,
+  type PetResultEvent,
+  type SetActivePetMessage,
   type ShopStateEvent,
   type ShopTradeMessage,
   type Emote,
@@ -51,6 +56,7 @@ import {
   type VillageInfoEvent,
 } from '@little-forest/shared';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
+import { usePetStore } from '../pets/petStore';
 import { useSocialStore } from '../social/socialStore';
 import { GAME_SERVER_URL } from './config';
 import { getAccessToken } from '../auth/supabaseClient';
@@ -314,6 +320,16 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.SHOP_TRADE, msg);
   }
 
+  /** 업데이트 6-1A: 반려동물 사기. 요청 id·종류만 보낸다 (가격·잔액은 서버·DB 가 정한다) */
+  petBuy(msg: PetBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.PET_BUY, msg);
+  }
+
+  /** 업데이트 6-1A: 데리고 다닐 반려동물 (null = 모두 쉬기) */
+  setActivePet(kind: PetKind | null): boolean {
+    return this.sendIfConnected(MESSAGE.SET_ACTIVE_PET, { kind } satisfies SetActivePetMessage);
+  }
+
   garden(plotId: string, action: 'plant' | 'water' | 'harvest'): boolean {
     return this.sendIfConnected(MESSAGE.GARDEN, { plotId, action });
   }
@@ -452,6 +468,7 @@ export class VillageConnection {
     useProgressStore.getState().reset();
     useActivityStore.getState().reset();
     useShopStore.getState().reset();
+    usePetStore.getState().reset();
     useQuestStore.getState().reset();
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
@@ -616,6 +633,13 @@ export class VillageConnection {
       if (!useShopStore.getState().receiveResult(event)) return;
       // 산 가구는 집 꾸미기 보관함에도 바로 보이게 (서버가 보낸 최신 보관함 그대로)
       if (event.ok && event.storage) useHomeStore.setState({ storage: event.storage, storageMissing: false });
+    });
+    // 업데이트 6-1A: 내 반려동물 (나에게만)
+    room.onMessage(EVENT.MY_PETS, (event: MyPetsEvent) => {
+      usePetStore.getState().receive(event);
+    });
+    room.onMessage(EVENT.PET_RESULT, (event: PetResultEvent) => {
+      usePetStore.getState().receiveResult(event);
     });
     room.onMessage(EVENT.ACTIVITY_RESULT, (event: ActivityResultEvent) => {
       useActivityStore.getState().receiveResult(event);

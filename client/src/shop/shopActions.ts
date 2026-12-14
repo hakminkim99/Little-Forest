@@ -1,4 +1,4 @@
-import { SHOP_KEEPER_ID, questInteraction, type ShopTradeType } from '@little-forest/shared';
+import { SHOP_KEEPER_ID, petProductId, questInteraction, type PetKind, type ShopTradeType } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
 import { questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
@@ -93,6 +93,22 @@ export function sendTrade(type: ShopTradeType, productId: string, quantity: numb
   const pending = { requestId: newRequestId(), type, productId, quantity };
   shop.beginTrade(pending);
   if (!getVillageConnection()?.shopTrade(pending)) {
+    shop.abortTrade('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
+    return false;
+  }
+  return true;
+}
+
+/**
+ * 업데이트 6-1A: 반려동물 사기 (한 마리). 요청 id·종류만 보낸다.
+ * 결과는 SHOP_RESULT(type 'pet')로, 바뀐 내 반려동물은 MY_PETS 로 온다.
+ */
+export function buyPet(kind: PetKind): boolean {
+  const shop = useShopStore.getState();
+  if (shop.status !== 'open' || shop.pending) return false;
+  const requestId = newRequestId();
+  shop.beginTrade({ requestId, type: 'pet', productId: petProductId(kind), quantity: 1 });
+  if (!getVillageConnection()?.petBuy({ requestId, kind })) {
     shop.abortTrade('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
     return false;
   }

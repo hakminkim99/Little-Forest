@@ -67,6 +67,8 @@ import {
   type Emote,
   type JoinOptions,
   type PlayerDataEvent,
+  type PetBuyMessage,
+  type PetResultEvent,
   type PlayerProgress,
   type RejectedEvent,
   type SaveStatusEvent,
@@ -104,6 +106,7 @@ import type { HomeRepo } from '../db/homeRepo';
 import type { ShopRepo } from '../db/shopRepo';
 import type { WishRepo } from '../db/wishRepo';
 import type { QuestRepo } from '../db/questRepo';
+import type { PetRepo } from '../db/petRepo';
 import type { PlacedDecorationRow, PlayerRepo } from '../db/playerRepo';
 import { DecorationState, PlayerState, VillageState } from './schema/VillageState';
 import { MovementSystem } from './systems/movementSystem';
@@ -112,6 +115,7 @@ import { Activities, DEFAULT_TIMING, type ActivityTiming } from './systems/activ
 import { PositionSaver } from './systems/positionSaver';
 import { ShopSystem } from './systems/shopSystem';
 import { QuestSystem } from './systems/questSystem';
+import { PetSystem } from './systems/petSystem';
 import { HouseSystem } from './systems/houseSystem';
 import { FurnitureSystem, isSeated } from './systems/furnitureSystem';
 import { VillagerSystem } from './systems/villagerSystem';
@@ -140,6 +144,9 @@ const GatherSchema = z.object({ spotId: z.string().min(1).max(40) });
 // 상점 거래: 이 네 가지만 읽는다 (가격·합계·잔액·userId 등 다른 칸은 버려진다)
 // 퀘스트 수락·보상: 주민 id 만 읽는다 (questId·progress·reward·userId 등은 버려진다)
 const QuestNpcSchema = z.object({ villagerId: z.string().min(1).max(40) });
+// 업데이트 6-1A: 반려동물 (종류가 맞는지는 시스템·DB 가 다시 확인)
+const PetBuySchema = z.object({ requestId: z.string().uuid(), kind: z.string().min(1).max(20) });
+const SetActivePetSchema = z.object({ kind: z.string().min(1).max(20).nullable() });
 const ShopTradeSchema = z.object({
   requestId: z.string().uuid(),
   type: z.enum(['sell', 'buy']),
@@ -252,6 +259,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static wishRepo: WishRepo | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 */
   static questRepo: QuestRepo | null = null;
+  /** 업데이트 6-1A: 내 반려동물 */
+  static petRepo: PetRepo | null = null;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
   static timing: ActivityTiming = DEFAULT_TIMING;
 
@@ -310,6 +319,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private shop: ShopSystem | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
   private quests: QuestSystem | null = null;
+  private pets: PetSystem | null = null;
   /** 내 개인 집 요청: 처리 중인 사용자 (같은 요청이 겹쳐 DB 를 여러 번 부르지 않게) + 마지막 요청 시각 */
   private homeRequestsInFlight = new Set<string>();
   /** 개인 집에 들어가는 중인 사용자 (DB 를 기다리는 동안 겹친 요청 무시) */
@@ -407,6 +417,21 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 거래할 수 없어요.' } satisfies ShopResultEvent);
       }
       void this.shop.trade(client, player, msg).catch((e) => console.error('[shopTrade]', e));
+    }),
+    // ── 업데이트 6-1A: 반려동물 ──
+    [MESSAGE.PET_BUY]: validate(PetBuySchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.shop) {
+        return client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 거래할 수 없어요.' } satisfies ShopResultEvent);
+      }
+      void this.shop.buyPet(client, player, msg as PetBuyMessage).catch((e) => console.error('[petBuy]', e));
+    }),
+    [MESSAGE.SET_ACTIVE_PET]: validate(SetActivePetSchema, (client: Client, { kind }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.pets) return client.send(EVENT.PET_RESULT, { ok: false, message: '지금은 반려동물을 바꿀 수 없어요.' } satisfies PetResultEvent);
+      void this.pets.setActive(client, player, kind).catch((e) => console.error('[setActivePet]', e));
     }),
     [MESSAGE.QUEST_START]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
       const player = this.activePlayer(client);
@@ -548,6 +573,14 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         readStorage: (userId) => (VillageRoom.homeRepo ? this.readStorage(VillageRoom.homeRepo, userId) : Promise.resolve(null)),
         villagerPosition: (id) => this.villagers.position(id),
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendPets: (userId, pets) => this.pets?.publish(userId, pets),
+      });
+    }
+    if (VillageRoom.petRepo) {
+      this.pets = new PetSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.petRepo,
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
       });
     }
     try {
@@ -646,6 +679,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.activities.sendGatherState(client);
     // Stage 5-4: 내 퀘스트 진행 (DB 에서 읽은 최신 값, 나에게만)
     if (this.quests) void this.quests.sendState(client, userId);
+    // 업데이트 6-1A: 내 반려동물 (나에게만)
+    if (this.pets) void this.pets.sendState(client, userId);
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });
   }
 
