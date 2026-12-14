@@ -5,7 +5,7 @@ import { SHOP_KEEPER_ID } from './shop';
 import { getVillager } from './villagers';
 
 describe('주민 연속 퀘스트 정의', () => {
-  it('보리 → 나루 → 포근이 → 포근이 → (업데이트 2) 모모 → 여울 → 곰돌 → 모모 → 여울 → 곰돌, 순서 1~10', () => {
+  it('보리 → 나루 → 포근이 → 포근이 → (업데이트 2) 모모 → 여울 → 곰돌 → 모모 → 여울 → 곰돌 → (업데이트 6-3B) 망고 → 루루 → 호두 → 코코, 순서 1~14', () => {
     expect(QUESTS.map((q) => [q.order, q.id, q.giver])).toEqual([
       [1, 'gather_wildflowers', 'bori'],
       [2, 'gather_forest_materials', 'naru'],
@@ -17,6 +17,10 @@ describe('주민 연속 퀘스트 정의', () => {
       [8, 'momo_fountain_wish', 'momo'],
       [9, 'yeoul_shiny_stones', 'yeoul'],
       [10, 'gomdol_golden_gift', 'gomdol'],
+      [11, 'mango_fruit_basket', 'mango'],
+      [12, 'lulu_delivery_flowers', 'lulu'],
+      [13, 'hodu_brave_miner', 'hodu'],
+      [14, 'coco_old_wish', 'coco'],
     ]);
     for (const q of QUESTS) expect(getVillager(q.giver), q.id).toBeTruthy();
   });
@@ -34,6 +38,10 @@ describe('주민 연속 퀘스트 정의', () => {
       [['wish:*:3'], 40],
       [['gather:copper_ore:5', 'gather:iron_ore:3'], 60],
       [['gather:gold_ore:1'], 80],
+      [['gather:apple:3', 'gather:raspberry:3'], 45],
+      [['gather:cosmos:3', 'gather:wildflower:3'], 45],
+      [['gather:iron_ore:3'], 60],
+      [['wish:*:2'], 50],
     ]);
     // 목표 id 는 퀘스트 안에서 겹치지 않는다
     for (const q of QUESTS) expect(new Set(q.objectives.map((o) => o.id)).size, q.id).toBe(q.objectives.length);
@@ -55,13 +63,27 @@ describe('주민 연속 퀘스트 정의', () => {
     expect(getQuest('yeoul_pond_catch')!.inProgress).toBe('찌가 쑥 들어가면 바로 당겨! 늦으면 도망가!');
     expect(getQuest('gomdol_wood_bundle')!.intro[2]).toBe('걱정 마렴~ 나무는 시간이 지나면 다시 자라니까~');
     expect(getQuest('gomdol_wood_bundle')!.afterClaim).toBe('모모가 광장 분수 얘기를 하던데~ 들어 보렴~');
-    const names: Record<string, string> = { momo: '모모', yeoul: '여울', gomdol: '곰돌' };
-    for (const q of QUESTS.filter((x) => x.order >= 4 && x.order < 10)) {
+    const names: Record<string, string> = { momo: '모모', yeoul: '여울', gomdol: '곰돌', mango: '망고', lulu: '루루', hodu: '호두', coco: '코코' };
+    // 업데이트 6-3B: 10번 곰돌의 끝인사부터 11~13번까지도 다음 주민(망고 → 루루 → 호두 → 코코)을 안내한다
+    for (const q of QUESTS.filter((x) => x.order >= 4 && x.order < QUESTS.length)) {
       const next = QUESTS.find((x) => x.order === q.order + 1)!;
       expect(q.afterClaim, q.id).toContain(names[next.giver]);
     }
     // 곰돌의 대사는 느긋한 "~" 말투
     for (const q of QUESTS.filter((x) => x.giver === 'gomdol')) for (const l of [...q.intro, q.inProgress, q.readyLine]) expect(l, l).toMatch(/~[?!]?$/);
+  });
+});
+
+describe('새 주민 퀘스트 대사 (업데이트 6-3B)', () => {
+  it('주민 말투가 살아 있고, 마지막 퀘스트는 마무리 인사로 끝난다', () => {
+    const lines = (id: string) => { const q = getQuest(id)!; return [...q.intro, q.inProgress, q.readyLine, q.afterClaim].join(' '); };
+    expect(lines('mango_fruit_basket')).toMatch(/우끼/);
+    expect(lines('lulu_delivery_flowers')).toMatch(/통!/);
+    expect(lines('hodu_brave_miner')).toMatch(/다구/);
+    expect(lines('coco_old_wish')).toMatch(/지요|렴/);
+    expect(getQuest('gomdol_golden_gift')!.afterClaim).toContain('망고');
+    expect(getQuest('coco_old_wish')!.afterClaim).toContain('모두');
+    for (const q of QUESTS.filter((x) => x.order >= 11)) for (const l of [...q.intro, q.inProgress, q.readyLine, q.afterClaim]) expect(l.trim().length, q.id).toBeGreaterThan(0);
   });
 });
 
