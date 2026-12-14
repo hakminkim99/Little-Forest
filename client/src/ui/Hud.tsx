@@ -1,3 +1,5 @@
+import { useState, type MouseEvent } from 'react';
+import { loadControlsHelpOpen, saveControlsHelpOpen } from './controlsHelp';
 import { SPECIES_INFO, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { AdminPanel } from '../admin/AdminPanel';
@@ -122,34 +124,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
             </span>
             <span className="player-card-name">{appearance.name}</span>
           </div>
-          <div className="hud-card hud-help">
-            <span>
-              <kbd>W</kbd>
-              <kbd>A</kbd>
-              <kbd>S</kbd>
-              <kbd>D</kbd>/방향키 이동
-            </span>
-            <span>드래그 회전</span>
-            <span>휠 확대·축소</span>
-            <span>
-              <kbd>E</kbd> 대화·낚시·채집
-            </span>
-            <span>
-              <kbd>1</kbd>~<kbd>7</kbd> 감정 표현
-            </span>
-            <span>
-              <kbd>Enter</kbd> 채팅
-            </span>
-            <span>
-              <kbd>B</kbd> 가방
-            </span>
-            <span>
-              <kbd>Q</kbd> 퀘스트
-            </span>
-            <span>
-              <kbd>Esc</kbd> 메뉴
-            </span>
-          </div>
+          <ControlsHelp />
           </div>
         </div>
         <div className="hud-bottom-right">
@@ -213,6 +188,58 @@ function MessageBubble() {
           ✕
         </button>
       </div>
+    </div>
+  );
+}
+
+/** 화면 아래 조작 안내. 버튼으로 접고 펼 수 있다 (접은 상태는 이 기기에 기억) */
+function ControlsHelp() {
+  const [open, setOpen] = useState(loadControlsHelpOpen);
+  const toggle = (e: MouseEvent<HTMLButtonElement>) => {
+    // 버튼에 포커스가 남으면 다음 Enter(채팅)·Space 가 버튼을 또 누르므로 바로 놓는다
+    e.currentTarget.blur();
+    const next = !open;
+    saveControlsHelpOpen(next);
+    setOpen(next);
+  };
+  if (!open) {
+    return (
+      <button type="button" className="hud-card hud-help hud-help-folded" onClick={toggle} aria-expanded={false} aria-label="조작법 펼치기">
+        ⌨️ 조작법 <span aria-hidden>▸</span>
+      </button>
+    );
+  }
+  return (
+    <div className="hud-card hud-help">
+      <button type="button" className="hud-help-toggle" onClick={toggle} aria-expanded aria-label="조작법 접기">
+        <span aria-hidden>◂</span> 접기
+      </button>
+      <span>
+        <kbd>W</kbd>
+        <kbd>A</kbd>
+        <kbd>S</kbd>
+        <kbd>D</kbd>/방향키 이동
+      </span>
+      <span>드래그 회전</span>
+      <span>휠 확대·축소</span>
+      <span>
+        <kbd>E</kbd> 대화·낚시·채집
+      </span>
+      <span>
+        <kbd>1</kbd>~<kbd>7</kbd> 감정 표현
+      </span>
+      <span>
+        <kbd>Enter</kbd> 채팅
+      </span>
+      <span>
+        <kbd>B</kbd> 가방
+      </span>
+      <span>
+        <kbd>Q</kbd> 퀘스트
+      </span>
+      <span>
+        <kbd>Esc</kbd> 메뉴
+      </span>
     </div>
   );
 }
