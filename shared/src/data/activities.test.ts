@@ -453,9 +453,9 @@ describe('나무 베기 (업데이트 4)', () => {
     expect(rollRespawnMsFor('chopTree', () => 0)).toBe(600_000);
   });
 
-  it('도끼질 동작은 2초, 다른 채집은 기존 손 뻗기', () => {
+  it('도끼질 동작은 4초(도끼질 4번), 다른 채집은 기존 손 뻗기', () => {
     expect(gatherActionFor('chopTree')).toEqual({ action: 'chop', ms: CHOP_ACTION_MS });
-    expect(CHOP_ACTION_MS).toBe(2000);
+    expect(CHOP_ACTION_MS).toBe(4000);
     expect(gatherActionFor('flower')).toEqual({ action: 'gather', ms: GATHER_ACTION_MS });
   });
 });

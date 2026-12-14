@@ -43,12 +43,21 @@ export class GatherSystem {
     return this.respawnAt.has(spotId) || this.claimed.has(spotId) ? 'depleted' : 'available';
   }
 
-  /** 나와 있는 장소를 이 요청이 가져간다 (동기라서 같은 장소의 동시 요청은 하나만 성공) */
-  claim(spotId: string): boolean {
+  /**
+   * 나와 있는 장소를 이 요청이 가져간다 (동기라서 같은 장소의 동시 요청은 하나만 성공).
+   * show=false 면 서버 안에서만 맡아 두고 모두의 화면에서는 아직 그대로 둔다 (베는 중인 나무가 미리 쓰러지지 않게).
+   * 그때는 끝난 뒤 showDepleted 로 화면에서 사라지게 한다.
+   */
+  claim(spotId: string, show = true): boolean {
     if (this.availability(spotId) !== 'available') return false;
     this.claimed.add(spotId);
-    this.depleted.set(spotId, true);
+    if (show) this.depleted.set(spotId, true);
     return true;
+  }
+
+  /** claim(spotId, false) 로 맡아 둔 장소를 모두의 화면에서 사라지게 한다 */
+  showDepleted(spotId: string): void {
+    if (this.claimed.has(spotId)) this.depleted.set(spotId, true);
   }
 
   /** 채집 확정: 다시 나타날 시각을 서버가 정한다. 돌려주는 값은 걸리는 시간(ms, 서버 안에서만 쓴다) */

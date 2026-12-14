@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { JUMP_DURATION_MS, JUMP_HEIGHT, JUMP_LAND_SQUASH_MS, type Emote } from '@little-forest/shared';
+import { CHOP_SWINGS, JUMP_DURATION_MS, JUMP_HEIGHT, JUMP_LAND_SQUASH_MS, type Emote } from '@little-forest/shared';
 import { AVATAR_MODELS, AVATAR_TAG_HEIGHT } from './avatarRegistry';
 import type { AvatarMotionRef, FurniturePose, ModelAppearance } from './types';
 import { NameTag } from './NameTag';
@@ -10,6 +10,7 @@ import { ChatBubble } from './ChatBubble';
 import type { ChatBubble as ChatBubbleData } from '../../social/socialStore';
 import { playSfx } from '../../sound/soundscape';
 import { CHOP_SWING_S } from './useAvatarAnimation';
+import { CHOP_HIT_AT } from '../world/props/chopState';
 import { CoinToss } from './CoinToss';
 
 interface AvatarProps {
@@ -248,8 +249,8 @@ function ChopThuds() {
   useFrame(({ clock }) => {
     if (start.current === null) start.current = clock.elapsedTime;
     const since = clock.elapsedTime - start.current;
-    const hitAt = (n: number) => n * CHOP_SWING_S + CHOP_SWING_S * 0.72;
-    if (played.current < 3 && since >= hitAt(played.current)) {
+    const hitAt = (n: number) => n * CHOP_SWING_S + CHOP_SWING_S * CHOP_HIT_AT;
+    if (played.current < CHOP_SWINGS && since >= hitAt(played.current)) {
       played.current += 1;
       playSfx('chop');
     }

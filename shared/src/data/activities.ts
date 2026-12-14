@@ -178,8 +178,13 @@ export const CHOP_BRANCH_COUNT = 10;
 /** 베인 나무가 다시 자라기까지 (서버가 이 범위에서 고르게 무작위로 정한다) */
 export const CHOP_RESPAWN_MIN_MS = 10 * 60_000;
 export const CHOP_RESPAWN_MAX_MS = 30 * 60_000;
-/** 나무 베기 동작 시간 (도끼를 두세 번 휘두른다) */
-export const CHOP_ACTION_MS = 2000;
+/**
+ * 나무 한 그루 베는 시간 (도끼를 4번 휘두른다). 서버는 베기를 시작한 뒤 이 시간이 지나야
+ * 나뭇가지를 주고 나무를 쓰러뜨린다 (중간에 움직이면 멈추고 나무는 그대로).
+ */
+export const CHOP_ACTION_MS = 4000;
+/** 도끼질 횟수 (화면의 흔들림·소리를 맞추는 데 쓴다) */
+export const CHOP_SWINGS = 4;
 
 /** 베인 나무가 다시 자라기까지 걸리는 시간 (ms). random() 은 0 이상 1 미만 */
 export function rollChopRespawnMs(random: Random): number {
