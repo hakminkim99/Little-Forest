@@ -128,7 +128,7 @@ function animate(rig: PetRig, s: PetSim, t: number, bird: boolean) {
   }
 }
 
-const BUBBLE_SIZE = 0.06;
+const BUBBLE_SIZE = 0.085;
 const BUBBLE_SECONDS = 1.8;
 
 /** 업데이트 6-1C: 반려동물 머리 위 반응 말풍선 (💕 또는 울음소리). 잠깐 톡 튀어나왔다가 사라진다 */
