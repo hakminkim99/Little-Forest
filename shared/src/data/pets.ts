@@ -55,7 +55,9 @@ export const PET_FOLLOW_DISTANCE = 1.2;
 /** 따라오는 최대 속도 (플레이어 걷기 4.2 보다 조금 빠르게 → 뒤처지지 않는다) */
 export const PET_SPEED = 4.8;
 /** 이보다 멀어지면 주인 곁으로 바로 옮긴다 (순간이동, 집·광산 출입 등) */
-export const PET_TELEPORT_DISTANCE = 8;
+export const PET_TELEPORT_DISTANCE = 6;
+/** 반려동물이 차지하는 반지름 (충돌체에서 밀어낼 때) */
+export const PET_RADIUS = 0.2;
 /** 쓰다듬기 등 상호작용 거리 */
 export const PET_INTERACT_RANGE = 1.8;
 /** 플레이어 캐릭터 대비 크기 (작게 → 플레이어 동물과 헷갈리지 않게) */

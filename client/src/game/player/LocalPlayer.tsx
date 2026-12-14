@@ -27,6 +27,7 @@ import { useSocialStore } from '../../social/socialStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { findInteractable, localFacing, localPose } from '../interaction/interactables';
 import { localJump } from './localJump';
+import { SELF_POSE_KEY, writeOwnerPose } from '../pets/ownerPoses';
 import { isSpaceTransitioning } from '../space/spaceTransition';
 import { clearFurniturePending } from '../interaction/furniturePending';
 import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
@@ -233,6 +234,8 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     localPose.x = x;
     localPose.z = z;
     localPose.rotY = s.rotY;
+    // 업데이트 6-1B: 내 반려동물이 따라올 위치
+    writeOwnerPose(SELF_POSE_KEY, x, s.drawnY, z, s.rotY, motion.current.speed);
     updateListener(x, z);
 
     // 5) 주변 상호작용 대상 (0.15초마다)

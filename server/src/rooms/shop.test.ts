@@ -463,4 +463,39 @@ describe('업데이트 6-1A: 반려동물', () => {
     expect(await petsNow(b.userId)).toEqual([]);
     await Promise.all([ja.room.leave(), jb.room.leave()]);
   });
+
+  it('업데이트 6-1B: 데리고 다니는 반려동물은 PlayerState.pet 으로 다른 사람 화면에도 간다 (서버만 바꾼다)', async () => {
+    const m = await newMember('산책', 1000);
+    const other = await newMember('구경', 0);
+    const a = await join(m.token);
+    const b = await join(other.token);
+    const petOf = (viewer: Joined, who: Joined) => viewer.room.state.players.get(who.room.sessionId)?.pet;
+    expect(serverPlayer(a).pet).toBe('');
+    await standNearKeeper(a);
+    expect(await buyPet(a, { requestId: randomUUID(), kind: 'puppy' })).toMatchObject({ ok: true });
+    await until(() => petOf(b, a) === 'puppy');
+    expect(petOf(a, a)).toBe('puppy');
+    expect(petOf(a, b)).toBe('');
+
+    // 가방에서 바꾸기 / 쉬게 하기 → 모두에게
+    expect(await buyPet(a, { requestId: randomUUID(), kind: 'kitten' })).toMatchObject({ ok: true });
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: 'kitten' });
+    await until(() => petOf(b, a) === 'kitten');
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: null });
+    await until(() => petOf(b, a) === '');
+    // 가지지 않은 종류로는 못 바꾼다
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: 'duckling' });
+    await until(() => a.petResults.length > 0);
+    expect(petOf(b, a)).toBe('');
+
+    // 다시 들어오면 DB 값으로 (서버가 입장할 때 정한다)
+    a.room.send(MESSAGE.SET_ACTIVE_PET, { kind: 'puppy' });
+    await until(() => petOf(b, a) === 'puppy');
+    await a.room.leave();
+    await sleep(150);
+    const again = await join(m.token);
+    await until(() => petOf(b, again) === 'puppy');
+    expect(serverPlayer(again).pet).toBe('puppy');
+    await Promise.all([again.room.leave(), b.room.leave()]);
+  });
 });

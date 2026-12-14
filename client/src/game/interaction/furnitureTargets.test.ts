@@ -27,7 +27,7 @@ const { useSocialStore } = await import('../../social/socialStore');
 
 type Use = '' | 'sit' | 'lie';
 function player(sessionId: string, space: string, isSelf = false, furnitureAction: Use = '', furnitureId = '', furnitureSpot = 0) {
-  return { sessionId, userId: `u-${sessionId}`, name: sessionId, species: 'rabbit' as const, colorId: 'snow', connected: true, emote: '' as const, action: '', space, furnitureAction, furnitureId, furnitureSpot, isSelf };
+  return { sessionId, userId: `u-${sessionId}`, name: sessionId, species: 'rabbit' as const, colorId: 'snow', connected: true, emote: '' as const, action: '', space, furnitureAction, furnitureId, furnitureSpot, pet: '' as const, isSelf };
 }
 
 const stand = (houseId: string, furnitureId: string, index = 0) => findFurnitureSpot(houseId, furnitureId, index)!.stand;

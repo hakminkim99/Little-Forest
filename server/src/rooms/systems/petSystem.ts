@@ -8,7 +8,7 @@
  * - 반려동물 사기는 상점 거래라 shopSystem.buyPet 에 있다.
  */
 import type { Client } from '@colyseus/core';
-import { EVENT, isPetKind, type MyPets, type MyPetsEvent, type PetResultEvent } from '@little-forest/shared';
+import { EVENT, isPetKind, type MyPets, type MyPetsEvent, type PetKind, type PetResultEvent } from '@little-forest/shared';
 import type { PetRepo } from '../../db/petRepo';
 import type { PlayerState } from '../schema/VillageState';
 
@@ -17,6 +17,8 @@ export interface PetHost {
   repo: PetRepo;
   /** 같은 사용자의 모든 창에 보내기 */
   sendToUser: (userId: string, type: string, payload: unknown) => void;
+  /** 업데이트 6-1B: 그 사람(모든 창)의 캐릭터에 데리고 다니는 반려동물을 표시 (모두에게 동기화) */
+  showPet: (userId: string, kind: PetKind | null) => void;
 }
 
 const ERRORS: Record<string, string> = {
@@ -35,6 +37,7 @@ export class PetSystem {
     try {
       const pets = await this.host.repo.myPets(userId);
       client.send(EVENT.MY_PETS, pets satisfies MyPetsEvent);
+      this.host.showPet(userId, pets.activePet);
       return pets;
     } catch (e) {
       console.error(`[village ${this.host.villageId}] 반려동물 읽기 실패:`, e);
@@ -45,6 +48,7 @@ export class PetSystem {
   /** 사거나 바뀐 뒤: 그 사람의 모든 창에 */
   publish(userId: string, pets: MyPets): void {
     this.host.sendToUser(userId, EVENT.MY_PETS, pets satisfies MyPetsEvent);
+    this.host.showPet(userId, pets.activePet);
   }
 
   async setActive(client: Client, player: PlayerState, kind: unknown): Promise<void> {

@@ -27,6 +27,7 @@ import {
   type PetKind,
   type PetResultEvent,
   type SetActivePetMessage,
+  isPetKind,
   type ShopStateEvent,
   type ShopTradeMessage,
   type Emote,
@@ -95,6 +96,8 @@ interface PlayerView {
   furnitureAction?: string;
   furnitureId?: string;
   furnitureSpot?: number;
+  /** 업데이트 6-1B: 데리고 다니는 반려동물 ('' = 없음) */
+  pet?: string;
 }
 interface VillagerStateView {
   id: string;
@@ -828,6 +831,7 @@ export class VillageConnection {
         furnitureAction,
         furnitureId,
         furnitureSpot,
+        pet: isPetKind(p.pet) ? p.pet : '',
         isSelf,
       });
     });
@@ -859,7 +863,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });

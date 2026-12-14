@@ -44,6 +44,11 @@ export const PlayerState = schema(
     furnitureId: t.string().default(''),
     /** 그 가구의 몇 번 자리인지 (furnitureAction 이 '' 이면 의미 없음) */
     furnitureSpot: t.uint8().default(0),
+    /**
+     * 업데이트 6-1B: 데리고 다니는 반려동물 종류 ('' = 없음). 서버만 바꾼다 (입장할 때 DB 의 active_pet,
+     * 사거나 가방에서 바꿀 때). 반려동물의 위치는 보내지 않는다 — 각 화면이 주인 위치를 보고 따라가게 그린다.
+     */
+    pet: t.string().default(''),
   },
   'PlayerState',
 );

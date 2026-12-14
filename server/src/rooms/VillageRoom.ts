@@ -581,6 +581,11 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         villageId: this.villageId,
         repo: VillageRoom.petRepo,
         sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        showPet: (userId, kind) => {
+          this.state.players.forEach((p) => {
+            if (p.userId === userId) p.pet = kind ?? '';
+          });
+        },
       });
     }
     try {
