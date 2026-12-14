@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.mock('../sound/soundscape', () => ({ playSfx: () => undefined }));
+const memoryStorage = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear(), key: () => null, length: 0 };
+};
+vi.stubGlobal('window', { location: { protocol: 'http:', hostname: 'localhost', origin: 'http://localhost' } });
+vi.stubGlobal('sessionStorage', memoryStorage());
+vi.stubGlobal('localStorage', memoryStorage());
+
+const { GameMenu } = await import('./GameMenu');
+const { SoundTimeSettings } = await import('./SoundSettings');
+const { SettingsTab } = await import('./BagPanel');
+
+const noop = () => undefined;
+
+describe('소리·시간대 설정은 Esc 메뉴에 (업데이트 8)', () => {
+  it('Esc 메뉴에 "소리·시간대" 묶음 버튼이 있고 처음에는 접혀 있다', () => {
+    const html = renderToStaticMarkup(<GameMenu onClose={noop} onEditCharacter={noop} onLogout={noop} onExit={noop} />);
+    expect(html).toContain('소리·시간대');
+    expect(html).toMatch(/aria-expanded="false"[^>]*>🔊 소리·시간대/);
+    expect(html).not.toContain('배경음악 듣기');
+  });
+
+  it('펼치면 효과음·배경음악·음악 크기·시간대가 있다', () => {
+    const html = renderToStaticMarkup(<SoundTimeSettings />);
+    expect(html).toContain('자연 소리·효과음 듣기');
+    expect(html).toContain('배경음악 듣기');
+    expect(html).toContain('음악 크기');
+    expect(html).toContain('type="range"');
+    expect(html).toContain('시간대');
+    expect(html).toContain('🕰️ 자동');
+    expect(html).toContain('계정에 저장돼요');
+  });
+
+  it('가방 설정 탭에는 소리·시간대가 없고 Esc 메뉴로 안내한다 (채팅 설정은 그대로)', () => {
+    const html = renderToStaticMarkup(<SettingsTab />);
+    expect(html).not.toContain('배경음악 듣기');
+    expect(html).not.toContain('자연 소리·효과음 듣기');
+    expect(html).not.toContain('time-mode');
+    expect(html).toContain('채팅창 펼쳐 두기');
+    expect(html).toContain('채팅을 숨긴 친구');
+    expect(html).toContain('소리·시간대');
+  });
+});
