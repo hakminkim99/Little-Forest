@@ -6,7 +6,15 @@ import { palette } from '../theme/palette';
 import { sceneLook } from './dayNight';
 import { StaticMerge } from '../world/StaticMerge';
 
-/** 지평선은 따뜻한 복숭아색, 위로 갈수록 파스텔 하늘색이 되는 하늘 돔 */
+const MOON_POS = [-110, 42, -175] as const;
+const MOON_DIR = new THREE.Vector3(...MOON_POS).normalize();
+const _sunDir = new THREE.Vector3();
+
+/**
+ * 지평선은 따뜻한 복숭아색, 위로 갈수록 파스텔 하늘색이 되는 하늘 돔.
+ * 업데이트 16: 해(밤에는 달) 쪽 하늘에 빛이 부드럽게 번지고(노을 땐 주황빛으로 크게),
+ * 지평선 바로 위에는 얇고 밝은 띠가 생긴다.
+ */
 export function SkyDome() {
   const material = useMemo(
     () =>
@@ -17,6 +25,9 @@ export function SkyDome() {
         uniforms: {
           topColor: { value: new THREE.Color(palette.skyTop) },
           bottomColor: { value: new THREE.Color(palette.skyHorizon) },
+          glowColor: { value: new THREE.Color(palette.sun) },
+          glowStrength: { value: 0 },
+          sunDir: { value: new THREE.Vector3(0, 1, 0) },
         },
         vertexShader: /* glsl */ `
           varying vec3 vDir;
@@ -28,10 +39,26 @@ export function SkyDome() {
         fragmentShader: /* glsl */ `
           uniform vec3 topColor;
           uniform vec3 bottomColor;
+          uniform vec3 glowColor;
+          uniform float glowStrength;
+          uniform vec3 sunDir;
           varying vec3 vDir;
           void main() {
-            float h = clamp(vDir.y * 1.6 + 0.08, 0.0, 1.0);
-            gl_FragColor = vec4(mix(bottomColor, topColor, smoothstep(0.0, 1.0, h)), 1.0);
+            vec3 dir = normalize(vDir);
+            float h = clamp(dir.y * 1.6 + 0.08, 0.0, 1.0);
+            vec3 col = mix(bottomColor, topColor, smoothstep(0.0, 1.0, h));
+            // 해 쪽으로 번지는 빛: 넓게 퍼지는 빛 + 가운데의 작은 빛무리. 지평선 가까울수록 더 넓게
+            float d = max(dot(dir, sunDir), 0.0);
+            float lowSky = 1.0 - smoothstep(0.0, 0.55, dir.y);
+            float wide = pow(d, 6.0) * (0.45 + 0.55 * lowSky);
+            float core = pow(d, 64.0);
+            col = mix(col, glowColor, clamp((wide * 0.85 + core * 0.6) * glowStrength, 0.0, 1.0));
+            // 지평선 바로 위의 밝은 띠
+            float band = exp(-abs(dir.y - 0.02) * 22.0);
+            col += glowColor * band * 0.12 * glowStrength;
+            // 해 바로 둘레는 밝기 1 을 넘겨 빛 번짐(블룸)에서 부드럽게 번지게 (효과가 꺼진 기기에선 그냥 밝은 색)
+            col += glowColor * core * 0.9 * glowStrength;
+            gl_FragColor = vec4(col, 1.0);
             #include <colorspace_fragment>
           }
         `,
@@ -41,8 +68,14 @@ export function SkyDome() {
 
   // 업데이트 7-A: 하늘색은 시간대를 따른다
   useFrame(() => {
-    material.uniforms.topColor.value.copy(sceneLook.skyTop);
-    material.uniforms.bottomColor.value.copy(sceneLook.skyHorizon);
+    const u = material.uniforms;
+    u.topColor.value.copy(sceneLook.skyTop);
+    u.bottomColor.value.copy(sceneLook.skyHorizon);
+    u.glowColor.value.copy(sceneLook.sunGlow);
+    u.glowStrength.value = sceneLook.sunGlowStrength;
+    // 하늘에 보이는 해 위치는 조금 낮게 (지평선 가까이에서 번져야 예쁘다). 밤에는 달 쪽이 밝다
+    _sunDir.set(sceneLook.sunPos.x, sceneLook.sunPos.y * 0.45, sceneLook.sunPos.z).normalize();
+    u.sunDir.value.copy(_sunDir).lerp(MOON_DIR, sceneLook.stars).normalize();
   });
 
   return (
@@ -178,7 +211,7 @@ export function Moon() {
     if (halo.current) halo.current.opacity = k * 0.18;
   });
   return (
-    <group ref={group} position={[-110, 42, -175]} visible={false}>
+    <group ref={group} position={[...MOON_POS]} visible={false}>
       <mesh renderOrder={0}>
         <sphereGeometry args={[8, 20, 14]} />
         <meshBasicMaterial ref={moon} color="#fff3d2" transparent opacity={0} fog={false} depthWrite={false} />

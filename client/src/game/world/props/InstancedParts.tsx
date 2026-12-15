@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { injectSeasonTint, type SeasonTintKind } from '../../environment/seasonLook';
+import { injectSeasonTint, weatherState, type SeasonTintKind } from '../../environment/seasonLook';
 
 export interface PartInstance {
   x: number;
@@ -31,14 +31,44 @@ interface InstancedPartsProps {
 
 /** 모든 흔들리는 풀·나무가 같이 쓰는 시간 값 (SwayClock 이 매 프레임 갱신) */
 const swayTime = { value: 0 };
+/** 업데이트 16: 바람 세기 (맑은 날 1, 비 오는 날엔 더 세게) */
+const windStrength = { value: 1 };
 
 /** 장면에 하나만 두면 된다 */
 export function SwayClock() {
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     swayTime.value = clock.elapsedTime;
+    const want = 1 + weatherState.rain * 0.8 + weatherState.snow * 0.3;
+    windStrength.value += (want - windStrength.value) * Math.min(1, dt * 0.5);
   });
   return null;
 }
+
+/**
+ * 업데이트 16: 바람에 흔들리는 풀·나무.
+ * 각자 살랑이는 움직임에 더해, 큰 바람 물결이 섬을 가로질러 천천히 지나가며 풀밭이 한쪽으로 함께 눕는다.
+ * 계산은 모두 그래픽 카드(정점 셰이더)에서 해서 CPU 비용이 없다. 흔들림은 세상 좌표로 더해서 모든 풀이 같은 쪽으로 눕는다.
+ */
+const WIND_VERTEX = /* glsl */ `
+  vec4 mvPosition = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    mvPosition = instanceMatrix * mvPosition;
+    vec3 swayOrigin = instanceMatrix[3].xyz;
+    float swayScale = length(instanceMatrix[1].xyz);
+  #else
+    vec3 swayOrigin = vec3(0.0);
+    float swayScale = 1.0;
+  #endif
+  // 바람 물결 (북서쪽에서 남동쪽으로 지나간다)
+  float gust = 0.5 + 0.5 * sin(swayOrigin.x * 0.11 + swayOrigin.z * 0.08 - uSwayTime * 0.85);
+  gust *= gust;
+  float swayPhase = uSwayTime * 1.3 + swayOrigin.x * 0.7 + swayOrigin.z * 0.5;
+  float swayK = uSway * uWind * max(position.y + 0.5, 0.0) * swayScale * (0.55 + 1.25 * gust);
+  mvPosition.x += (sin(swayPhase) + gust * 0.9) * swayK;
+  mvPosition.z += (cos(swayPhase * 0.8) * 0.6 + gust * 0.6) * swayK;
+  mvPosition = modelViewMatrix * mvPosition;
+  gl_Position = projectionMatrix * mvPosition;
+`;
 
 /**
  * 같은 모양을 여러 개 그릴 때 쓰는 인스턴싱 메시 (나무 100그루도 그리기 호출 1번).
@@ -63,21 +93,10 @@ export function InstancedParts({
       if (!sway) return;
       shader.uniforms.uSwayTime = swayTime;
       shader.uniforms.uSway = { value: sway };
+      shader.uniforms.uWind = windStrength;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uSwayTime;\nuniform float uSway;')
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          #ifdef USE_INSTANCING
-            vec3 swayOrigin = instanceMatrix[3].xyz;
-          #else
-            vec3 swayOrigin = vec3(0.0);
-          #endif
-          float swayPhase = uSwayTime * 1.3 + swayOrigin.x * 0.7 + swayOrigin.z * 0.5;
-          float swayK = uSway * max(position.y + 0.5, 0.0);
-          transformed.x += sin(swayPhase) * swayK;
-          transformed.z += cos(swayPhase * 0.8) * swayK * 0.6;`,
-        );
+        .replace('#include <common>', '#include <common>\nuniform float uSwayTime;\nuniform float uSway;\nuniform float uWind;')
+        .replace('#include <project_vertex>', WIND_VERTEX);
     },
     [sway, season],
   );
@@ -121,7 +140,7 @@ export function InstancedParts({
         emissive={emissive ?? '#000000'}
         emissiveIntensity={emissiveIntensity ?? 0}
         onBeforeCompile={sway || season ? onBeforeCompile : undefined}
-        customProgramCacheKey={sway || season ? () => `sway-${sway}-${season ?? ''}` : undefined}
+        customProgramCacheKey={sway || season ? () => `wind-${sway}-${season ?? ''}` : undefined}
       />
     </instancedMesh>
   );

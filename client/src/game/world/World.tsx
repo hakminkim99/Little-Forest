@@ -13,6 +13,7 @@ import { Garden } from './places/Garden';
 import { Nature } from './props/Nature';
 import { Decor } from './props/Decor';
 import { Butterflies } from './props/Butterflies';
+import { Fireflies } from './props/Fireflies';
 import { StaticMerge } from './StaticMerge';
 
 /** 건물 id → 색 조합. 새 집을 추가하면 여기에 색을 정해 준다. (집 안도 같은 색을 쓴다) */
@@ -48,6 +49,8 @@ export const World = memo(function World() {
       <Garden />
       <Nature />
       <Butterflies />
+      {/* 업데이트 16: 밤의 반딧불이 */}
+      <Fireflies />
     </group>
   );
 });

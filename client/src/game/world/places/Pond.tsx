@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { createRng, POND } from '@little-forest/shared';
 import { palette, pick } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
+import { injectWaterSparkle, WATER_CACHE_KEY } from '../../environment/waterSparkle';
+
+const waterKey = () => WATER_CACHE_KEY;
 
 /** 각도(도)가 이 범위면 돌을 놓지 않는다: 강이 빠져나가는 쪽, 길이 들어오는 쪽 */
 const OPENINGS_DEG = [
@@ -53,7 +56,8 @@ export function Pond() {
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position-y={0.04} receiveShadow>
         <circleGeometry args={[POND.waterRadius, 28]} />
-        <meshStandardMaterial color={palette.water} emissive={palette.water} emissiveIntensity={0.08} roughness={0.35} />
+        {/* 업데이트 16: 반짝이는 물결 (셰이더를 바꾼 재질이라 StaticMerge 가 합치지 않고 그대로 둔다) */}
+        <meshStandardMaterial color={palette.water} emissive={palette.water} emissiveIntensity={0.08} roughness={0.35} onBeforeCompile={injectWaterSparkle} customProgramCacheKey={waterKey} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position-y={0.042}>
         <circleGeometry args={[POND.waterRadius * 0.6, 24]} />

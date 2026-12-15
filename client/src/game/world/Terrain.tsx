@@ -5,6 +5,7 @@ import { createRng, WORLD } from '@little-forest/shared';
 import { palette } from '../theme/palette';
 import { LowPolyMaterial } from '../theme/materials';
 import { injectSeasonTint } from '../environment/seasonLook';
+import { injectWaterSparkle, WATER_CACHE_KEY } from '../environment/waterSparkle';
 
 /** 업데이트 10: 잔디 윗면도 계절 색 (겨울엔 하얗게) */
 const grassSeason = (shader: THREE.WebGLProgramParametersWithUniforms) => injectSeasonTint(shader, 'grass');
@@ -81,6 +82,8 @@ export function Terrain() {
   );
 }
 
+const waterKey = () => WATER_CACHE_KEY;
+
 function Ocean() {
   const foam = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {
@@ -94,12 +97,13 @@ function Ocean() {
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.85, 0]} receiveShadow>
         <circleGeometry args={[260, 64]} />
-        <LowPolyMaterial color={palette.sea} roughness={0.6} />
+        {/* 업데이트 16: 반짝이는 물결 */}
+        <meshStandardMaterial color={palette.sea} flatShading roughness={0.6} metalness={0} onBeforeCompile={injectWaterSparkle} customProgramCacheKey={waterKey} />
       </mesh>
       {/* 해변 가까운 얕은 바다 */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.83, 0]}>
         <ringGeometry args={[WORLD.BEACH_RADIUS + 0.8, WORLD.BEACH_RADIUS + 9, 72]} />
-        <LowPolyMaterial color={palette.seaShallow} transparent opacity={0.7} roughness={0.6} />
+        <meshStandardMaterial color={palette.seaShallow} flatShading transparent opacity={0.7} roughness={0.6} metalness={0} onBeforeCompile={injectWaterSparkle} customProgramCacheKey={waterKey} />
       </mesh>
       {/* 해변의 하얀 물거품 */}
       <mesh ref={foam} rotation-x={-Math.PI / 2} position={[0, -0.82, 0]}>

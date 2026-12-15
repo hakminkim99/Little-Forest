@@ -6,6 +6,8 @@ import {
   blendLook,
   createLook,
   dominantPhase,
+  duskAmount,
+  duskFor,
   hourOf,
   isTimeMode,
   phaseAt,
@@ -79,6 +81,29 @@ describe('아침·낮·밤 (업데이트 7-A)', () => {
     const half = blendLook(createLook(), phaseWeights(18 + PHASE_FADE_HOURS / 2));
     expect(half.glow).toBeCloseTo(0.5, 6);
     expect(half.sunIntensity).toBeCloseTo((LOOKS.day.sunIntensity + LOOKS.night.sunIntensity) / 2, 6);
+  });
+
+  it('업데이트 16: 자동 모드에서만 해 질 녘(16:30~19:00) 노을빛이 덧칠된다', () => {
+    expect(duskAmount(12)).toBe(0);
+    expect(duskAmount(16.4)).toBe(0);
+    expect(duskAmount(17.6)).toBe(1);
+    expect(duskAmount(19.1)).toBe(0);
+    expect(duskAmount(17)).toBeGreaterThan(0);
+    expect(duskFor('day', 17.6)).toBe(0);
+    expect(duskFor('auto', 17.6)).toBe(1);
+    const noon = blendLook(createLook(), weightsFor('auto', 17.6));
+    const dusk = blendLook(createLook(), weightsFor('auto', 17.6), duskFor('auto', 17.6));
+    // 노을: 지평선이 더 붉고, 해 둘레 빛이 가장 진하고, 해가 낮다
+    expect(dusk.skyHorizon.r - dusk.skyHorizon.b).toBeGreaterThan(noon.skyHorizon.r - noon.skyHorizon.b);
+    expect(dusk.sunGlowStrength).toBe(1);
+    expect(dusk.sunPos.y).toBeLessThan(noon.sunPos.y);
+  });
+
+  it('업데이트 16: 먼 곳 안개는 아침에 가장 가깝고, 빛 번짐은 밤에 가장 세다', () => {
+    const at = (m: 'morning' | 'day' | 'night') => blendLook(createLook(), weightsFor(m, 0));
+    expect(at('morning').fogNear).toBeLessThan(at('day').fogNear);
+    expect(at('night').bloom).toBeGreaterThan(at('day').bloom);
+    for (const m of ['morning', 'day', 'night'] as const) expect(at(m).fogFar).toBeGreaterThan(at(m).fogNear + 50);
   });
 
   it('시각을 분까지 소수로 바꾼다', () => {

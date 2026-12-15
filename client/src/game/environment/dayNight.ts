@@ -88,6 +88,14 @@ export interface SceneLook {
   stars: number;
   /** 가로등·창문 불빛 0..1 */
   glow: number;
+  /** 업데이트 16: 해(달) 쪽 하늘에 번지는 빛 색과 세기 */
+  sunGlow: THREE.Color;
+  sunGlowStrength: number;
+  /** 업데이트 16: 먼 곳 안개가 시작·끝나는 거리 (m) */
+  fogNear: number;
+  fogFar: number;
+  /** 업데이트 16: 밝은 곳에서 빛이 번지는 세기 (빛 번짐 효과가 켜진 기기에서만) */
+  bloom: number;
 }
 
 interface LookDef {
@@ -105,6 +113,11 @@ interface LookDef {
   cloudGlow: number;
   stars: number;
   glow: number;
+  sunGlow: string;
+  sunGlowStrength: number;
+  fogNear: number;
+  fogFar: number;
+  bloom: number;
 }
 
 export const LOOKS: Record<DayPhase, LookDef> = {
@@ -124,6 +137,12 @@ export const LOOKS: Record<DayPhase, LookDef> = {
     cloudGlow: 0.3,
     stars: 0,
     glow: 0,
+    // 아침: 옅은 물안개, 동쪽 하늘이 살구빛으로 번진다
+    sunGlow: '#ffd1a8',
+    sunGlowStrength: 0.55,
+    fogNear: 24,
+    fogFar: 115,
+    bloom: 0.32,
   },
   // 지금까지의 "따뜻한 오후" 그대로
   day: {
@@ -141,6 +160,11 @@ export const LOOKS: Record<DayPhase, LookDef> = {
     cloudGlow: 0.25,
     stars: 0,
     glow: 0,
+    sunGlow: '#fff4dc',
+    sunGlowStrength: 0.35,
+    fogNear: 34,
+    fogFar: 140,
+    bloom: 0.22,
   },
   // 짙은 남색 하늘, 푸르스름한 달빛. 길·캐릭터는 알아볼 수 있을 만큼은 밝게
   night: {
@@ -158,8 +182,55 @@ export const LOOKS: Record<DayPhase, LookDef> = {
     cloudGlow: 0.05,
     stars: 1,
     glow: 1,
+    // 밤: 달 쪽 하늘이 푸르스름하게 밝고, 불빛·반딧불이가 더 많이 번진다
+    sunGlow: '#7d8fd6',
+    sunGlowStrength: 0.4,
+    fogNear: 26,
+    fogFar: 120,
+    bloom: 0.75,
   },
 };
+
+/**
+ * 업데이트 16: 노을. 시간대(아침·낮·밤)를 새로 만들지 않고, 자동 모드일 때 해 질 녘(16:30~19:00)에만
+ * 위 모습 위에 노을빛을 덧칠한다 (음악·안내 문구는 그대로).
+ */
+export const DUSK_LOOK: LookDef = {
+  skyTop: '#6f8fd0',
+  skyHorizon: '#ffb07a',
+  fog: '#f2b9a0',
+  sunColor: '#ffb070',
+  sunIntensity: 1.7,
+  sunPos: [18, 13, -34],
+  hemiSky: '#ffd6bf',
+  hemiGround: '#a7b98a',
+  hemiIntensity: 1.05,
+  ambientIntensity: 0.2,
+  cloudColor: '#ffc2a6',
+  cloudGlow: 0.45,
+  stars: 0,
+  glow: 0.35,
+  sunGlow: '#ff9a5c',
+  sunGlowStrength: 1,
+  fogNear: 26,
+  fogFar: 120,
+  bloom: 0.45,
+};
+
+/** 해 질 녘 노을이 얼마나 짙은지 0..1 (16:30 부터 짙어져 17:30~18:00 가장 짙고, 19:00 에 사라진다) */
+export function duskAmount(hour: number): number {
+  const h = ((hour % 24) + 24) % 24;
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  return smooth(16.5, 17.5, h) * (1 - smooth(18, 19, h));
+}
+
+/** 고정한 시간대면 노을 없음 (고른 모습 그대로), 자동이면 시계를 따른다 */
+export function duskFor(mode: TimeMode, hour: number): number {
+  return mode === 'auto' ? duskAmount(hour) : 0;
+}
 
 export function createLook(): SceneLook {
   return {
@@ -177,15 +248,20 @@ export function createLook(): SceneLook {
     cloudGlow: 0,
     stars: 0,
     glow: 0,
+    sunGlow: new THREE.Color(),
+    sunGlowStrength: 0,
+    fogNear: 0,
+    fogFar: 0,
+    bloom: 0,
   };
 }
 
 const tmp = new THREE.Color();
-const COLOR_KEYS = ['skyTop', 'skyHorizon', 'fog', 'sunColor', 'hemiSky', 'hemiGround', 'cloudColor'] as const;
-const NUMBER_KEYS = ['sunIntensity', 'hemiIntensity', 'ambientIntensity', 'cloudGlow', 'stars', 'glow'] as const;
+const COLOR_KEYS = ['skyTop', 'skyHorizon', 'fog', 'sunColor', 'hemiSky', 'hemiGround', 'cloudColor', 'sunGlow'] as const;
+const NUMBER_KEYS = ['sunIntensity', 'hemiIntensity', 'ambientIntensity', 'cloudGlow', 'stars', 'glow', 'sunGlowStrength', 'fogNear', 'fogFar', 'bloom'] as const;
 
-/** 시간대 비율대로 섞은 모습을 out 에 적는다 */
-export function blendLook(out: SceneLook, w: Record<DayPhase, number>): SceneLook {
+/** 시간대 비율대로 섞은 모습을 out 에 적는다. dusk(0..1)만큼 노을빛을 덧칠한다 */
+export function blendLook(out: SceneLook, w: Record<DayPhase, number>, dusk = 0): SceneLook {
   for (const k of COLOR_KEYS) out[k].setRGB(0, 0, 0);
   for (const k of NUMBER_KEYS) out[k] = 0;
   out.sunPos.set(0, 0, 0);
@@ -203,6 +279,14 @@ export function blendLook(out: SceneLook, w: Record<DayPhase, number>): SceneLoo
     out.sunPos.x += d.sunPos[0] * f;
     out.sunPos.y += d.sunPos[1] * f;
     out.sunPos.z += d.sunPos[2] * f;
+  }
+  if (dusk > 0) {
+    const d = DUSK_LOOK;
+    for (const k of COLOR_KEYS) out[k].lerp(tmp.set(d[k]), dusk);
+    for (const k of NUMBER_KEYS) out[k] += (d[k] - out[k]) * dusk;
+    out.sunPos.x += (d.sunPos[0] - out.sunPos.x) * dusk;
+    out.sunPos.y += (d.sunPos[1] - out.sunPos.y) * dusk;
+    out.sunPos.z += (d.sunPos[2] - out.sunPos.z) * dusk;
   }
   return out;
 }
