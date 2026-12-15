@@ -112,6 +112,6 @@ export const useSocialStore = create<SocialState>()((set, get) => ({
  */
 export function isVisibleLine(event: SocialEvent, muted: string[], selfSessionId: string | null): boolean {
   if (event.sessionId === selfSessionId) return true;
-  if (event.kind === 'chat' || event.kind === 'greet') return !muted.includes(event.userId);
+  if (event.kind === 'chat' || event.kind === 'greet' || event.kind === 'gift') return !muted.includes(event.userId);
   return true;
 }

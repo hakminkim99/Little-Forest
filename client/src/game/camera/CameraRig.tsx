@@ -35,6 +35,10 @@ function adventurePlaceName(x: number, z: number): string {
   return `⚔️ ${ADVENTURE_NAME}${zone ? ` · ${zone.name}` : ''}`;
 }
 const INDOOR_LIMITS = { pitchMin: 0.5, pitchMax: 1.25, distMin: 3.5, distMax: 11.5 };
+/** 업데이트 18: 사진 찍기 모드 — 얼굴 가까이·땅 가까이 낮은 각도까지 */
+const PHOTO_LIMITS = { pitchMin: 0.04, pitchMax: 1.35, distMin: 1.8, distMax: 32 };
+/** 사진 모드 확대·축소 버튼 한 번 */
+const PHOTO_ZOOM_STEP = 0.85;
 
 /**
  * 3인칭 추적 카메라.
@@ -179,6 +183,28 @@ export function CameraRig() {
         v.goalDistance = saved?.distance ?? (isPortrait ? PORTRAIT_DISTANCE : DEFAULT_VIEW.distance);
       }
       snap = true;
+    }
+
+    // 업데이트 18: 사진 찍기 모드는 범위를 넓히고, 끝나면 원래 범위 안으로 되돌린다
+    const baseLimits = indoor ? INDOOR_LIMITS : VILLAGE_LIMITS;
+    const wantLimits = cameraFocus.photoMode ? PHOTO_LIMITS : baseLimits;
+    if (limits.current !== wantLimits) {
+      limits.current = wantLimits;
+      v.goalPitch = THREE.MathUtils.clamp(v.goalPitch, wantLimits.pitchMin, wantLimits.pitchMax);
+      v.goalDistance = THREE.MathUtils.clamp(v.goalDistance, wantLimits.distMin, wantLimits.distMax);
+    }
+    if (cameraFocus.zoomSteps !== 0) {
+      const l = limits.current;
+      v.goalDistance = THREE.MathUtils.clamp(v.goalDistance * PHOTO_ZOOM_STEP ** cameraFocus.zoomSteps, l.distMin, l.distMax);
+      cameraFocus.zoomSteps = 0;
+    }
+    if (cameraFocus.frontRequested) {
+      cameraFocus.frontRequested = false;
+      // 캐릭터 정면 (얼굴이 보이게). 가까운 쪽으로 돌아간다
+      const front = cameraFocus.follow?.rotation.y ?? 0;
+      v.goalYaw = v.yaw + Math.atan2(Math.sin(front - v.yaw), Math.cos(front - v.yaw));
+      v.goalPitch = THREE.MathUtils.clamp(0.28, limits.current.pitchMin, limits.current.pitchMax);
+      v.goalDistance = THREE.MathUtils.clamp(4.2, limits.current.distMin, limits.current.distMax);
     }
 
     if (cameraFocus.resetRequested) {

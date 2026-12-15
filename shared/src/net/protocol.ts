@@ -19,6 +19,7 @@ import type { DailyState, DailyTemplateId } from '../data/dailyQuests';
 import type { CombatMove, SkillId } from '../data/combat';
 import type { MonsterKind } from '../data/monsters';
 import type { Equipment, EquipmentSlot, EquipmentTier } from '../data/equipment';
+import type { BoardPost } from '../data/friends';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -377,6 +378,20 @@ export const MESSAGE = {
   COLLECTION_CLAIM: 'collectionClaim',
   /** 업데이트 10: 이름표에 달 칭호 고르기 (SetTitleMessage, null = 떼기). 받은 칭호만 (DB 확인). 결과 COLLECTION_RESULT */
   SET_TITLE: 'setTitle',
+  /**
+   * 업데이트 18: 가까이 있는 친구에게 선물하기 (SendGiftMessage). 받는 사람은 연결 id 로만 — 사용자 id 는 서버가 정한다.
+   * 거리·공간·아이템·개수는 서버가, 가방에서 빼고 넣기·하루 횟수는 DB(lf_send_gift)가 요청 id 로 한 번만.
+   * 결과는 보낸 사람에게 GIFT_RESULT, 받은 사람에게 GIFT_RECEIVED, 둘의 바뀐 가방은 PLAYER_DATA.
+   */
+  SEND_GIFT: 'sendGift',
+  /** 업데이트 18: 마을 게시판 다시 받기 ({}). 서버가 BOARD_STATE 로 답한다 (입장할 때도 한 번 온다) */
+  BOARD_OPEN: 'boardOpen',
+  /** 업데이트 18: 게시판에 쪽지 붙이기 (BoardPostMessage). 글은 서버가 다듬고, 하루 개수는 DB 가 센다 */
+  BOARD_POST: 'boardPost',
+  /** 업데이트 18: 쪽지 떼기 (BoardPostIdMessage). 붙인 사람이나 마을 관리자만 (DB 확인) */
+  BOARD_DELETE: 'boardDelete',
+  /** 업데이트 18: 쪽지에 하트 누르기·거두기 (BoardPostIdMessage) */
+  BOARD_HEART: 'boardHeart',
 } as const;
 
 /** C→S 요리하기 (의도만 — 재료·결과는 서버·DB 가 정한다) */
@@ -718,6 +733,14 @@ export const EVENT = {
   BOSS_SLAM: 'bossSlam',
   /** 업데이트 17: 보스 안내 한 줄 (BossNoticeEvent) — 받은 사람에게만 (보상을 오늘 이미 받음 등) */
   BOSS_NOTICE: 'bossNotice',
+  /** 업데이트 18: 선물 보내기 결과 (GiftResultEvent) — 보낸 사람에게만 */
+  GIFT_RESULT: 'giftResult',
+  /** 업데이트 18: 선물을 받았다 (GiftReceivedEvent) — 받은 사람에게만 (그 사람의 모든 창) */
+  GIFT_RECEIVED: 'giftReceived',
+  /** 업데이트 18: 마을 게시판 쪽지 목록 (BoardStateEvent) — 입장할 때 나에게, 바뀌면 마을 모두에게 */
+  BOARD_STATE: 'boardState',
+  /** 업데이트 18: 게시판 쓰기 결과 (BoardResultEvent) — 요청한 사람에게만 */
+  BOARD_RESULT: 'boardResult',
 } as const;
 
 /** S→C 보스 땅 쿵 준비: (x, z) 둘레 radius 안이 windupMs 뒤 쿵! */
@@ -864,7 +887,8 @@ export type ShopResultEvent =
 export interface SocialEvent {
   /** 서버가 매기는 일련번호 */
   id: number;
-  kind: 'chat' | 'greet' | 'join' | 'leave';
+  /** gift: 업데이트 18 — 누가 누구에게 선물했는지 (쪽지 내용은 넣지 않는다) */
+  kind: 'chat' | 'greet' | 'join' | 'leave' | 'gift';
   /** 보낸 사람 (join/leave 는 그 사람) */
   userId: string;
   sessionId: string;
@@ -877,12 +901,15 @@ export interface SocialEvent {
   targetUserId?: string;
   targetSessionId?: string;
   targetName?: string;
+  /** gift 로 건넨 것 */
+  itemId?: string;
+  quantity?: number;
   /** 서버 시각 (ms) */
   at: number;
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack' | 'board';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;
@@ -925,3 +952,49 @@ export type SmithStateEvent = { ok: true; equipment: Equipment } | { ok: false; 
 export type SmithResultEvent =
   | { ok: true; requestId: string; slot: EquipmentSlot; tier: EquipmentTier; equipment: Equipment; message: string }
   | { ok: false; requestId: string; code: string; message: string };
+
+// ───────────── 업데이트 18: 친구와 함께 (선물 · 마을 게시판) ─────────────
+
+/** C→S 선물하기. 가격·잔액·사용자 id 를 보내도 읽지 않는다 */
+export interface SendGiftMessage {
+  /** 요청 id (uuid). 같은 id 는 DB 가 한 번만 처리한다 */
+  requestId: string;
+  /** 받는 친구의 연결 id (같은 마을, 가까이 있어야 한다) */
+  targetSessionId: string;
+  itemId: string;
+  quantity: number;
+  /** 짧은 쪽지 (없어도 된다) */
+  note?: string;
+}
+
+export type GiftResultEvent =
+  | { ok: true; requestId: string; message: string; giftsLeftToday: number }
+  | { ok: false; requestId: string; code: string; message: string };
+
+export interface GiftReceivedEvent {
+  fromName: string;
+  fromSessionId: string;
+  itemId: string;
+  quantity: number;
+  note: string;
+  /** 도감에 처음 오른 아이템 */
+  newEntries: string[];
+}
+
+export interface BoardPostMessage {
+  requestId: string;
+  text: string;
+  color: string;
+}
+
+export interface BoardPostIdMessage {
+  postId: string;
+}
+
+export interface BoardStateEvent {
+  posts: BoardPost[];
+}
+
+export type BoardResultEvent =
+  | { ok: true; action: 'post' | 'delete' | 'heart'; requestId?: string; message: string }
+  | { ok: false; action: 'post' | 'delete' | 'heart'; requestId?: string; code: string; message: string };

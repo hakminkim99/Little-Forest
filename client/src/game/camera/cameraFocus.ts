@@ -14,7 +14,21 @@ export const cameraFocus = {
   resetRequested: false,
   /** 집 입장·퇴장 직후: 부드럽게 따라가지 않고 새 자리로 바로 옮긴다 (화면이 어두운 동안) */
   snapRequested: false,
+  /** 업데이트 18: 사진 찍기 모드 — 더 가까이·더 낮게 볼 수 있다 */
+  photoMode: false,
+  /** 사진 모드 확대(+)·축소(-) 요청 단계 (CameraRig 가 읽고 0 으로) */
+  zoomSteps: 0,
+  /** 사진 모드: 캐릭터 정면에서 보기 요청 */
+  frontRequested: false,
 };
+
+export function requestCameraZoom(steps: number) {
+  cameraFocus.zoomSteps += steps;
+}
+
+export function requestCameraFront() {
+  cameraFocus.frontRequested = true;
+}
 
 export function setCameraFollow(target: THREE.Object3D | null) {
   cameraFocus.follow = target;

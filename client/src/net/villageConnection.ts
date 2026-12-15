@@ -15,6 +15,8 @@ import { useSmithStore } from '../smith/smithStore';
 import { useCookingStore } from '../cooking/cookingStore';
 import { toastCookResult } from '../cooking/cookingActions';
 import { useCollectionStore } from '../collection/collectionStore';
+import { useFriendsStore } from '../friends/friendsStore';
+import { toastIfClosed } from '../friends/friendsActions';
 import {
   CLOSE_CODES,
   EVENT,
@@ -85,6 +87,12 @@ import {
   type SmithCraftMessage,
   type CookMessage,
   type CookResultEvent,
+  type BoardPostMessage,
+  type BoardResultEvent,
+  type BoardStateEvent,
+  type GiftReceivedEvent,
+  type GiftResultEvent,
+  type SendGiftMessage,
   type CollectionClaimMessage,
   type SetTitleMessage,
   type CollectionStateEvent,
@@ -439,6 +447,28 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.COOK, msg);
   }
 
+  /** 업데이트 18: 가까운 친구에게 선물 (요청 id·받는 친구의 연결 id·아이템·개수·쪽지만. 거리·가방은 서버·DB) */
+  sendGift(msg: SendGiftMessage): boolean {
+    return this.sendIfConnected(MESSAGE.SEND_GIFT, msg);
+  }
+
+  /** 업데이트 18: 마을 게시판 최신 목록 요청 */
+  boardOpen(): boolean {
+    return this.sendIfConnected(MESSAGE.BOARD_OPEN);
+  }
+
+  boardPost(msg: BoardPostMessage): boolean {
+    return this.sendIfConnected(MESSAGE.BOARD_POST, msg);
+  }
+
+  boardDelete(postId: string): boolean {
+    return this.sendIfConnected(MESSAGE.BOARD_DELETE, { postId });
+  }
+
+  boardHeart(postId: string): boolean {
+    return this.sendIfConnected(MESSAGE.BOARD_HEART, { postId });
+  }
+
   /** 업데이트 10: 도감 보상 받기 */
   collectionClaim(rewardId: string): boolean {
     return this.sendIfConnected(MESSAGE.COLLECTION_CLAIM, { rewardId } satisfies CollectionClaimMessage);
@@ -618,6 +648,7 @@ export class VillageConnection {
     useSmithStore.getState().close();
     useCookingStore.getState().reset();
     useCollectionStore.getState().reset();
+    useFriendsStore.getState().reset();
     useUiStore.getState().setSmithOpen(false);
     useUiStore.getState().setCookOpen(false);
     usePetStore.getState().reset();
@@ -852,6 +883,25 @@ export class VillageConnection {
         const names = event.newEntries.map((id) => getCollectible(id)?.name ?? id).join(', ');
         useSocialStore.getState().toast(`📖 도감에 새로: ${names}`);
       }
+    });
+    // 업데이트 18: 선물 · 마을 게시판
+    room.onMessage(EVENT.GIFT_RESULT, (event: GiftResultEvent) => {
+      if (!useFriendsStore.getState().receiveGiftResult(event)) return;
+      toastIfClosed(Boolean(useFriendsStore.getState().giftOpen), event.ok, event.message);
+    });
+    room.onMessage(EVENT.GIFT_RECEIVED, (event: GiftReceivedEvent) => {
+      useFriendsStore.getState().receiveGift(event);
+      if (event.newEntries.length > 0) {
+        const names = event.newEntries.map((id) => getCollectible(id)?.name ?? id).join(', ');
+        useSocialStore.getState().toast(`📖 도감에 새로: ${names}`);
+      }
+    });
+    room.onMessage(EVENT.BOARD_STATE, (event: BoardStateEvent) => {
+      useFriendsStore.getState().receivePosts(Array.isArray(event.posts) ? event.posts : []);
+    });
+    room.onMessage(EVENT.BOARD_RESULT, (event: BoardResultEvent) => {
+      useFriendsStore.getState().receiveBoardResult(event);
+      toastIfClosed(useFriendsStore.getState().boardOpen, event.ok, event.message);
     });
     room.onMessage(EVENT.COLLECTION_STATE, (event: CollectionStateEvent) => {
       useCollectionStore.getState().receiveState(event);

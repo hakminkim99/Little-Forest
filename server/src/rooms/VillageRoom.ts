@@ -46,6 +46,7 @@ import {
   type SmithStateEvent,
   type CookResultEvent,
   type CollectionResultEvent,
+  type GiftResultEvent,
   fountainRevivePoint,
   DECORATION_REMOVE_RANGE,
   MAX_PLACED_DECORATIONS,
@@ -158,6 +159,8 @@ import { CookingSystem } from './systems/cookingSystem';
 import type { CollectionRepo } from '../db/collectionRepo';
 import { CollectionSystem } from './systems/collectionSystem';
 import { ChatRateLimiter, SocialHistory } from './systems/socialSystem';
+import type { FriendsRepo } from '../db/friendsRepo';
+import { FriendsSystem } from './systems/friendsSystem';
 import { HomeInviteSystem, type HomeInvite } from './systems/homeInviteSystem';
 import { HomeVisitSystem, type HomeVisit } from './systems/homeVisitSystem';
 
@@ -199,6 +202,16 @@ const UseItemSchema = z.object({ requestId: z.string().uuid(), itemId: z.string(
 const CookSchema = z.object({ requestId: z.string().uuid(), recipeId: z.string().min(1).max(40) });
 const CollectionClaimSchema = z.object({ rewardId: z.string().min(1).max(40) });
 const SetTitleSchema = z.object({ titleId: z.string().min(1).max(40).nullable() });
+// 업데이트 18: 선물·게시판 (아이템·개수·글·색은 시스템이 다시 확인한다 — 여기서는 터무니없는 값만 거른다)
+const SendGiftSchema = z.object({
+  requestId: z.string().uuid(),
+  targetSessionId: z.string().min(1).max(64),
+  itemId: z.string().min(1).max(40),
+  quantity: z.number().int().min(1).max(99),
+  note: z.string().max(400).optional(),
+});
+const BoardPostSchema = z.object({ requestId: z.string().uuid(), text: z.string().max(1000), color: z.string().min(1).max(20) });
+const BoardPostIdSchema = z.object({ postId: z.string().min(1).max(64) });
 const CoinShopBuySchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40), quantity: z.number().int().min(1).max(10) });
 const EmptySchema = z.object({}).passthrough();
 const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
@@ -322,6 +335,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static cookingRepo: CookingRepo | null = null;
   /** 업데이트 10: 도감 보상·칭호 (없으면 받을 수 없다) */
   static collectionRepo: CollectionRepo | null = null;
+  /** 업데이트 18: 선물 · 마을 게시판 (없으면 할 수 없다) */
+  static friendsRepo: FriendsRepo | null = null;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
   static timing: ActivityTiming = DEFAULT_TIMING;
 
@@ -389,6 +404,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private consumables: ConsumableSystem | null = null;
   private cooking: CookingSystem | null = null;
   private collection: CollectionSystem | null = null;
+  private friends: FriendsSystem | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
   private quests: QuestSystem | null = null;
   /** 업데이트 8-2: 오늘의 부탁 (dailyQuestRepo 가 없으면 null) */
@@ -548,6 +564,38 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.COLLECTION_RESULT, { ok: false, action: 'title', code: 'unavailable', message: '지금은 칭호를 바꿀 수 없어요.' } satisfies CollectionResultEvent);
       }
       void this.collection.setTitle(client, player, titleId).catch((e) => console.error('[setTitle]', e));
+    }),
+    // ── 업데이트 18: 친구와 함께 (선물 · 마을 게시판) ──
+    [MESSAGE.SEND_GIFT]: validate(SendGiftSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.friends) {
+        return client.send(EVENT.GIFT_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 선물할 수 없어요.' } satisfies GiftResultEvent);
+      }
+      void this.friends.sendGift(client, player, msg).catch((e) => console.error('[sendGift]', e));
+    }),
+    [MESSAGE.BOARD_OPEN]: validate(EmptySchema, (client: Client) => {
+      const player = this.activePlayer(client);
+      if (!player || !this.friends) return;
+      void this.friends.sendState(client, player.userId).catch((e) => console.error('[boardOpen]', e));
+    }),
+    [MESSAGE.BOARD_POST]: validate(BoardPostSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.friends) return this.reject(client, { action: 'board', reason: '지금은 게시판을 쓸 수 없어요.' });
+      void this.friends.post(client, player, msg).catch((e) => console.error('[boardPost]', e));
+    }),
+    [MESSAGE.BOARD_DELETE]: validate(BoardPostIdSchema, (client: Client, { postId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.friends) return this.reject(client, { action: 'board', reason: '지금은 게시판을 쓸 수 없어요.' });
+      void this.friends.remove(client, player, postId).catch((e) => console.error('[boardDelete]', e));
+    }),
+    [MESSAGE.BOARD_HEART]: validate(BoardPostIdSchema, (client: Client, { postId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.friends) return this.reject(client, { action: 'board', reason: '지금은 게시판을 쓸 수 없어요.' });
+      void this.friends.heart(client, player, postId).catch((e) => console.error('[boardHeart]', e));
     }),
     // ── 업데이트 6-1A: 반려동물 ──
     [MESSAGE.PET_BUY]: validate(PetBuySchema, (client: Client, msg) => {
@@ -842,6 +890,19 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         },
       });
     }
+    if (VillageRoom.friendsRepo) {
+      this.friends = new FriendsSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.friendsRepo,
+        now: () => Date.now(),
+        player: (sessionId) => this.state.players.get(sessionId),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        broadcast: (type, payload) => this.broadcast(type, payload),
+        showHeart: (sessionId) => this.setEmote(sessionId, 'heart'),
+        announceGift: (from, to, itemId, quantity) => this.announceGift(from, to, itemId, quantity),
+      });
+    }
     if (VillageRoom.petRepo) {
       this.pets = new PetSystem({
         villageId: this.villageId,
@@ -985,6 +1046,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (this.pets) void this.pets.sendState(client, userId);
     // 업데이트 10: 받은 도감 보상·이름표 칭호 (나에게만 상태, 칭호는 모두에게)
     if (this.collection) void this.collection.sendState(userId);
+    // 업데이트 18: 마을 게시판 쪽지 (나에게만 — 바뀌면 모두에게 다시 온다)
+    if (this.friends) void this.friends.sendState(client, userId).catch((e) => console.error('[board]', e));
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });
   }
 
@@ -1392,6 +1455,30 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     for (const c of this.clients) {
       if (this.state.players.get(c.sessionId)?.space === owner.space) c.send(EVENT.PET_REACTION, event);
     }
+  }
+
+  /**
+   * 업데이트 18: "선물했어요" 한 줄. 인사와 같은 규칙 — 개인 집 안이면 그 집 사람에게만 (기록에 남기지 않음),
+   * 그 밖에는 마을 모두에게. 선물 쪽지 내용은 넣지 않는다 (받은 사람에게만 간다).
+   */
+  private announceGift(from: { sessionId: string; player: PlayerState }, to: { sessionId: string; player: PlayerState }, itemId: string, quantity: number) {
+    const event = {
+      kind: 'gift' as const,
+      ...this.who(from.sessionId, from.player),
+      targetUserId: to.player.userId,
+      targetSessionId: to.sessionId,
+      targetName: to.player.name,
+      itemId,
+      quantity,
+    };
+    if (isHomeSpace(from.player.space)) {
+      const stamped = this.history.stamp(event);
+      for (const c of this.clients) {
+        if (this.state.players.get(c.sessionId)?.space === from.player.space) c.send(EVENT.SOCIAL, stamped);
+      }
+      return;
+    }
+    this.publish(event);
   }
 
   /** 같은 방(=같은 마을) 모두에게 보내고 최근 기록에 남긴다 */

@@ -33,7 +33,9 @@ import { Weather } from './environment/Weather';
 import { Monsters } from './monsters/Monsters';
 import { CombatEffects } from './combat/CombatEffects';
 import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useThree } from '@react-three/fiber';
+import { registerPhotoRenderer } from '../photo/photoCapture';
 
 /**
  * 3D 장면 조립. 부모 요소 크기를 그대로 채우며, 창 크기가 바뀌면 R3F 가 자동으로 캔버스·카메라 비율을 맞춘다.
@@ -122,7 +124,19 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       <AdaptiveQuality antialias={start.antialias} />
       {fx >= 2 && <Bloom antialias={start.antialias} />}
       <SceneReady />
+      {/* 업데이트 18: 사진 찍기 모드가 화면을 복사할 수 있게 */}
+      <PhotoBridge />
       {import.meta.env.DEV && <PerfProbe />}
     </Canvas>
   );
+}
+
+/** 업데이트 18: 사진 찍기 모드에 렌더러를 알려 준다 */
+function PhotoBridge() {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    registerPhotoRenderer(gl);
+    return () => registerPhotoRenderer(null);
+  }, [gl]);
+  return null;
 }

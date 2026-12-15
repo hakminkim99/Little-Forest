@@ -54,6 +54,8 @@ function DecorModel({ kind }: { kind: DecorData['kind'] }) {
       return <LogSeat />;
     case 'lighthouse':
       return <Lighthouse />;
+    case 'noticeBoard':
+      return <NoticeBoard />;
   }
 }
 
@@ -101,6 +103,42 @@ function Lighthouse() {
       <mesh position={[0, 0.95, -0.88]} castShadow>
         <boxGeometry args={[0.5, 0.9, 0.12]} />
         <LowPolyMaterial color={palette.woodDark} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * 업데이트 18: 마을 게시판 — 두 기둥 + 코르크판 + 작은 지붕. 정면(+z)이 광장 가운데를 본다.
+ * 판 위의 알록달록한 쪽지는 실제 쪽지 수에 맞춰 따로 그린다 (NoticeBoardNotes — 여기는 한 번만 합쳐 그리는 부분).
+ */
+function NoticeBoard() {
+  return (
+    <group>
+      {[-0.72, 0.72].map((x) => (
+        <mesh key={x} position={[x, 0.95, 0]} castShadow>
+          <boxGeometry args={[0.12, 1.9, 0.12]} />
+          <LowPolyMaterial color={palette.woodDark} />
+        </mesh>
+      ))}
+      {/* 나무 테두리 + 코르크판 */}
+      <mesh position={[0, 1.3, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.5, 0.95, 0.1]} />
+        <LowPolyMaterial color={palette.wood} />
+      </mesh>
+      <mesh position={[0, 1.3, 0.055]}>
+        <boxGeometry args={[1.36, 0.82, 0.02]} />
+        <LowPolyMaterial color="#d9b07a" />
+      </mesh>
+      {/* 지붕 */}
+      <mesh position={[0, 1.94, 0]} rotation-z={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.2, 0.2, 1.75, 3]} />
+        <LowPolyMaterial color="#c9705e" />
+      </mesh>
+      {/* 앞의 작은 이름판 */}
+      <mesh position={[0, 0.7, 0.07]} castShadow>
+        <boxGeometry args={[0.7, 0.16, 0.05]} />
+        <LowPolyMaterial color={palette.woodLight} />
       </mesh>
     </group>
   );

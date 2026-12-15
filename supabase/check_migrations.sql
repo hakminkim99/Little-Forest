@@ -68,6 +68,9 @@ from (values
      to_regclass('public.cook_recipes') is not null and to_regclass('public.collection_rewards') is not null),
     (23, '20261230000000_forest_boss.sql', '표 boss_rewards (보스 보상) · 함수 lf_boss_reward',
      to_regclass('public.boss_rewards') is not null
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_boss_reward'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_boss_reward')),
+    (24, '20261231000000_friends_gifts_board.sql', '함수 lf_send_gift (선물) · 표 board_posts (마을 게시판)',
+     to_regclass('public.board_posts') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_send_gift'))
 ) as t(n, migration, what, ok)
 order by t.n;
