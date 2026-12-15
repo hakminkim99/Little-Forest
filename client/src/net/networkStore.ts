@@ -32,6 +32,8 @@ export interface NetPlayer {
   furnitureSpot: number;
   /** 업데이트 6-1B: 데리고 다니는 반려동물 ('' = 없음, 서버가 정한 값) */
   pet: PetKind | '';
+  /** 업데이트 10: 이름표 위 칭호 (도감 보상 id, '' = 없음, 서버가 정한 값) */
+  title?: string;
   isSelf: boolean;
 }
 

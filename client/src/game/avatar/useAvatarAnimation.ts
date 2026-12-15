@@ -394,6 +394,8 @@ const ACTION_POSE: Record<string, Pose | undefined> = {
   harvest: 'cheer',
   // 업데이트 8-4: 복숭아·레몬 먹기
   eat: 'eat',
+  // 업데이트 10: 솥 앞에서 요리 — 허리를 숙여 휘휘 젓는 자세 (물 주기 자세를 같이 쓴다)
+  cook: 'water',
   hop: 'hop',
   stretch: 'stretch',
   spin: 'spin',

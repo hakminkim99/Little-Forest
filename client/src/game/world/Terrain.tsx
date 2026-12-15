@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import { createRng, WORLD } from '@little-forest/shared';
 import { palette } from '../theme/palette';
 import { LowPolyMaterial } from '../theme/materials';
+import { injectSeasonTint } from '../environment/seasonLook';
+
+/** 업데이트 10: 잔디 윗면도 계절 색 (겨울엔 하얗게) */
+const grassSeason = (shader: THREE.WebGLProgramParametersWithUniforms) => injectSeasonTint(shader, 'grass');
 
 /** 섬 윗면: 동심원 격자에 잔디색을 조금씩 섞어 칠한 로우폴리 원판 (높이 y = 0) */
 function createIslandTopGeometry(radius: number, rings = 14, segments = 72): THREE.BufferGeometry {
@@ -59,7 +63,7 @@ export function Terrain() {
     <group>
       {/* 잔디 윗면 */}
       <mesh geometry={topGeometry} receiveShadow>
-        <meshStandardMaterial vertexColors flatShading roughness={1} metalness={0} />
+        <meshStandardMaterial vertexColors flatShading roughness={1} metalness={0} onBeforeCompile={grassSeason} customProgramCacheKey={() => 'season-grass'} />
       </mesh>
       {/* 흙 절벽 */}
       <mesh position={[0, -0.7, 0]} receiveShadow>

@@ -51,18 +51,18 @@ export function Nature() {
     <group>
       <SwayClock />
       <InstancedParts geometry={geometries.trunk} items={parts.roundTrunks} color={palette.trunk} />
-      <InstancedParts geometry={geometries.canopy} items={parts.canopies} sway={0.035} />
-      <InstancedParts geometry={geometries.canopyTop} items={parts.canopyTops} sway={0.05} />
+      <InstancedParts geometry={geometries.canopy} items={parts.canopies} sway={0.035} season="leaf" />
+      <InstancedParts geometry={geometries.canopyTop} items={parts.canopyTops} sway={0.05} season="leaf" />
       <InstancedParts geometry={geometries.pineTrunk} items={parts.pineTrunks} color={palette.trunk} />
-      <InstancedParts geometry={geometries.pineCone1} items={parts.pine1} sway={0.02} />
-      <InstancedParts geometry={geometries.pineCone2} items={parts.pine2} sway={0.03} />
-      <InstancedParts geometry={geometries.pineCone3} items={parts.pine3} sway={0.045} />
+      <InstancedParts geometry={geometries.pineCone1} items={parts.pine1} sway={0.02} season="pine" />
+      <InstancedParts geometry={geometries.pineCone2} items={parts.pine2} sway={0.03} season="pine" />
+      <InstancedParts geometry={geometries.pineCone3} items={parts.pine3} sway={0.045} season="pine" />
       <InstancedParts geometry={geometries.rock} items={parts.rocks} />
-      <InstancedParts geometry={geometries.bush} items={parts.bushes} sway={0.025} />
+      <InstancedParts geometry={geometries.bush} items={parts.bushes} sway={0.025} season="leaf" />
       <InstancedParts geometry={geometries.stump} items={parts.stumps} color={palette.wood} />
       <InstancedParts geometry={geometries.stem} items={parts.stems} color={palette.stem} castShadow={false} sway={0.12} />
       <InstancedParts geometry={geometries.bloom} items={parts.blooms} castShadow={false} emissive="#ffffff" emissiveIntensity={0.05} sway={0.1} />
-      <InstancedParts geometry={geometries.tuft} items={parts.tufts} color={palette.tuft} castShadow={false} sway={0.15} />
+      <InstancedParts geometry={geometries.tuft} items={parts.tufts} color={palette.tuft} castShadow={false} sway={0.15} season="grass" />
       <InstancedParts geometry={geometries.mushroomStem} items={parts.mushroomStems} color={palette.mushroomStem} />
       <InstancedParts geometry={geometries.mushroomCap} items={parts.mushroomCaps} />
       {/* 딸 수 있는 꽃·열매·도토리·솔방울 (내가 딴 것은 다시 자랄 때까지 숨김) */}

@@ -40,6 +40,9 @@ import {
   withJosa,
   PETS,
   PET_INTERACT_RANGE,
+  gameTimeAt,
+  isNearKitchen,
+  kitchenPotPoint,
   type GardenSeedId,
   type VillagerId,
 } from '@little-forest/shared';
@@ -57,6 +60,11 @@ import { isSpaceTransitioning, runSpaceTransition } from '../space/spaceTransiti
 import { FURNITURE_PREFIX, STAND_TARGET, furnitureTarget, parseFurnitureTarget, type TakenSeat } from './furnitureTargets';
 import { isFurniturePending, markFurniturePending } from './furniturePending';
 import { petPoses } from '../pets/ownerPoses';
+import { openKitchen } from '../../cooking/cookingActions';
+import { serverNow } from '../environment/gameClock';
+
+/** 업데이트 10: 모닥불 부엌 솥 */
+const KITCHEN_TARGET = 'kitchen:pot';
 
 /**
  * 상호작용할 수 있는 것들의 목록.
@@ -269,6 +277,16 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
       bestDist = WISH_PRIORITY_DIST;
     }
 
+    // 업데이트 10: 모닥불 부엌 솥 앞 → 요리하기
+    if (isNearKitchen(x, z)) {
+      const p = kitchenPotPoint();
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < bestDist) {
+        best = { id: KITCHEN_TARGET, actionLabel: '요리하기 🍳' };
+        bestDist = d;
+      }
+    }
+
     // 주민 (가장 우선 — 말을 걸 수 있는 거리면)
     for (const v of VILLAGERS) {
       const pos = villagerShown.get(v.id);
@@ -413,6 +431,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(FISH_PREFIX)) return fish(target.id.slice(FISH_PREFIX.length));
   if (target.id.startsWith(GATHER_PREFIX)) return gather(target.id.slice(GATHER_PREFIX.length));
   if (target.id.startsWith(WISH_PREFIX)) return throwCoin(target.id);
+  if (target.id === KITCHEN_TARGET) return openKitchen();
   if (target.id.startsWith(GARDEN_PREFIX)) {
     const [plotId, action] = target.id.slice(GARDEN_PREFIX.length).split(':');
     return gardenAction(plotId, action);
@@ -536,7 +555,8 @@ function offline(): false {
 
 function talkTo(villagerId: VillagerId): boolean {
   if (useActivityStore.getState().talkPending) return true;
-  if (!getVillageConnection()?.talk(villagerId, new Date().getHours())) return offline();
+  // 업데이트 10: 아침·저녁 인사는 숲의 시계로
+  if (!getVillageConnection()?.talk(villagerId, Math.floor(gameTimeAt(serverNow()).hour) % 24)) return offline();
   useActivityStore.getState().startTalk(villagerId);
   localFacing.target = villagerShown.get(villagerId) ?? null;
   return true;
