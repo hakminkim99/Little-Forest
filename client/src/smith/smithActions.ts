@@ -1,5 +1,4 @@
 import { SMITH_ID, type EquipmentSlot, type EquipmentTier } from '@little-forest/shared';
-import { useActivityStore } from '../activity/activityStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
 import { newRequestId } from '../shop/shopActions';
@@ -11,12 +10,6 @@ let openTimer: ReturnType<typeof setTimeout> | null = null;
 
 function notify(text: string) {
   useUiStore.getState().setMessage({ sourceId: `villager:${SMITH_ID}`, title: '🔨 대장간', text });
-}
-
-/** 업데이트 8-3C: 뚝딱과의 대화 마지막 줄이면 대장간 열기 */
-export function isSmithDialogueEnd(): boolean {
-  const d = useActivityStore.getState().dialogue;
-  return !!d && d.villagerId === SMITH_ID && d.index + 1 >= d.lines.length;
 }
 
 /** 서버에 대장간 열기 요청 (이미 열려 있거나 여는 중이면 무시) */

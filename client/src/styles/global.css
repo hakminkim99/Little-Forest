@@ -3662,6 +3662,27 @@ div.quest-tracker {
   background: #fff8ee;
   padding: 10px 12px;
 }
+.smithy-daily {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 8px 12px;
+  border: 2px dashed #e8b86b;
+  border-radius: 14px;
+  background: #fff6e2;
+  color: #6b4f3a;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.smithy-daily:hover {
+  background: #ffefcc;
+}
+
 .smithy-current {
   display: flex;
   align-items: center;
@@ -4006,4 +4027,204 @@ div.quest-tracker {
   gap: 6px;
   align-items: center;
   margin-bottom: 10px;
+}
+
+/* ───────── 업데이트 13: 대화창 버튼이 좁은 화면에서 찌그러지지 않게 ─────────
+   버튼이 세 개(그만·옆 버튼·큰 버튼)면 휴대폰에서 글자가 세로로 꺾여 동그랗게 부풀었다 → 줄을 바꿔 놓는다 */
+.dialogue-actions {
+  flex-wrap: wrap;
+}
+.dialogue-actions button {
+  white-space: nowrap;
+}
+
+/* ───────── 업데이트 13: 휴대폰 간단 화면 (.hud.compact, ui/compactHud.ts) ─────────
+   손가락으로 조작하는 휴대폰 크기 화면에서만. 화면 가운데(내 캐릭터 둘레)를 비우는 것이 목표:
+   - 제목 카드·내 이름 카드는 숨김 (이름은 캐릭터 머리 위에 있다)
+   - 친구 목록·채팅창은 처음에 접힘 (ChatWindow·VillagePlayers), 카드는 모두 작게
+   - 부탁 안내는 한 줄씩, 남은 시간·은색 동전 같은 덜 급한 숫자는 숨김
+   - "연결이 느려요"는 제목 한 줄짜리 작은 알림 */
+.hud.compact {
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  font-size: 0.85rem;
+}
+.hud.compact .hud-card {
+  padding: 5px 10px;
+  border-width: 2px;
+}
+.hud.compact .hud-title,
+.hud.compact .player-card {
+  display: none;
+}
+.hud.compact .hud-top {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.hud.compact .hud-top-left {
+  gap: 5px;
+  min-width: 0;
+  max-width: 46vw;
+}
+.hud.compact .hud-top-right,
+.hud.compact .hud-top-right-col {
+  gap: 5px;
+}
+.hud.compact .hud-top-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.hud.compact .village-players {
+  min-width: 0;
+  max-width: 46vw;
+  padding: 3px 8px;
+}
+.hud.compact .village-players-head {
+  gap: 5px;
+  font-size: 0.8rem;
+}
+.hud.compact .village-players-list {
+  max-height: 72px;
+  overflow-y: auto;
+  font-size: 0.8rem;
+}
+.hud.compact .quest-tracker {
+  max-width: 46vw;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.hud.compact .quest-tracker-title,
+.hud.compact .quest-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.hud.compact .quest-hint {
+  display: block;
+  text-align: left;
+}
+.hud.compact .daily-tracker-reset {
+  display: none;
+}
+.hud.compact .hud-place,
+.hud.compact .hud-clock,
+.hud.compact .bag-button {
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.hud.compact .bag-button-silver {
+  display: none;
+}
+.hud.compact .icon-button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 1rem;
+}
+.hud.compact .network-banner-wrap {
+  top: auto;
+  bottom: calc(var(--controls-bottom) + var(--joy-size) + 86px);
+}
+.hud.compact .network-banner {
+  padding: 4px 12px;
+  font-size: 0.78rem;
+}
+.hud.compact .banner-slow .network-banner-text {
+  display: none;
+}
+.hud.compact .chat-collapsed {
+  font-size: 0.8rem;
+}
+/* 접힌 채팅은 💬 아이콘(+ 안 읽은 수)만 */
+.hud.compact .chat-collapsed-label {
+  display: none;
+}
+
+/* 세로로 든 휴대폰: 위쪽을 "단추 줄 한 줄 + 그 아래 왼쪽 안내·오른쪽 미니맵" 으로 */
+@media (orientation: portrait) {
+  .hud.compact .hud-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'bar bar'
+      'left map';
+    align-items: start;
+  }
+  .hud.compact .hud-top-right-col {
+    display: contents;
+  }
+  .hud.compact .hud-top-right {
+    grid-area: bar;
+    flex-wrap: nowrap;
+  }
+  .hud.compact .hud-top-left {
+    grid-area: left;
+    max-width: none;
+  }
+  .hud.compact .village-players,
+  .hud.compact .quest-tracker {
+    max-width: 62vw;
+  }
+  .hud.compact .hud-minimap {
+    grid-area: map;
+    justify-self: end;
+  }
+  /* 아래 줄(접힌 채팅 · 감정 · 상호작용)이 좁은 휴대폰(320px)에서도 한 줄에 들어가게 */
+  .hud.compact .hud-bottom-right {
+    gap: 6px;
+  }
+  /* 채팅창을 펼치면 감정·상호작용 버튼은 그 아래 줄로 (겹치지 않게) */
+  .hud.compact .hud-bottom {
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .hud.compact .hud-bottom-left {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+  .hud.compact .chat-window {
+    width: min(300px, calc(100vw - 16px));
+  }
+  .hud.compact .interact-button {
+    min-width: 0;
+    max-width: calc(100vw - 150px);
+  }
+  /* 지금 있는 곳 이름은 미니맵(크게 보기)에 있으니 단추 줄에서는 뺀다 */
+  .hud.compact .hud-place {
+    display: none;
+  }
+}
+
+/* 간단 화면 다듬기: 글자가 세로로 꺾이지 않게, 상호작용 버튼은 조금 작게 */
+.hud.compact .village-players-title,
+.hud.compact .chat-collapsed {
+  white-space: nowrap;
+}
+.hud.compact .interact-button {
+  min-height: 54px;
+  padding: 5px 16px 5px 7px;
+}
+.hud.compact .interact-key {
+  width: 40px;
+  height: 40px;
+  font-size: 1rem;
+}
+.hud.compact .interact-label {
+  font-size: 0.95rem;
+}
+
+/* 가로로 눕힌 휴대폰: 제목이 빠졌으니 왼쪽 위 안내는 다시 세로로 쌓는다 (작아서 세 줄이어도 낮다) */
+@media (orientation: landscape) {
+  .hud.compact .hud-top-left {
+    flex-direction: column;
+    max-width: 34vw;
+  }
+  .hud.compact .village-players,
+  .hud.compact .quest-tracker {
+    max-width: 34vw;
+  }
+  .hud.compact .network-banner-wrap {
+    bottom: calc(var(--controls-bottom) + 72px);
+  }
 }

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { EQUIPMENT_TIERS, SLOT_EMOJI, SMITH_MAX_MESSAGE, SMITH_SHORT_MESSAGE, type EquipmentSlot } from '@little-forest/shared';
+import { EQUIPMENT_TIERS, SLOT_EMOJI, SMITH_ID, SMITH_MAX_MESSAGE, SMITH_SHORT_MESSAGE, type EquipmentSlot } from '@little-forest/shared';
+import { useQuestStore } from '../quest/questStore';
+import { dailyInteraction } from '../quest/dailyJournal';
+import { openDailyPanel } from '../quest/questActions';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
 import { useGear } from '../game/combat/combatStore';
@@ -27,6 +30,9 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
   const pending = useSmithStore((s) => s.pending);
   const notice = useSmithStore((s) => s.notice);
   const sparkle = useSmithStore((s) => s.sparkle);
+  // 업데이트 13: 뚝딱에게 오늘의 부탁이 있으면 대장간 안에서도 바로 듣거나 보고할 수 있게
+  const dailyState = useQuestStore((s) => s.daily);
+  const daily = dailyInteraction(dailyState, SMITH_ID, inventory);
   const have = (id: string) => inventory?.find((i) => i.itemId === id)?.quantity ?? 0;
   const tier = tab === 'weapon' ? gear.weapon : gear.armor;
   const card = smithyCard(tab, tier, have);
@@ -48,6 +54,21 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
           </button>
         </header>
         {!online && <div className="gate-notice error">연결이 끊겨 있어요. 다시 연결되면 만들 수 있어요.</div>}
+        {daily && daily.kind !== 'done' && (
+          <button
+            type="button"
+            className="smithy-daily"
+            onClick={() => {
+              onClose();
+              openDailyPanel(SMITH_ID);
+            }}
+          >
+            <span aria-hidden>{daily.kind === 'claim' ? '❗' : '📋'}</span>
+            <span>
+              오늘의 부탁 「{daily.template.title}」 {daily.kind === 'offer' ? '듣기' : daily.kind === 'claim' ? '보고하기' : '진행 보기'}
+            </span>
+          </button>
+        )}
         <div className="gate-tabs" role="tablist">
           {TABS.map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>

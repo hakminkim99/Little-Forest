@@ -1,11 +1,14 @@
-import { SHOP_KEEPER_ID, petProductId, questInteraction, type PetKind, type ShopTradeType } from '@little-forest/shared';
+import { SHOP_KEEPER_ID, SMITH_ID, petProductId, questInteraction, type PetKind, type ShopTradeType } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
 import { openDailyPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
 import { useShopStore } from './shopStore';
-import { isSmithDialogueEnd, openSmithy } from '../smith/smithActions';
+import { openSmithy } from '../smith/smithActions';
+import { dailyInteraction } from '../quest/dailyJournal';
+import { useProgressStore } from '../progress/progressStore';
+import { dialogueEndChoice, type DialogueEndAction, type DialogueEndChoice } from '../activity/dialogueEnd';
 
 /** 상점 열기를 서버가 이 시간 안에 답하지 않으면 다시 누를 수 있게 되돌린다 */
 const OPEN_TIMEOUT_MS = 6000;
@@ -15,19 +18,40 @@ function notify(text: string) {
   useUiStore.getState().setMessage({ sourceId: `villager:${SHOP_KEEPER_ID}`, title: '도토리 상점', text });
 }
 
-/** 포근이와의 대화 마지막 줄이면 상점 열기 */
-export function isShopDialogueEnd(): boolean {
+/** 지금 대화의 마지막 줄 버튼 (마지막 줄이 아니면 null). 대화창 그림과 E 키가 같이 쓴다 */
+export function currentDialogueEnd(): DialogueEndChoice | null {
   const d = useActivityStore.getState().dialogue;
-  return !!d && d.villagerId === SHOP_KEEPER_ID && d.index + 1 >= d.lines.length;
+  if (!d || d.index + 1 < d.lines.length) return null;
+  const q = useQuestStore.getState();
+  const daily = dailyInteraction(q.daily, d.villagerId, useProgressStore.getState().progress?.inventory);
+  return dialogueEndChoice({
+    quest: !!questInteraction(q.state, d.villagerId),
+    daily: daily?.kind ?? null,
+    place: d.villagerId === SHOP_KEEPER_ID ? 'shop' : d.villagerId === SMITH_ID ? 'smith' : null,
+  });
+}
+
+/** 대화 마지막 줄의 버튼 하나를 실행한다 (대화창을 닫고 그 창을 연다) */
+export function runDialogueEnd(action: DialogueEndAction): void {
+  const activity = useActivityStore.getState();
+  const d = activity.dialogue;
+  if (!d) return;
+  if (action === 'thanks') {
+    activity.advanceDialogue();
+    return;
+  }
+  activity.closeDialogue();
+  if (action === 'quest') useQuestStore.getState().openFor(d.villagerId);
+  else if (action === 'daily') openDailyPanel(d.villagerId);
+  else if (action === 'shop') openShop();
+  else openSmithy();
 }
 
 /**
  * 대화창의 "다음/고마워" (E·Enter·Space·버튼).
  * - 퀘스트 창이 열려 있으면 그 창의 첫 버튼 (Stage 5-4)
- * - 마지막 줄에서 이 주민과 할 퀘스트 일(부탁·진행 상황·보상)이 있으면 퀘스트 창으로 (Stage 5-4)
- * - 포근이 대화의 마지막 줄이면 상점을 연다 (Stage 5-3)
- * - 뚝딱 대화의 마지막 줄이면 대장간을 연다 (업데이트 8-3C)
- * - 그 밖에 오늘 이 주민의 부탁이 있으면 오늘의 부탁 창 (업데이트 8-2. 위의 것이 있으면 대화창의 따로 버튼으로)
+ * - 마지막 줄이면 dialogueEndChoice 의 큰 버튼: 연속 퀘스트 → 오늘의 부탁(받기·보고) → 상점·대장간 → 오늘의 부탁(진행) → 고마워
+ *   (업데이트 13: 뚝딱·포근이에게 받을 부탁이 있으면 대장간·상점보다 부탁이 먼저. 대장간·상점은 옆 버튼)
  */
 export function confirmDialogue(): void {
   if (useQuestStore.getState().panel) {
@@ -35,30 +59,10 @@ export function confirmDialogue(): void {
     return;
   }
   const activity = useActivityStore.getState();
-  const d = activity.dialogue;
-  if (!d) return;
-  if (d.index + 1 >= d.lines.length && questInteraction(useQuestStore.getState().state, d.villagerId)) {
-    activity.closeDialogue();
-    useQuestStore.getState().openFor(d.villagerId);
-    return;
-  }
-  if (isShopDialogueEnd()) {
-    activity.closeDialogue();
-    openShop();
-    return;
-  }
-  // 업데이트 8-3C: 뚝딱 대화의 마지막 줄이면 대장간을 연다
-  if (isSmithDialogueEnd()) {
-    activity.closeDialogue();
-    openSmithy();
-    return;
-  }
-  // 업데이트 8-2: 오늘의 부탁
-  if (d.index + 1 >= d.lines.length && openDailyPanel(d.villagerId)) {
-    activity.closeDialogue();
-    return;
-  }
-  activity.advanceDialogue();
+  if (!activity.dialogue) return;
+  const end = currentDialogueEnd();
+  if (end) runDialogueEnd(end.primary);
+  else activity.advanceDialogue();
 }
 
 /** 서버에 상점 열기 요청 (이미 열려 있거나 여는 중이면 무시 → 창이 두 번 뜨지 않는다) */

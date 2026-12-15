@@ -4,6 +4,7 @@ import { CHAT_MAX_LENGTH, CHAT_MIN_INTERVAL_MS, SPECIES_INFO, chatLength, isSpec
 import { useNetworkStore } from '../net/networkStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { isVisibleLine, useSocialStore } from '../social/socialStore';
+import { useCompactHud } from './compactHud';
 
 /** 게임 중 Enter 키로 채팅 입력창에 들어가기 위한 연결점 */
 let focusChatInput: (() => void) | null = null;
@@ -29,8 +30,16 @@ export function ChatWindow() {
   const selfSessionId = useNetworkStore((s) => s.selfSessionId);
   const online = status === 'connected';
   // 채팅창 펼침/접힘은 계정 설정으로 저장된다
-  const open = useProgressStore((s) => s.settings.chatOpen);
+  const savedOpen = useProgressStore((s) => s.settings.chatOpen);
+  // 업데이트 13: 휴대폰에서는 화면을 가리지 않게 처음엔 접어 두고, 펼침 상태를 계정 설정(컴퓨터와 같이 씀)에 저장하지 않는다
+  const compact = useCompactHud();
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const open = compact ? phoneOpen : savedOpen;
   const setOpen = (value: boolean) => {
+    if (compact) {
+      setPhoneOpen(value);
+      return;
+    }
     if (useProgressStore.getState().settings.chatOpen !== value) useProgressStore.getState().updateSettings((st) => ({ ...st, chatOpen: value }));
   };
   const [text, setText] = useState('');
@@ -53,7 +62,8 @@ export function ChatWindow() {
     return () => {
       focusChatInput = null;
     };
-  }, []);
+    // setOpen 은 compact(휴대폰 화면인지)에 따라서만 달라진다
+  }, [compact]);
 
   // 새 줄이 오면: 맨 아래를 보고 있었으면 따라 내려가고, 아니면 안 읽은 수만 센다
   useLayoutEffect(() => {
@@ -132,7 +142,7 @@ export function ChatWindow() {
   if (!open) {
     return (
       <button type="button" className="hud-card chat-collapsed" onClick={() => setOpen(true)} aria-label="채팅창 펼치기">
-        💬 채팅
+        💬 <span className="chat-collapsed-label">채팅</span>
         {unread > 0 && <span className="chat-unread">{unread > 99 ? '99+' : unread}</span>}
       </button>
     );
