@@ -3,10 +3,10 @@
  * 서버(AI·보상)와 클라(모델·이름·체력바)가 이 정의 하나를 같이 쓴다.
  * 3-A 에서는 돌아다니고 쫓아오고 공격 몸짓만 한다 (데미지·보상은 3-B).
  */
-import { ADVENTURE_MONSTER_HOMES, ADVENTURE_ORIGIN, zoneAtLocal, type AdventureZone } from '../world/adventure';
+import { ADVENTURE_ALL_MONSTER_HOMES, ADVENTURE_ORIGIN, zoneAtLocal, type AdventureZone } from '../world/adventure';
 import { isCollectibleId, type CollectibleId, type Reward } from './items';
 
-export const MONSTER_KINDS = ['jelly', 'thornbean', 'shroomkin', 'pebblem'] as const;
+export const MONSTER_KINDS = ['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant'] as const;
 export type MonsterKind = (typeof MONSTER_KINDS)[number];
 
 /** 서버가 보내는 몬스터 상태 */
@@ -38,6 +38,11 @@ export interface MonsterDef {
   /** 잡으면 받는 은색 동전 개수 범위 */
   coins: readonly [number, number];
   drops: readonly MonsterDrop[];
+  /**
+   * 강한 몬스터 (도토리 기사·이끼 거인): 몸이 크고 체력바가 금색, 잡으면 ✨ 큰 보상.
+   * 드물게 나오도록 다시 나타나기까지 MONSTER_STRONG_RESPAWN_MS 가 걸린다.
+   */
+  strong?: boolean;
 }
 
 export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
@@ -101,6 +106,45 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
       { itemId: 'peach_seed', quantity: 1, chance: 0.05 },
     ],
   },
+  // ── 강한 몬스터: 더 세지만 보상이 훨씬 크다 (철 장비쯤부터 상대할 만하다) ──
+  acornknight: {
+    id: 'acornknight',
+    name: '도토리 기사',
+    emoji: '🌰',
+    look: '커다란 도토리 몸에 깍정이 투구, 나뭇잎 방패와 나뭇가지 창, 씩씩한 걸음',
+    zones: ['forest'],
+    hp: 180,
+    attack: 15,
+    speed: 1.9,
+    radius: 0.6,
+    coins: [5, 8],
+    drops: [
+      { itemId: 'branch', quantity: 3, chance: 0.5 },
+      { itemId: 'iron_ore', quantity: 1, chance: 0.3 },
+      { itemId: 'peach', quantity: 1, chance: 0.3 },
+      { itemId: 'lemon_seed', quantity: 1, chance: 0.15 },
+    ],
+    strong: true,
+  },
+  mossgiant: {
+    id: 'mossgiant',
+    name: '이끼 거인',
+    emoji: '🗿',
+    look: '이끼와 작은 꽃이 덮인 커다란 바위 거인, 느릿느릿 쿵쿵, 등에 버섯',
+    zones: ['deep'],
+    hp: 380,
+    attack: 22,
+    speed: 1.3,
+    radius: 0.8,
+    coins: [8, 10],
+    drops: [
+      { itemId: 'iron_ore', quantity: 2, chance: 0.5 },
+      { itemId: 'gold_ore', quantity: 1, chance: 0.35 },
+      { itemId: 'peach_seed', quantity: 1, chance: 0.15 },
+      { itemId: 'diamond', quantity: 1, chance: 0.05 },
+    ],
+    strong: true,
+  },
 };
 
 export function isMonsterKind(value: unknown): value is MonsterKind {
@@ -114,12 +158,19 @@ export const MONSTER_LEASH_RANGE = 12;
 /** 이 거리(몸 가장자리 사이가 아니라 중심 사이) 안이면 공격 */
 export const MONSTER_ATTACK_RANGE = 1.4;
 export const MONSTER_ATTACK_COOLDOWN_MS = 1500;
-/** 사라진 뒤 다시 나타나기까지 (3-B 에서 잡혔을 때) */
-export const MONSTER_RESPAWN_MS: readonly [number, number] = [20_000, 40_000];
+
+/** 몸이 큰 몬스터는 팔이 길다: 공격 거리 = 기본 거리와 (몸 반지름 + 0.95) 중 큰 값 */
+export function monsterAttackRange(def: Pick<MonsterDef, 'radius'>): number {
+  return Math.max(MONSTER_ATTACK_RANGE, Math.round((def.radius + 0.95) * 100) / 100);
+}
+/** 사라진 뒤 다시 나타나기까지 (잡혔을 때). 더 자주 나오도록 20~40초 → 12~24초 */
+export const MONSTER_RESPAWN_MS: readonly [number, number] = [12_000, 24_000];
+/** 강한 몬스터는 드물게: 1~1.5분 */
+export const MONSTER_STRONG_RESPAWN_MS: readonly [number, number] = [60_000, 90_000];
 /** 업데이트 8-3B: 맞았을 때 잠깐 움찔하는 시간 (그동안 움직이지 않는다) */
 export const MONSTER_HURT_MS = 300;
-/** 동시에 있는 몬스터 최대 수 */
-export const MONSTER_MAX = 14;
+/** 동시에 있는 몬스터 최대 수 (예전 14 + 늘린 자리 11) */
+export const MONSTER_MAX = 25;
 /** 자기 자리 둘레 어슬렁거리는 반지름 */
 export const MONSTER_WANDER_RADIUS = 3;
 /** 서버 AI 갱신 간격 (초당 10번) */
@@ -133,15 +184,22 @@ export interface MonsterSpawn {
   z: number;
 }
 
-/** 자리마다 나오는 몬스터 (ADVENTURE_MONSTER_HOMES 순서와 같다: 풀밭 6 · 숲 5 · 깊은 숲 3) */
+/**
+ * 자리마다 나오는 몬스터 (ADVENTURE_ALL_MONSTER_HOMES 순서와 같다).
+ * 예전 자리: 풀밭 6 · 숲 5 · 깊은 숲 3 / 늘린 자리: 풀밭 3 · 숲 4 · 깊은 숲 4
+ */
 const SPAWN_KINDS: readonly MonsterKind[] = [
   'jelly', 'jelly', 'jelly', 'jelly', 'thornbean', 'thornbean',
   'thornbean', 'thornbean', 'shroomkin', 'shroomkin', 'shroomkin',
   'pebblem', 'pebblem', 'pebblem',
+  // 늘린 자리
+  'jelly', 'thornbean', 'jelly',
+  'shroomkin', 'thornbean', 'acornknight', 'acornknight',
+  'pebblem', 'pebblem', 'mossgiant', 'mossgiant',
 ];
 
 /** 몬스터 자리 (월드 좌표). 구역별 출현 표 = 각 자리의 구역 + 종류 */
-export const MONSTER_SPAWNS: readonly MonsterSpawn[] = ADVENTURE_MONSTER_HOMES.map((h, i) => ({
+export const MONSTER_SPAWNS: readonly MonsterSpawn[] = ADVENTURE_ALL_MONSTER_HOMES.map((h, i) => ({
   id: `monster-${i}`,
   kind: SPAWN_KINDS[i],
   x: ADVENTURE_ORIGIN.x + h.x,
@@ -157,9 +215,9 @@ export function monstersInZone(zone: AdventureZone): MonsterKind[] {
   return [...kinds];
 }
 
-/** 다시 나타나기까지 시간 (random 주입) */
-export function rollMonsterRespawnMs(random: () => number = Math.random): number {
-  const [min, max] = MONSTER_RESPAWN_MS;
+/** 다시 나타나기까지 시간 (random 주입). 강한 몬스터는 더 오래 걸린다 */
+export function rollMonsterRespawnMs(random: () => number = Math.random, kind?: MonsterKind): number {
+  const [min, max] = kind && MONSTERS[kind].strong ? MONSTER_STRONG_RESPAWN_MS : MONSTER_RESPAWN_MS;
   return Math.round(min + random() * (max - min));
 }
 
@@ -187,6 +245,8 @@ function subjectParticle(word: string): string {
 
 /** 업데이트 8-3B: 잡았을 때 안내 ("퐁! 말랑이가 사라졌어요. 🪙 +1") — 무섭지 않게 "퐁! 하고 사라진다" */
 export function monsterGoneMessage(kind: MonsterKind, coins: number): string {
-  const name = MONSTERS[kind].name;
-  return `퐁! ${name}${subjectParticle(name)} 사라졌어요. 🪙 +${coins}`;
+  const def = MONSTERS[kind];
+  const name = def.name;
+  const base = `퐁! ${name}${subjectParticle(name)} 사라졌어요. 🪙 +${coins}`;
+  return def.strong ? `✨ ${base} 큰 보상이에요!` : base;
 }

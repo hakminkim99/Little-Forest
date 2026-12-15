@@ -129,7 +129,7 @@ export type GardenPlotState = SchemaType<typeof GardenPlotState>;
 export const MonsterState = schema(
   {
     id: t.string(),
-    /** MonsterKind ('jelly' | 'thornbean' | 'shroomkin' | 'pebblem') */
+    /** MonsterKind ('jelly' | 'thornbean' | 'shroomkin' | 'pebblem' | 'acornknight' | 'mossgiant') */
     kind: t.string(),
     x: t.float32(),
     z: t.float32(),

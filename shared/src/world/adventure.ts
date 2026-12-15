@@ -81,6 +81,31 @@ export const ADVENTURE_MONSTER_HOMES: readonly { x: number; z: number }[] = [
   { x: -2, z: -27 },
 ];
 
+/**
+ * 몬스터 모두 늘리기 요청: 더 많이 나오도록 늘린 자리 (로컬 좌표).
+ * 나무·바위 배치(시드)가 바뀌지 않게 위 목록과 따로 두고, 이미 비어 있는 곳만 골랐다 (테스트로 확인).
+ * 순서: 풀밭 3 · 숲 4 (그중 2 = 도토리 기사) · 깊은 숲 4 (그중 2 = 이끼 거인).
+ */
+export const ADVENTURE_EXTRA_MONSTER_HOMES: readonly { x: number; z: number }[] = [
+  // 풀밭
+  { x: -16, z: 26 },
+  { x: 18, z: 17 },
+  { x: 6, z: 21 },
+  // 숲
+  { x: 1, z: 1 },
+  { x: 18, z: 3 },
+  { x: -14, z: 0 },
+  { x: 11, z: -8 },
+  // 깊은 숲
+  { x: 2, z: -30 },
+  { x: 15, z: -17 },
+  { x: -16, z: -20 },
+  { x: 2, z: -15 },
+];
+
+/** 몬스터가 사는 모든 자리 (예전 자리 + 늘린 자리) */
+export const ADVENTURE_ALL_MONSTER_HOMES: readonly { x: number; z: number }[] = [...ADVENTURE_MONSTER_HOMES, ...ADVENTURE_EXTRA_MONSTER_HOMES];
+
 const PROP_SEED = 20261224;
 /** 두 물체 사이 틈 (캐릭터 지름 0.9 보다 넉넉하게 → 숲 어디든 걸어서 갈 수 있다) */
 export const ADVENTURE_PROP_GAP = 1.3;
