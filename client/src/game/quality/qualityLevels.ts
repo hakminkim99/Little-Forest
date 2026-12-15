@@ -1,0 +1,95 @@
+import { create } from 'zustand';
+
+/**
+ * 업데이트 11: 느린 기기 화질 자동 낮추기 — 화질 단계표와 저장.
+ *
+ * 화질은 "단계(level)" 하나로 정한다. 0 이 가장 좋고, 숫자가 클수록 가볍다.
+ *  1) 먼저 화면 해상도(픽셀 비율)를 기기 최대값(최대 2)에서 1 까지 조금씩 낮추고
+ *  2) 그래도 느리면 그림자 지도를 2048 → 1024 → 512 로 줄이고
+ *  3) 마지막 단계는 해상도 0.8 + 그림자 끄기
+ *
+ * 안티에일리어싱(계단 현상 줄이기)은 게임 도중에 바꿀 수 없어서(캔버스를 새로 만들어야 함),
+ * 지난번 접속에서 그림자까지 낮춰야 했던 기기면 다음 접속부터 끄고 시작한다.
+ * 이 기록은 내 브라우저에만 저장한다 (DB 와 상관없음).
+ */
+export interface QualityLevel {
+  dpr: number;
+  /** 햇빛 그림자 지도 크기 (0 = 그림자 끄기) */
+  shadow: number;
+}
+
+const DPR_STEPS = [2, 1.75, 1.5, 1.25, 1];
+export const FULL_SHADOW = 2048;
+
+/** 기기 최대 픽셀 비율(maxDpr)에 맞춘 단계표 */
+export function buildQualityLevels(maxDpr: number): QualityLevel[] {
+  const max = Math.max(1, Math.min(maxDpr || 1, 2));
+  const dprs = DPR_STEPS.filter((d) => d <= max + 0.01);
+  if (dprs[0] < max - 0.01) dprs.unshift(max);
+  return [
+    ...dprs.map((dpr) => ({ dpr, shadow: FULL_SHADOW })),
+    { dpr: 1, shadow: 1024 },
+    { dpr: 1, shadow: 512 },
+    { dpr: 0.8, shadow: 0 },
+  ];
+}
+
+/** 이 단계면 "느린 기기" — 다음 접속부터 안티에일리어싱을 끄고 시작한다 */
+export function isLowLevel(levels: readonly QualityLevel[], level: number): boolean {
+  return (levels[level]?.shadow ?? FULL_SHADOW) < FULL_SHADOW;
+}
+
+export const QUALITY_STORAGE_KEY = 'lf.quality';
+
+export interface SavedQuality {
+  /** 지난번에 머문 단계 (다음 접속은 여기서 시작해 기다리는 시간을 줄인다) */
+  level: number;
+  /** 안티에일리어싱 켜기 */
+  antialias: boolean;
+}
+
+export function loadSavedQuality(): SavedQuality {
+  try {
+    const raw = globalThis.localStorage?.getItem(QUALITY_STORAGE_KEY);
+    if (raw) {
+      const v = JSON.parse(raw) as Partial<SavedQuality>;
+      const level = typeof v.level === 'number' && Number.isInteger(v.level) && v.level >= 0 && v.level < 20 ? v.level : 0;
+      return { level, antialias: v.antialias !== false };
+    }
+  } catch {
+    // 저장이 막혔거나 망가진 값 — 기본값으로
+  }
+  return { level: 0, antialias: true };
+}
+
+export function saveQuality(q: SavedQuality): void {
+  try {
+    globalThis.localStorage?.setItem(QUALITY_STORAGE_KEY, JSON.stringify(q));
+  } catch {
+    // 사생활 보호 모드 등 — 이번 접속에서만 적용
+  }
+}
+
+/** 지금 그림자 크기 (Lighting·실내 조명이 읽는다) */
+interface QualityState {
+  shadow: number;
+  setShadow: (shadow: number) => void;
+}
+
+export const useQualityStore = create<QualityState>((set, get) => ({
+  shadow: FULL_SHADOW,
+  setShadow: (shadow) => {
+    if (get().shadow !== shadow) set({ shadow });
+  },
+}));
+
+/** 그림자 빛 하나에 지금 그림자 크기를 적용한다 (크기가 바뀌면 그림자 지도를 버려 다음 그리기에서 새 크기로 만든다) */
+export function applyShadowSize(light: { castShadow: boolean; shadow: { mapSize: { x: number; y: number; set(x: number, y: number): unknown }; map: { dispose(): void } | null } }, size: number, maxSize: number): void {
+  const want = Math.min(size, maxSize);
+  light.castShadow = want > 0;
+  if (want > 0 && light.shadow.mapSize.x !== want) {
+    light.shadow.mapSize.set(want, want);
+    light.shadow.map?.dispose();
+    light.shadow.map = null;
+  }
+}

@@ -246,6 +246,11 @@ describe('주민과 대화', () => {
     expect(second.lines).not.toEqual(first.lines);
     expect(latest(j).currency).toBe(before + 30); // 선물은 한 번만
 
+    // 업데이트 11: 곧바로 또 말을 걸어도 첫 마디가 직전과 다르다 (서버가 직전 대사를 기억해 빼고 고름)
+    await sleep(1300);
+    const third = await talkTo(j, 'momo');
+    expect(third.lines[0]).not.toBe(second.lines[0]);
+
     // 곰돌은 꽃씨 3알
     const bear = await talkTo(j, 'gomdol');
     expect(bear.gift?.items).toEqual([{ itemId: 'flower_seed', quantity: 3 }]);
@@ -258,7 +263,7 @@ describe('주민과 대화', () => {
     const rows = await pg.query<{ villager_id: string; visits: number }>('select villager_id, visits from public.villager_friendship where user_id = $1 order by villager_id', [m.userId]);
     expect(rows.rows).toEqual([
       { villager_id: 'gomdol', visits: 1 },
-      { villager_id: 'momo', visits: 2 },
+      { villager_id: 'momo', visits: 3 },
     ]);
     await leaveAll(j);
   });

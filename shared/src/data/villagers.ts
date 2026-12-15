@@ -15,6 +15,8 @@
  */
 import type { CollectibleId, Reward } from './items';
 import type { PlayerProgress } from './progress';
+import type { Season, Weather } from './gameTime';
+import { MORE_GREETS, SEASON_GREETS, WEATHER_GREETS, type TimeOfDay } from './villagerTalk';
 
 export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango', 'ttukttak'] as const;
 export type VillagerId = (typeof VILLAGER_IDS)[number];
@@ -225,8 +227,6 @@ export const SEED_REFILL: Reward = { items: [{ itemId: 'flower_seed', quantity: 
 
 // ───────────── 대사 ─────────────
 
-type TimeOfDay = 'morning' | 'day' | 'evening' | 'night';
-
 export function timeOfDay(hour: number): TimeOfDay {
   if (hour >= 5 && hour < 11) return 'morning';
   if (hour >= 11 && hour < 17) return 'day';
@@ -237,9 +237,9 @@ export function timeOfDay(hour: number): TimeOfDay {
 interface Script {
   /** 처음 만났을 때 (선물 이야기 포함) */
   firstMeet: string[];
-  /** 시간대별 인사 (여러 개 중 방문 횟수로 돌아가며) */
+  /** 시간대별 인사 (업데이트 11: villagerTalk.ts 의 MORE_GREETS 와 합쳐서 랜덤으로 고른다) */
   greet: Record<TimeOfDay, string[]>;
-  /** 조금 전에 이야기했는데 또 왔을 때 */
+  /** 조금 전에 이야기했는데 또 왔을 때 (업데이트 11: 랜덤) */
   again: string[];
   /** 방문할 때마다 바뀌는 이야깃거리 (차례대로) */
   topics: string[][];
@@ -554,24 +554,48 @@ export interface DialogueContext {
   visits: number;
   /** 지난번 대화 뒤 흐른 시간 (ms, 처음이면 null) */
   sinceLastTalkMs: number | null;
-  /** 플레이어 기기의 지금 시각(0~23시) */
+  /** 숲의 시계 시각(0~23시) */
   hour: number;
   playerName: string;
   progress: Pick<PlayerProgress, 'inventory'> | null;
   /** 이번 대화에서 꽃씨를 다시 받았는지 */
   gotRefill: boolean;
+  /** 업데이트 11: 지금 계절 (없으면 계절 인사를 하지 않음) */
+  season?: Season;
+  /** 업데이트 11: 지금 날씨 (비·눈이면 날씨 인사) */
+  weather?: Weather;
+  /** 업데이트 11: 이 주민이 지난번에 이 플레이어에게 한 첫 마디 — 이번엔 빼고 고른다 */
+  lastGreeting?: string | null;
+  /** 업데이트 11: 0 이상 1 미만 난수 (테스트에서 고정하려고. 기본은 Math.random) */
+  random?: () => number;
+}
+
+/** 업데이트 11: 이번 대화에서 첫 마디로 고를 수 있는 인사 목록 ("또 왔네"가 아닐 때) */
+export function greetingPool(id: VillagerId, hour: number, season?: Season, weather?: Weather): string[] {
+  if (weather === 'rain' || weather === 'snow') return [...WEATHER_GREETS[id][weather]];
+  const tod = timeOfDay(hour);
+  return [...SCRIPTS[id].greet[tod], ...MORE_GREETS[id][tod], ...(season ? SEASON_GREETS[id][season] : [])];
 }
 
 /**
  * 대사 고르기.
  * - 처음: 자기소개 + 선물
  * - 조금 전에 이야기했으면: "또 왔네" + 짧은 한마디
- * - 그 밖: 시간대 인사 → (가방 상황에 맞는 말 또는 방문할 때마다 바뀌는 이야깃거리) → 작별 인사
+ * - 그 밖: 인사 → (가방 상황에 맞는 말 또는 방문할 때마다 바뀌는 이야깃거리) → 작별 인사
+ *
+ * 업데이트 11: 첫 마디(인사·"또 왔네")는 목록에서 랜덤으로 고르되, 지난번 첫 마디(lastGreeting)는 뺀다.
+ * 비·눈이 오면 날씨 인사, 맑으면 시간대 인사와 계절 인사가 섞여서 나온다.
  */
 export function pickDialogue(id: VillagerId, ctx: DialogueContext): string[] {
   const s = SCRIPTS[id];
   const fill = (line: string) => line.replaceAll('{name}', ctx.playerName);
   const at = <T>(list: readonly T[], k: number): T => list[((k % list.length) + list.length) % list.length];
+  const random = ctx.random ?? Math.random;
+  const pickFresh = (list: readonly string[]): string => {
+    const fresh = list.filter((l) => fill(l) !== ctx.lastGreeting);
+    const from = fresh.length > 0 ? fresh : list;
+    return from[Math.min(from.length - 1, Math.floor(random() * from.length))];
+  };
   const qty = new Map((ctx.progress?.inventory ?? []).map((i) => [i.itemId, i.quantity]));
   const have = (item: CollectibleId) => qty.get(item) ?? 0;
 
@@ -580,9 +604,9 @@ export function pickDialogue(id: VillagerId, ctx: DialogueContext): string[] {
   const context = contextLine(id, have, ctx.gotRefill);
   if (ctx.sinceLastTalkMs !== null && ctx.sinceLastTalkMs < TALK_AGAIN_WITHIN_MS) {
     const tail = context ?? [at(s.topics, ctx.visits)[0]];
-    return [at(s.again, ctx.visits), ...tail].map(fill);
+    return [pickFresh(s.again), ...tail].map(fill);
   }
-  const greet = at(s.greet[timeOfDay(ctx.hour)], ctx.visits);
+  const greet = pickFresh(greetingPool(id, ctx.hour, ctx.season, ctx.weather));
   const body = context ?? at(s.topics, ctx.visits - 1);
   return [greet, ...body, at(s.farewell, ctx.visits)].map(fill);
 }
