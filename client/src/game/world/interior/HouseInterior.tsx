@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { INTERIOR_OPENINGS, INTERIOR_ROOM, alongWall, type HouseInterior as Interior, type InteriorWall } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
@@ -8,6 +8,7 @@ import { StaticMerge } from '../StaticMerge';
 import { FurnitureSet } from './furniture/Furniture';
 import { useWallFade } from './wallFade';
 import { SilverCoins } from './SilverCoins';
+import { applyShadowSize, useQualityStore } from '../../quality/qualityLevels';
 
 /**
  * 집 내부 (업데이트: 집 입장·퇴장 → 집 내부 가구).
@@ -93,12 +94,19 @@ function WindowLight() {
 /** 따뜻한 실내 조명: 은은한 전체 빛 + 방 위의 그림자 빛 + 노란 전등 두 개 */
 function InteriorLighting() {
   const target = useMemo(() => new THREE.Object3D(), []);
+  // 업데이트 11: 느린 기기면 실내 그림자도 함께 줄인다 (실내는 원래 1024)
+  const light = useRef<THREE.DirectionalLight>(null);
+  const shadow = useQualityStore((s) => s.shadow);
+  useEffect(() => {
+    if (light.current) applyShadowSize(light.current, shadow, 1024);
+  }, [shadow]);
   return (
     <>
       <hemisphereLight args={['#fff4e2', '#b98a63', 1.05]} />
       <ambientLight intensity={0.25} color="#ffe9cf" />
       <primitive object={target} position={[0, 0, 0]} />
       <directionalLight
+        ref={light}
         position={[3, 9, 5]}
         target={target}
         color="#ffe6c4"

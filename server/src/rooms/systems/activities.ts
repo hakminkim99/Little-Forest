@@ -40,6 +40,8 @@ import {
   seedForCrop,
   type GardenSeedId,
   pickDialogue,
+  gameTimeAt,
+  weatherAt,
   plotNeedsWater,
   plotStage,
   rollFish,
@@ -171,6 +173,8 @@ export class Activities {
   private flowerPickAt = new Map<string, number>();
   /** DB 작업 중인 사람 (sessionId) */
   private busy = new Set<string>();
+  /** 업데이트 11: 주민이 플레이어에게 지난번에 한 첫 마디 ("userId:villagerId" → 대사). 메모리에만 (서버가 다시 켜지면 잊어도 괜찮음) */
+  private lastGreeting = new Map<string, string>();
   private actionTimers = new Map<string, { clear(): void }>();
   /** 광석 캐는 중인 세션 → 끝나는 타이머와 기다리는 쪽 (업데이트 3-B) */
   private mining = new Map<string, { timer: { clear(): void }; resolve: (how: MineWaitEnd) => void }>();
@@ -287,6 +291,10 @@ export class Activities {
       }
       if (!r.ok) return reject(client, { action: 'talk', reason: '이 마을 구성원만 주민과 이야기할 수 있어요.' });
       const since = r.lastTalkAt ? Date.parse(r.now) - Date.parse(r.lastTalkAt) : null;
+      // 업데이트 11: 계절·날씨는 숲의 시계(서버 시각)로 정한다 — 화면에 보이는 날씨와 같다
+      const nowMs = Date.parse(r.now);
+      const clockMs = Number.isFinite(nowMs) ? nowMs : Date.now();
+      const greetKey = `${player.userId}:${villagerId}`;
       const lines = pickDialogue(villagerId, {
         visits: r.visitsBefore,
         sinceLastTalkMs: since,
@@ -294,7 +302,12 @@ export class Activities {
         playerName: player.name,
         progress: r.progress,
         gotRefill: r.refill,
+        season: gameTimeAt(clockMs).season,
+        weather: weatherAt(clockMs),
+        lastGreeting: this.lastGreeting.get(greetKey) ?? null,
+        random: () => this.host.random(),
       });
+      if (r.visitsBefore > 0 && lines[0]) this.lastGreeting.set(greetKey, lines[0]);
       client.send(EVENT.VILLAGER_TALK, { villagerId, lines, gift: r.gift ?? undefined, visits: r.visitsBefore + 1 } satisfies VillagerTalkEvent);
       if (r.gift) this.host.sendProgress(player.userId, r.progress);
     } finally {

@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { palette } from '../theme/palette';
 import { sceneLook } from './dayNight';
+import { applyShadowSize, FULL_SHADOW, useQualityStore } from '../quality/qualityLevels';
 
 const SHADOW_EXTENT = 36; // 섬 전체를 덮는 그림자 범위
 
@@ -11,6 +12,11 @@ export function Lighting() {
   const hemi = useRef<THREE.HemisphereLight>(null);
   const ambient = useRef<THREE.AmbientLight>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
+  // 업데이트 11: 느린 기기면 그림자 지도를 줄이거나 끈다 (AdaptiveQuality 가 정함)
+  const shadow = useQualityStore((s) => s.shadow);
+  useEffect(() => {
+    if (sun.current) applyShadowSize(sun.current, shadow, FULL_SHADOW);
+  }, [shadow]);
   useFrame(() => {
     const l = sceneLook;
     if (hemi.current) {
@@ -35,7 +41,7 @@ export function Lighting() {
         color={palette.sun}
         intensity={2.3}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[FULL_SHADOW, FULL_SHADOW]}
         shadow-camera-left={-SHADOW_EXTENT}
         shadow-camera-right={SHADOW_EXTENT}
         shadow-camera-top={SHADOW_EXTENT}

@@ -17,6 +17,7 @@ import { Villagers } from './villagers/Villagers';
 import { ColliderDebug } from './debug/ColliderDebug';
 import { PerfProbe } from './debug/PerfProbe';
 import { AdaptiveQuality } from './quality/AdaptiveQuality';
+import { buildQualityLevels, loadSavedQuality } from './quality/qualityLevels';
 import { SceneReady } from './SceneReady';
 import { useUiStore } from '../store/uiStore';
 import { useCurrentInterior } from './space/useCurrentInterior';
@@ -31,6 +32,7 @@ import { Weather } from './environment/Weather';
 import { Monsters } from './monsters/Monsters';
 import { CombatEffects } from './combat/CombatEffects';
 import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
+import { useState } from 'react';
 
 /**
  * 3D 장면 조립. 부모 요소 크기를 그대로 채우며, 창 크기가 바뀌면 R3F 가 자동으로 캔버스·카메라 비율을 맞춘다.
@@ -43,13 +45,19 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const { interior, indoors, mine, adventure } = useCurrentInterior();
   const editingId = useHiddenFurnitureId();
   const hiddenFurnitureId = interior && isHomeSpace(interior.id) ? editingId : null;
+  // 업데이트 11: 지난번 접속에서 저장한 화질로 시작 (안티에일리어싱은 캔버스를 만들 때 한 번만 정할 수 있다)
+  const [start] = useState(() => {
+    const saved = loadSavedQuality();
+    const levels = buildQualityLevels(window.devicePixelRatio || 1);
+    return { dpr: levels[Math.min(saved.level, levels.length - 1)].dpr, antialias: saved.antialias };
+  });
 
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
-      dpr={Math.min(window.devicePixelRatio || 1, 2)}
+      dpr={start.dpr}
       camera={{ fov: 45, near: 0.1, far: 500, position: [10, 20, 30] }}
-      gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }}
+      gl={{ antialias: start.antialias, toneMapping: THREE.NeutralToneMapping }}
       onCreated={({ gl }) => gl.setClearColor(palette.skyHorizon)}
     >
       {indoors ? (
@@ -108,7 +116,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       </group>
       <CameraRig />
       {showColliders && <ColliderDebug />}
-      <AdaptiveQuality />
+      <AdaptiveQuality antialias={start.antialias} />
       <SceneReady />
       {import.meta.env.DEV && <PerfProbe />}
     </Canvas>
