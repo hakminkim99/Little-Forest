@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { palette } from '../theme/palette';
-import { POPUP_SECONDS, popups, removeExpiredPopups, type Popup, type PopupKind } from './combatFx';
+import { POPUP_SECONDS, SLAM_FADE_MS, popups, removeExpiredPopups, removeExpiredSlams, slams, type Popup, type PopupKind } from './combatFx';
 
 /**
  * 업데이트 8-3B: 전투 숫자 팝업 (몬스터에게 준 데미지, 내가 받은 데미지, 🪙 +n, "퐁!" 연기).
@@ -52,6 +52,7 @@ export function CombatEffects() {
 
   return (
     <group>
+      <SlamRings />
       {Array.from({ length: POOL }, (_, i) => (
         <sprite
           key={i}
@@ -122,4 +123,70 @@ function draw(kind: PopupKind, text: string): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
+}
+
+const SLAM_POOL = 2;
+
+/**
+ * 업데이트 17: 보스 땅 쿵 경고 — 바닥에 빨간 원이 windup 동안 안에서부터 차오르고, 쿵! 순간 번쩍 사라진다.
+ * 원 밖으로 나가면 맞지 않는다 (판정은 서버).
+ */
+function SlamRings() {
+  const fills = useRef<(THREE.Mesh | null)[]>([]);
+  const rings = useRef<(THREE.Mesh | null)[]>([]);
+  useFrame(() => {
+    const now = performance.now();
+    removeExpiredSlams(now);
+    const list = slams.slice(-SLAM_POOL);
+    for (let i = 0; i < SLAM_POOL; i++) {
+      const fill = fills.current[i];
+      const ring = rings.current[i];
+      if (!fill || !ring) continue;
+      const s = list[i];
+      if (!s) {
+        fill.visible = ring.visible = false;
+        continue;
+      }
+      const t = now - s.at;
+      const grow = Math.min(1, t / s.windupMs);
+      const after = Math.max(0, t - s.windupMs) / SLAM_FADE_MS;
+      fill.visible = ring.visible = true;
+      fill.position.set(s.x, 0.04, s.z);
+      ring.position.set(s.x, 0.05, s.z);
+      fill.scale.setScalar(Math.max(0.001, s.radius * grow));
+      ring.scale.setScalar(s.radius);
+      (fill.material as THREE.MeshBasicMaterial).opacity = after > 0 ? 0.6 * (1 - after) : 0.18 + grow * 0.25;
+      (ring.material as THREE.MeshBasicMaterial).opacity = after > 0 ? 1 - after : 0.85;
+    }
+  });
+  return (
+    <>
+      {Array.from({ length: SLAM_POOL }, (_, i) => (
+        <group key={i}>
+          <mesh
+            ref={(el) => {
+              fills.current[i] = el;
+            }}
+            rotation-x={-Math.PI / 2}
+            visible={false}
+            renderOrder={5}
+          >
+            <circleGeometry args={[1, 32]} />
+            <meshBasicMaterial color={palette.monster.slam} transparent opacity={0.3} depthWrite={false} />
+          </mesh>
+          <mesh
+            ref={(el) => {
+              rings.current[i] = el;
+            }}
+            rotation-x={-Math.PI / 2}
+            visible={false}
+            renderOrder={6}
+          >
+            <ringGeometry args={[0.93, 1, 40]} />
+            <meshBasicMaterial color={palette.monster.slam} transparent opacity={0.85} depthWrite={false} />
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
 }

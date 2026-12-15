@@ -3,7 +3,7 @@
  * 서버 이벤트(COMBAT_HIT·PLAYER_HURT·MONSTER_REWARD)를 받아 채우고, 그리는 쪽(아바타·몬스터·CombatEffects)이 읽는다.
  * 데미지 숫자·보상 개수는 모두 서버가 보낸 값 그대로다.
  */
-import type { CombatHitEvent, CombatMove, MonsterRewardEvent, PlayerHurtEvent } from '@little-forest/shared';
+import type { BossSlamEvent, CombatHitEvent, CombatMove, MonsterRewardEvent, PlayerHurtEvent } from '@little-forest/shared';
 import { monsterShown } from '../monsters/monsterTargets';
 import { SELF_POSE_KEY, ownerPoses } from '../pets/ownerPoses';
 
@@ -86,7 +86,33 @@ export function showEatSparkle(gainedHp: number, gainedMp: number, now: number):
   if (gainedMp > 0) pushPopup('mana', `💙 +${gainedMp}`, pose.x, pose.y + (gainedHp > 0 ? 2.0 : 1.7), pose.z, now);
 }
 
+/** 업데이트 17: 보스 땅 쿵 — 바닥 빨간 원 (at = 받은 시각, 쿵 = at + windupMs) */
+export interface Slam {
+  x: number;
+  z: number;
+  radius: number;
+  at: number;
+  windupMs: number;
+}
+export const slams: Slam[] = [];
+/** 쿵 뒤 원이 번쩍하고 사라지는 시간 */
+export const SLAM_FADE_MS = 400;
+
+export function receiveSlam(event: BossSlamEvent, now: number): void {
+  slams.push({ x: event.x, z: event.z, radius: event.radius, at: now, windupMs: event.windupMs });
+  if (slams.length > 4) slams.splice(0, slams.length - 4);
+  setTimeout(() => pushPopup('poof', '쿵!', event.x, 0.8, event.z, performance.now()), event.windupMs);
+}
+
+export function removeExpiredSlams(now: number): void {
+  for (let i = slams.length - 1; i >= 0; i--) {
+    const s = slams[i];
+    if (now - s.at > s.windupMs + SLAM_FADE_MS) slams.splice(i, 1);
+  }
+}
+
 export function clearCombatFx(): void {
+  slams.length = 0;
   swings.clear();
   monsterFlash.clear();
   lastHitPos.clear();

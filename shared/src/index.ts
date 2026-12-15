@@ -34,6 +34,7 @@ export * from './data/pets';
 export * from './data/quests';
 export * from './data/wish';
 export * from './data/monsters';
+export * from './data/boss';
 export * from './data/combat';
 export * from './data/equipment';
 export * from './data/consumables';

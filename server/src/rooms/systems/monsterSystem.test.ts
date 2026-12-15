@@ -43,7 +43,8 @@ const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 describe('MonsterSystem (업데이트 8-3A)', () => {
   it('처음에 자리마다 몬스터가 최대 수만큼, 가득 찬 체력으로 있다', () => {
     const { map } = setup();
-    expect(map.size).toBe(MONSTER_MAX);
+    // 업데이트 17: + 보스 하나 (bossSystem.test.ts)
+    expect(map.size).toBe(MONSTER_MAX + 1);
     for (const s of MONSTER_SPAWNS) {
       const m = map.get(s.id)!;
       expect(m).toMatchObject({ kind: s.kind, x: s.x, z: s.z, hp: MONSTERS[s.kind].hp, maxHp: MONSTERS[s.kind].hp, state: 'idle', seq: 0 });

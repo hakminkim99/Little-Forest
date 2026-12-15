@@ -227,7 +227,8 @@ describe('몬스터 동기화 (업데이트 8-3A)', () => {
     await sleep(80);
     expect((await enterForest(a)).ok).toBe(true);
     expect((await enterForest(b)).ok).toBe(true);
-    await until(() => a.room.state.monsters?.size === MONSTER_MAX && b.room.state.monsters?.size === MONSTER_MAX);
+    // 업데이트 17: 자리 몬스터 + 보스 하나
+    await until(() => a.room.state.monsters?.size === MONSTER_MAX + 1 && b.room.state.monsters?.size === MONSTER_MAX + 1);
 
     // a 를 말랑이 바로 옆으로 (서버 위치) → 쫓아오기·공격 몸짓
     const room = serverRoom(a);

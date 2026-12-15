@@ -1,9 +1,10 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
-import { WHIRL, isAdventureSpace, type CombatMove, type ConsumableId } from '@little-forest/shared';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { BOSS_ID, BOSS_NAME, WHIRL, isAdventureSpace, type CombatMove, type ConsumableId } from '@little-forest/shared';
 import { useProgressStore } from '../progress/progressStore';
 import { useNetworkStore } from '../net/networkStore';
 import { useCombatStore } from '../game/combat/combatStore';
 import { cooldownLeft, tryCombat, tryEat } from '../game/combat/combatActions';
+import { monsterTargets } from '../game/monsters/monsterTargets';
 
 /**
  * 업데이트 8-3B: 전투 화면 (모험의 숲 안에서만 보인다).
@@ -43,6 +44,45 @@ function Bar({ kind, label, value, max }: { kind: 'hp' | 'mp'; label: string; va
       </span>
       <span className="combat-bar-num">
         {value} / {max}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * 업데이트 17: 보스 체력바 (위쪽 가운데). 숲지기 고목왕과 싸우는 중(쫓거나 공격 중, 또는 체력이 줄었을 때)에만 보인다.
+ * 몬스터 값은 매 프레임 바뀌는 모듈 변수라 0.2초마다 한 번 읽는다.
+ */
+export function BossBar() {
+  const inForest = useInAdventure();
+  const [boss, setBoss] = useState<{ hp: number; maxHp: number } | null>(null);
+  useEffect(() => {
+    if (!inForest) {
+      setBoss(null);
+      return;
+    }
+    const read = () => {
+      const t = monsterTargets.get(BOSS_ID);
+      const fighting = !!t && t.state !== 'dead' && (t.state === 'chase' || t.state === 'attack' || t.hp < t.maxHp);
+      setBoss((prev) => {
+        if (!fighting || !t) return prev ? null : prev;
+        return prev && prev.hp === t.hp && prev.maxHp === t.maxHp ? prev : { hp: t.hp, maxHp: t.maxHp };
+      });
+    };
+    read();
+    const id = window.setInterval(read, 200);
+    return () => window.clearInterval(id);
+  }, [inForest]);
+  if (!inForest || !boss) return null;
+  const ratio = boss.maxHp > 0 ? Math.max(0, Math.min(1, boss.hp / boss.maxHp)) : 0;
+  return (
+    <div className="hud-card boss-bar" role="status" aria-label={`${BOSS_NAME} 체력`}>
+      <span className="boss-bar-name">👑 {BOSS_NAME}</span>
+      <span className="boss-bar-track" role="meter" aria-valuemin={0} aria-valuemax={boss.maxHp} aria-valuenow={boss.hp}>
+        <span className="boss-bar-fill" style={{ width: `${ratio * 100}%` }} />
+      </span>
+      <span className="boss-bar-num">
+        {boss.hp} / {boss.maxHp}
       </span>
     </div>
   );

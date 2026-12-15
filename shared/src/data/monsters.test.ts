@@ -20,8 +20,8 @@ import {
 } from './monsters';
 
 describe('몬스터 정의 (업데이트 8-3A)', () => {
-  it('여섯 종류: 이름·HP·공격력·속도·동전이 지시서 표와 같다 (강한 몬스터 둘 포함)', () => {
-    expect(MONSTER_KINDS).toEqual(['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant']);
+  it('일곱 종류: 이름·HP·공격력·속도·동전이 지시서 표와 같다 (강한 몬스터 둘 + 업데이트 17 보스 포함)', () => {
+    expect(MONSTER_KINDS).toEqual(['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant', 'elderoak']);
     const pick = (k: keyof typeof MONSTERS) => {
       const m = MONSTERS[k];
       return [m.name, m.hp, m.attack, m.speed, m.coins];
@@ -32,6 +32,7 @@ describe('몬스터 정의 (업데이트 8-3A)', () => {
     expect(pick('pebblem')).toEqual(['돌돌이', 110, 12, 1.2, [3, 5]]);
     expect(pick('acornknight')).toEqual(['도토리 기사', 180, 15, 1.9, [5, 8]]);
     expect(pick('mossgiant')).toEqual(['이끼 거인', 380, 22, 1.3, [8, 10]]);
+    expect(pick('elderoak')).toEqual(['숲지기 고목왕', 1500, 26, 1.5, [15, 20]]);
     expect(isMonsterKind('jelly')).toBe(true);
     expect(isMonsterKind('dragon')).toBe(false);
     expect(isMonsterKind(3)).toBe(false);

@@ -20,6 +20,8 @@ import { Room, ServerError, ErrorCode, matchMaker, validate, type AuthContext, t
 import { StateView } from '@colyseus/schema';
 import { z } from 'zod';
 import {
+  BOSS_KIND,
+  bossDayKey,
   CLOSE_CODES,
   EMOTE_COOLDOWN_MS,
   EMOTE_INFO,
@@ -737,6 +739,18 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       setTimeout: (fn, ms) => this.clock.setTimeout(fn, ms),
     });
     this.monsters.onAttack = (monsterId, sessionId) => this.combat.monsterAttack(monsterId, sessionId);
+    // 업데이트 17: 보스 땅 쿵 + 오늘 이미 잡혔는지 (서버가 다시 켜져도 같은 날 다시 나오지 않게)
+    this.monsters.onSlamStart = (monsterId, x, z) => this.combat.bossSlamStart(monsterId, x, z);
+    this.monsters.onSlamHit = (monsterId, x, z) => this.combat.bossSlam(monsterId, x, z);
+    if (VillageRoom.monsterRepo) {
+      const checkedAt = Date.now();
+      VillageRoom.monsterRepo
+        .bossDefeated(this.villageId, bossDayKey(checkedAt), BOSS_KIND)
+        .then((defeated) => {
+          if (defeated && bossDayKey(Date.now()) === bossDayKey(checkedAt)) this.monsters.markBossDefeated(Date.now());
+        })
+        .catch((e) => console.error('[boss] 오늘 잡혔는지 확인 실패', e));
+    }
     if (!VillageRoom.activityRepo) throw new Error('activityRepo 가 설정되지 않았어요.');
     this.activities = new Activities({
       villageId: this.villageId,

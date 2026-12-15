@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ADVENTURE, ADVENTURE_FIELD, ADVENTURE_PROPS, ADVENTURE_ZONES, adventureZoneAt, type AdventureProp } from '@little-forest/shared';
+import { ADVENTURE, ADVENTURE_BOSS_ARENA_RADIUS, ADVENTURE_BOSS_HOME, ADVENTURE_FIELD, ADVENTURE_PROPS, ADVENTURE_ZONES, adventureZoneAt, type AdventureProp } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { StaticMerge } from '../StaticMerge';
@@ -34,6 +34,7 @@ export const AdventureForest = memo(function AdventureForest() {
           <Prop key={p.id} p={p} seed={i} />
         ))}
         <MeadowFlowers />
+        <BossClearing />
       </StaticMerge>
     </group>
   );
@@ -289,6 +290,56 @@ function MeadowFlowers() {
           <LowPolyMaterial color={f.c} />
         </mesh>
       ))}
+    </group>
+  );
+}
+
+/**
+ * 업데이트 17: 숲지기 고목왕의 공터 (깊은 숲 끝 오른쪽). 둘레에 이끼 낀 돌을 동그랗게 놓고,
+ * 사이사이 노랗게 빛나는 작은 버섯을 둔다 (깊은 숲 안개 속에서도 "여기가 보스 자리"라는 게 보이게). 충돌 없음 (장식).
+ */
+function BossClearing() {
+  const { x, z } = ADVENTURE_BOSS_HOME;
+  const r = ADVENTURE_BOSS_ARENA_RADIUS;
+  const stones = 14;
+  return (
+    <group position={[x, 0, z]}>
+      {/* 바닥: 살짝 밝은 둥근 풀밭 */}
+      <mesh position-y={0.015} rotation-x={-Math.PI / 2} receiveShadow>
+        <circleGeometry args={[r - 0.2, 28]} />
+        <LowPolyMaterial color={palette.advGround.forest} />
+      </mesh>
+      {Array.from({ length: stones }, (_, i) => {
+        const a = (i / stones) * Math.PI * 2;
+        const s = 0.22 + seeded(i + 900) * 0.12;
+        return (
+          <group key={i} position={[Math.sin(a) * r, 0, Math.cos(a) * r]}>
+            <mesh position-y={s * 0.6} rotation-y={a} scale={[s * 1.2, s, s]} castShadow>
+              <dodecahedronGeometry args={[1, 0]} />
+              <LowPolyMaterial color={palette.monster.arenaStone} />
+            </mesh>
+            <mesh position-y={s * 1.3} scale={[s * 1.1, s * 0.35, s]}>
+              <icosahedronGeometry args={[1, 0]} />
+              <LowPolyMaterial color={palette.monster.oakBeard} />
+            </mesh>
+          </group>
+        );
+      })}
+      {Array.from({ length: stones }, (_, i) => {
+        const a = ((i + 0.5) / stones) * Math.PI * 2;
+        return (
+          <group key={`m${i}`} position={[Math.sin(a) * (r - 0.15), 0, Math.cos(a) * (r - 0.15)]}>
+            <mesh position-y={0.07}>
+              <cylinderGeometry args={[0.03, 0.04, 0.14, 5]} />
+              <meshBasicMaterial color={palette.monster.shroomStem} />
+            </mesh>
+            <mesh position-y={0.15} scale={[1, 0.6, 1]}>
+              <sphereGeometry args={[0.09, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2]} />
+              <meshBasicMaterial color={palette.monster.arenaGlow} />
+            </mesh>
+          </group>
+        );
+      })}
     </group>
   );
 }

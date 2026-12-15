@@ -1,7 +1,7 @@
 import { memo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { MONSTERS, MONSTER_SPAWNS, lerpAngle, type MonsterSpawn } from '@little-forest/shared';
+import { BOSS_SPAWN, MONSTERS, MONSTER_SPAWNS, lerpAngle, type MonsterSpawn } from '@little-forest/shared';
 import { palette } from '../theme/palette';
 import { MonsterModel, type MonsterAnim } from './MonsterModel';
 import { monsterShown, monsterTargets } from './monsterTargets';
@@ -18,20 +18,25 @@ const FLASH_S = 0.18;
 export const Monsters = memo(function Monsters() {
   return (
     <>
-      {MONSTER_SPAWNS.map((s, i) => (
+      {ALL_SPAWNS.map((s, i) => (
         <Monster key={s.id} spawn={s} seed={i} />
       ))}
     </>
   );
 });
 
+/** 업데이트 17: 자리 몬스터 + 보스 (숲지기 고목왕) */
+const ALL_SPAWNS: readonly MonsterSpawn[] = [...MONSTER_SPAWNS, BOSS_SPAWN];
+
 const FOLLOW_RATE = 8;
 const TURN_RATE = 9;
 /** 머리 위 체력바 높이 (종류별 키) */
-const BAR_Y = { jelly: 0.95, thornbean: 1.3, shroomkin: 1.25, pebblem: 1.4, acornknight: 1.75, mossgiant: 2.35 } as const;
+const BAR_Y = { jelly: 0.95, thornbean: 1.3, shroomkin: 1.25, pebblem: 1.4, acornknight: 1.75, mossgiant: 2.35, elderoak: 3.25 } as const;
 const BAR_W = 0.7;
 /** 강한 몬스터는 체력바가 더 넓고 금색 */
 const BAR_W_STRONG = 1.1;
+/** 업데이트 17: 보스는 더 넓고 보라색 */
+const BAR_W_BOSS = 1.8;
 
 function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
   const group = useRef<THREE.Group>(null);
@@ -43,7 +48,7 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
   const glow = useRef<THREE.MeshStandardMaterial[] | null>(null);
   const body = useRef<THREE.Group>(null);
 
-  const barW = MONSTERS[spawn.kind].strong ? BAR_W_STRONG : BAR_W;
+  const barW = MONSTERS[spawn.kind].boss ? BAR_W_BOSS : MONSTERS[spawn.kind].strong ? BAR_W_STRONG : BAR_W;
 
   useFrame(({ clock, camera }, rawDt) => {
     const g = group.current;
@@ -134,7 +139,7 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
           </mesh>
           <mesh ref={fill} position-z={0.001} renderOrder={11}>
             <planeGeometry args={[barW, def.strong ? 0.1 : 0.08]} />
-            <meshBasicMaterial color={def.strong ? palette.monster.hpFillStrong : palette.monster.hpFill} depthTest={false} />
+            <meshBasicMaterial color={def.boss ? palette.monster.hpFillBoss : def.strong ? palette.monster.hpFillStrong : palette.monster.hpFill} depthTest={false} />
           </mesh>
         </group>
       </group>

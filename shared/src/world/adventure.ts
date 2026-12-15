@@ -103,6 +103,13 @@ export const ADVENTURE_EXTRA_MONSTER_HOMES: readonly { x: number; z: number }[] 
   { x: 2, z: -15 },
 ];
 
+/**
+ * 업데이트 17: 보스 "숲지기 고목왕"(data/boss.ts)이 사는 공터 (로컬 좌표) — 깊은 숲 끝 오른쪽.
+ * 둘레 ADVENTURE_BOSS_ARENA_RADIUS 안의 나무·바위는 치운다 (나머지 나무 id·자리는 그대로).
+ */
+export const ADVENTURE_BOSS_HOME = { x: 15, z: -27.5 } as const;
+export const ADVENTURE_BOSS_ARENA_RADIUS = 4;
+
 /** 몬스터가 사는 모든 자리 (예전 자리 + 늘린 자리) */
 export const ADVENTURE_ALL_MONSTER_HOMES: readonly { x: number; z: number }[] = [...ADVENTURE_MONSTER_HOMES, ...ADVENTURE_EXTRA_MONSTER_HOMES];
 
@@ -154,7 +161,12 @@ function buildProps(): AdventureProp[] {
   return props;
 }
 
-export const ADVENTURE_PROPS: readonly AdventureProp[] = buildProps();
+/** 업데이트 17: 보스 공터 안 물체는 빼기만 한다 (시드·다른 물체 id 는 그대로) */
+function inBossArena(p: AdventureProp): boolean {
+  return Math.hypot(p.x - ADVENTURE_BOSS_HOME.x, p.z - ADVENTURE_BOSS_HOME.z) < ADVENTURE_BOSS_ARENA_RADIUS + p.r;
+}
+
+export const ADVENTURE_PROPS: readonly AdventureProp[] = buildProps().filter((p) => !inBossArena(p));
 
 export interface AdventureFieldDef {
   id: string;

@@ -25,7 +25,7 @@ import { closeShop } from '../shop/shopActions';
 import { HomeEditController, HomeEditPanel } from './HomeEditUi';
 import { GuestVisitBanner, HomeGuestButton, HomeGuestPanel, HomeInviteController, InvitePopup } from './HomeInviteUi';
 import { ActivityUi } from './ActivityUi';
-import { CombatBars, CombatButtons, useInAdventure } from './CombatHud';
+import { BossBar, CombatBars, CombatButtons, useInAdventure } from './CombatHud';
 import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
@@ -133,6 +133,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <NetworkBanner />
       {/* 위쪽 가운데: 손님 안내 → 받은 초대 → 알림을 위에서부터 차례로 (서로 겹치지 않게) */}
       <div className="hud-top-center">
+        {/* 업데이트 17: 보스와 싸우는 동안 보스 체력바 */}
+        <BossBar />
         <GuestVisitBanner />
         <InvitePopup />
         <SocialToasts />
