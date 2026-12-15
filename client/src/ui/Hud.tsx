@@ -1,3 +1,4 @@
+import { useCompactHud } from './compactHud';
 import { useState, type MouseEvent } from 'react';
 import { loadControlsHelpOpen, saveControlsHelpOpen } from './controlsHelp';
 import { Minimap, MinimapBigOverlay } from './Minimap';
@@ -62,11 +63,13 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   const silver = useProgressStore((s) => (s.progress ? s.progress.inventory.find((i) => i.itemId === 'silver_coin')?.quantity ?? 0 : null));
   // 터치 기기: 아래쪽 UI 를 조이스틱·점프 버튼 위로 비켜 세운다 (global.css 의 .hud.touch)
   const touch = useTouchControls();
+  // 업데이트 13: 휴대폰 크기 화면이면 간단 화면 (global.css 의 .hud.compact)
+  const compact = useCompactHud();
 
   // Stage 5-6: 부탁 창이 열려 있으면 터치 기기에서 아래쪽 HUD 를 잠시 숨긴다 (창 뒤로 겹쳐 보이지 않게, 닫으면 바로 돌아온다)
   const questOpen = useQuestStore((st) => st.panel !== null);
   return (
-    <div className={`hud${touch ? ' touch' : ''}${questOpen ? ' quest-open' : ''}`}>
+    <div className={`hud${touch ? ' touch' : ''}${compact ? ' compact' : ''}${questOpen ? ' quest-open' : ''}`}>
       <div className="hud-top">
         <div className="hud-top-left">
           <div className="hud-card hud-title">

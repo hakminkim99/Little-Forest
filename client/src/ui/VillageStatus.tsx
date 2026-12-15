@@ -4,6 +4,7 @@ import { EMOTE_INFO, MAX_PLAYERS, SPECIES_INFO } from '@little-forest/shared';
 import { useNetworkStore, type ConnectionStatus } from '../net/networkStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useSocialStore } from '../social/socialStore';
+import { useCompactHud } from './compactHud';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connecting: '마을에 들어가는 중…',
@@ -20,12 +21,15 @@ export function VillagePlayers() {
   const players = useNetworkStore((s) => s.players);
   const muted = useProgressStore((s) => s.settings.mutedUserIds);
   const toggleMute = useSocialStore((s) => s.toggleMute);
-  const [open, setOpen] = useState(true);
+  // 업데이트 13: 휴대폰에서는 처음엔 접어 둔다 (한 번 누르면 그 뒤로는 고른 대로)
+  const compact = useCompactHud();
+  const [picked, setOpen] = useState<boolean | null>(null);
+  const open = picked ?? !compact;
   const online = status === 'connected' || status === 'reconnecting';
 
   return (
     <div className="hud-card village-players">
-      <button type="button" className="village-players-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button type="button" className="village-players-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className={`status-dot status-${status}`} aria-hidden />
         <span className="village-players-title">
           {online ? (

@@ -3,11 +3,11 @@ import { CURRENCY, SHOP_KEEPER_ID, SMITH_ID, getVillager, questInteraction, with
 import { useActivityStore } from '../activity/activityStore';
 import { useNetworkStore } from '../net/networkStore';
 import { interactWithCurrentTarget } from '../game/interaction/interactables';
-import { confirmDialogue } from '../shop/shopActions';
+import { confirmDialogue, runDialogueEnd } from '../shop/shopActions';
+import { dialogueEndChoice, type DialogueEndAction } from '../activity/dialogueEnd';
 import { useQuestStore } from '../quest/questStore';
 import { useProgressStore } from '../progress/progressStore';
 import { dailyInteraction } from '../quest/dailyJournal';
-import { openDailyPanel } from '../quest/questActions';
 
 /**
  * 8단계 힐링 활동 화면: 주민 대화창, 낚시 안내, 얻은 아이템 알림.
@@ -42,31 +42,26 @@ function DialogueBox() {
   const def = getVillager(dialogue.villagerId);
   const last = dialogue.index + 1 >= dialogue.lines.length;
   const done = shown >= line.length;
-  // 포근이(상점 주인)와의 대화는 마지막 줄에서 "상점 열기" (Stage 5-3)
-  const shopEnd = last && dialogue.villagerId === SHOP_KEEPER_ID;
-  // 뚝딱(대장장이)은 마지막 줄에서 "대장간 열기" (업데이트 8-3C)
-  const smithEnd = last && dialogue.villagerId === SMITH_ID;
-  // 이 주민과 할 부탁이 있으면 마지막 줄에서 부탁 창으로 (Stage 5-4)
-  const quest = last ? questInteraction(questState, dialogue.villagerId) : null;
-  // 업데이트 8-2: 오늘 이 주민의 부탁 (연속 퀘스트·상점·대장간 버튼이 있어도 따로 보인다)
-  const dailyIt = last ? dailyInteraction(daily, dialogue.villagerId, inventory) : null;
-  const dailyOpen = dailyIt && dailyIt.kind !== 'done' ? dailyIt : null;
-  const dailyLabel = dailyOpen ? (dailyOpen.kind === 'claim' ? '📋 오늘의 부탁 보고' : '📋 오늘의 부탁 듣기') : '';
-  // 다른 마지막 버튼이 없으면 오늘의 부탁이 첫 버튼 (confirmDialogue 와 같은 순서)
-  const dailyIsPrimary = !!dailyOpen && !quest && !shopEnd && !smithEnd;
-  const lastLabel = quest
-    ? quest.kind === 'offer'
-      ? '📜 부탁 듣기'
-      : quest.kind === 'claim'
-        ? '🎁 완료 보고'
-        : '📜 진행 상황'
-    : shopEnd
-      ? '🛒 상점 열기'
-      : smithEnd
-        ? '🔨 대장간 열기'
-        : dailyIsPrimary
-          ? dailyLabel
-          : '고마워!';
+  // 마지막 줄 버튼: 큰 버튼(E)과 옆 작은 버튼. E 키(confirmDialogue)와 같은 규칙 (activity/dialogueEnd.ts)
+  const end = last
+    ? dialogueEndChoice({
+        quest: !!questInteraction(questState, dialogue.villagerId),
+        daily: dailyInteraction(daily, dialogue.villagerId, inventory)?.kind ?? null,
+        place: dialogue.villagerId === SHOP_KEEPER_ID ? 'shop' : dialogue.villagerId === SMITH_ID ? 'smith' : null,
+      })
+    : null;
+  const dailyKind = dailyInteraction(daily, dialogue.villagerId, inventory)?.kind;
+  const label = (action: DialogueEndAction): string => {
+    if (action === 'quest') {
+      const q = questInteraction(questState, dialogue.villagerId);
+      return q?.kind === 'offer' ? '📜 부탁 듣기' : q?.kind === 'claim' ? '🎁 완료 보고' : '📜 진행 상황';
+    }
+    if (action === 'daily') return dailyKind === 'claim' ? '📋 오늘의 부탁 보고' : dailyKind === 'offer' ? '📋 오늘의 부탁 듣기' : '📋 오늘의 부탁 보기';
+    if (action === 'shop') return '🛒 상점 열기';
+    if (action === 'smith') return '🔨 대장간 열기';
+    return '고마워!';
+  };
+  const lastLabel = end ? label(end.primary) : '고마워!';
   const onClick = () => {
     if (!done) setShown(line.length); // 먼저 누르면 문장을 한 번에 보여 주기
     else confirmDialogue();
@@ -92,17 +87,9 @@ function DialogueBox() {
             <button type="button" className="small-button" onClick={close} onMouseDown={noFocus}>
               그만 이야기하기 <kbd>Esc</kbd>
             </button>
-            {dailyOpen && !dailyIsPrimary && done && (
-              <button
-                type="button"
-                className="small-button daily-button"
-                onMouseDown={noFocus}
-                onClick={() => {
-                  close();
-                  openDailyPanel(dialogue.villagerId);
-                }}
-              >
-                {dailyLabel}
+            {end?.secondary && done && (
+              <button type="button" className="small-button daily-button" onMouseDown={noFocus} onClick={() => runDialogueEnd(end.secondary!)}>
+                {label(end.secondary)}
               </button>
             )}
             <button type="button" className="dialogue-next" onClick={onClick} onMouseDown={noFocus}>
