@@ -3,6 +3,7 @@ import { ApiError, gameApi, type InvitePeek } from '../api/gameApi';
 import { getPendingInvite } from '../auth/pendingInvite';
 import { IS_LOCAL_AUTH, authErrorMessage, getRememberLogin, setRememberLogin, supabase } from '../auth/supabaseClient';
 import { ForestPanel, Notice } from './ForestPanel';
+import { WakingNote } from './WakingForest';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -166,6 +167,7 @@ export function AuthScreen() {
           {busy ? '잠시만요…' : mode === 'login' ? '로그인' : mode === 'signup' ? '가입하고 들어가기' : '재설정 링크 받기'}
         </button>
       </form>
+      <WakingNote />
 
       <div className="gate-links">
         {mode === 'forgot' ? (

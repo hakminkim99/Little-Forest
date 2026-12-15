@@ -3,7 +3,9 @@ import type { AvatarAppearance } from '@little-forest/shared';
 import { ApiError, gameApi, type Me, type MyVillage } from '../api/gameApi';
 import { clearPendingInvite, getPendingInvite } from '../auth/pendingInvite';
 import { supabase } from '../auth/supabaseClient';
+import { useServerWakeStore, wakeServer } from '../net/serverWake';
 import { ForestPanel, Notice } from './ForestPanel';
+import { WakingForest } from './WakingForest';
 
 /**
  * 같은 초대 토큰으로 동시에 두 번 요청하지 않도록 진행 중인 요청을 공유한다.
@@ -49,9 +51,12 @@ export function SignedInApp() {
   const [appearance, setAppearance] = useState<AvatarAppearance | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [screen, setScreen] = useState<'create' | 'game' | 'left'>('create');
+  const wakeStatus = useServerWakeStore((s) => s.status);
 
   const load = useCallback(async () => {
     setPhase({ kind: 'loading' });
+    // 무료 서버가 잠들어 있으면 먼저 깨운다 (깨어나는 동안 "숲을 깨우는 중" 화면)
+    await wakeServer();
     const token = getPendingInvite();
     if (token) {
       try {
@@ -94,6 +99,7 @@ export function SignedInApp() {
   const logout = () => void supabase.auth.signOut();
 
   if (phase.kind === 'loading') {
+    if (wakeStatus === 'waking') return <WakingForest />;
     return (
       <ForestPanel title="숲으로 가는 중…">
         <div className="gate-spinner" aria-hidden />
