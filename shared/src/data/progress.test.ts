@@ -68,15 +68,16 @@ describe('마을 설정 검사', () => {
 
 describe('장식물 놓을 자리', () => {
   const from = { x: 0, z: 9 };
-  it('가까운 빈 땅은 가능', () => {
-    expect(checkDecorationSpot(1, 9, from, []).ok).toBe(true);
+  const near = { x: 2, z: 9 };
+  it('가까운 빈 땅은 가능 (길 옆 풀밭)', () => {
+    expect(checkDecorationSpot(3, 9, near, []).ok).toBe(true);
   });
   it('멀거나, 분수 위거나, 다른 장식물과 붙어 있거나, 가득 차면 불가', () => {
     expect(checkDecorationSpot(0, 9 + DECORATION_PLACE_RANGE + 0.1, from, []).ok).toBe(false);
     expect(checkDecorationSpot(0, 0, { x: 0, z: 1.5 }, []).ok).toBe(false); // 분수
-    expect(checkDecorationSpot(1, 9, from, [{ x: 1 + DECORATION_MIN_SPACING / 2, z: 9 }]).ok).toBe(false);
+    expect(checkDecorationSpot(3, 9, near, [{ x: 3 + DECORATION_MIN_SPACING / 2, z: 9 }]).ok).toBe(false);
     const full = Array.from({ length: MAX_PLACED_DECORATIONS }, (_, i) => ({ x: 100 + i, z: 100 }));
-    expect(checkDecorationSpot(1, 9, from, full).ok).toBe(false);
+    expect(checkDecorationSpot(3, 9, near, full).ok).toBe(false);
     expect(checkDecorationSpot(NaN, 9, from, []).ok).toBe(false);
   });
 });

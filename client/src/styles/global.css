@@ -2232,6 +2232,21 @@ button {
   color: var(--brown-soft);
 }
 
+/* 업데이트 9: 메뉴 맨 아래 작은 버전 표시 */
+.menu-version {
+  margin: 2px 0 0;
+  font-size: 0.65rem;
+  text-align: center;
+  color: var(--brown-soft);
+  opacity: 0.75;
+}
+.menu-version-warn {
+  display: block;
+  margin-top: 2px;
+  opacity: 1;
+  font-weight: 600;
+}
+
 /* ───────── 업데이트 4단계: 모바일 조작 (가상 조이스틱 · 점프 버튼) ─────────
    터치가 주된 입력인 기기에서만 그려진다 (VirtualJoystick.tsx 의 (pointer: coarse) 판단).
    캔버스 밖 HTML 층이라 여기를 누른 손가락은 카메라를 돌리지 않는다. */

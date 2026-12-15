@@ -10,6 +10,7 @@ import {
   MESSAGE,
   ROOM_NAME,
   STARTER_KIT,
+  PLAYER_RADIUS,
   checkDecorationSpot,
   type PlayerDataEvent,
   type RejectedEvent,
@@ -83,15 +84,23 @@ async function join(token: string): Promise<Joined> {
 }
 
 const me = (j: Joined) => j.room.state.players.get(j.room.sessionId);
-/** 내 캐릭터 근처에서 장식물을 놓을 수 있는 자리 (서버와 같은 규칙으로 찾음) */
-function spotNear(j: Joined) {
+/**
+ * 내 캐릭터 근처에서 장식물을 놓을 수 있는 자리 (서버와 같은 규칙으로 찾음).
+ * 업데이트 9: 길·문 앞을 피하고, 사람·주민이 서 있는 자리도 피한다 (주민은 움직이므로 여유를 둔다)
+ */
+function spotNear(j: Joined, itemId = 'wood_crate') {
   const p = me(j);
   const placed = [...j.room.state.decorations.values()] as { x: number; z: number }[];
+  const occupants: { x: number; z: number; radius?: number }[] = [];
+  j.room.state.players.forEach((o: { x: number; z: number; space: string }) => {
+    if (!o.space) occupants.push({ x: o.x, z: o.z, radius: PLAYER_RADIUS + 0.1 });
+  });
+  j.room.state.villagers.forEach((v: { x: number; z: number }) => occupants.push({ x: v.x, z: v.z, radius: 1.2 }));
   for (const d of [1.2, 1.8, 2.4]) {
     for (let a = 0; a < 16; a++) {
       const x = p.x + Math.cos((a / 16) * Math.PI * 2) * d;
       const z = p.z + Math.sin((a / 16) * Math.PI * 2) * d;
-      if (checkDecorationSpot(x, z, p, placed).ok) return { x, z };
+      if (checkDecorationSpot(x, z, p, placed, { itemId, occupants }).ok) return { x, z };
     }
   }
   throw new Error('놓을 자리가 없음');
@@ -283,9 +292,10 @@ describe('장식물 (마을 공유 데이터)', () => {
     const a = await newMember('규칙');
     const j = await join(a.token);
     const pos = me(j);
-    j.room.send(MESSAGE.PLACE_DECORATION, { itemId: 'wood_crate', x: pos.x + 1, z: pos.z, rotY: 0 }); // 가진 적 없음
+    const ok = spotNear(j); // 길·사람을 피한 빈 자리 (그래도 가방에 없으면 거부)
+    j.room.send(MESSAGE.PLACE_DECORATION, { itemId: 'wood_crate', ...ok, rotY: 0 }); // 가진 적 없음
     j.room.send(MESSAGE.PLACE_DECORATION, { itemId: 'flower_pot', x: pos.x + 9, z: pos.z, rotY: 0 }); // 너무 멂
-    j.room.send(MESSAGE.PLACE_DECORATION, { itemId: 'golden_throne', x: pos.x + 1, z: pos.z, rotY: 0 });
+    j.room.send(MESSAGE.PLACE_DECORATION, { itemId: 'golden_throne', ...ok, rotY: 0 });
     j.room.send(MESSAGE.PLACE_DECORATION, { itemId: 'flower_pot', x: 0, z: 0, rotY: 0 }); // 분수 한가운데 (멀기도 함)
     await until(() => j.rejected.length >= 4);
     expect(j.rejected.map((r) => r.reason).join('|')).toMatch(/가방에 그 장식물이 없어요/);

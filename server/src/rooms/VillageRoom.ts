@@ -62,6 +62,11 @@ import {
   registerDynamicInterior,
   releaseDynamicInterior,
   checkDecorationSpot,
+  decorationPathBlockReason,
+  decorationColliderRadius,
+  VillageColliders,
+  solidDecorations,
+  VILLAGER_COLLIDER_RADIUS,
   getHouseInterior,
   isMineSpace,
   MINE_SPACE,
@@ -356,6 +361,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 장식물 작업을 한 줄로 세운다 (같은 자리에 동시에 놓기 등 방지) */
   private decorationQueue: Promise<void> = Promise.resolve();
   private villagers!: VillagerSystem;
+  /** 업데이트 9: 마을 이동 규칙 = 마을 충돌체 + 놓인 장식물 + 주민 (클라 예측도 같은 함수로 만든다) */
+  private villageColliders = new VillageColliders();
   /** 업데이트 8-3A: 모험의 숲 몬스터 */
   private monsters!: MonsterSystem;
   private combat!: CombatSystem;
@@ -656,6 +663,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 동물 주민과 텃밭
     this.villagers = new VillagerSystem(this.state.villagers);
     this.villagers.init(Date.now());
+    // 업데이트 9: 예전에 길을 막는 자리에 놓인 장식물은 부딪히지 않게 (통과 가능) 하고 로그만 남긴다
+    for (const d of this.state.decorations.values()) {
+      const reason = decorationPathBlockReason(d.x, d.z, decorationColliderRadius(d.itemId));
+      if (reason) console.warn(`[village ${this.villageId}] 장식물 ${d.id}(${d.itemId}) 이 지나다니는 자리(${d.x.toFixed(1)}, ${d.z.toFixed(1)})에 있어서 충돌을 껐어요.`);
+    }
+    this.refreshDecorationColliders();
+    this.villageColliders.setVillagers(this.state.villagers.values());
     // 업데이트 8-3A: 모험의 숲 몬스터 (숲에 아무도 없으면 멈춰 있다)
     this.monsters = new MonsterSystem(this.state.monsters);
     this.monsters.init(Date.now());
@@ -782,6 +796,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
 
     this.setPatchRate(PATCH_INTERVAL_MS);
     this.setFixedTimestep((ctx) => {
+      // 업데이트 9: 주민 충돌체를 이번 틱 자리로 (배열은 그대로 두고 자리만 고친다)
+      this.villageColliders.setVillagers(this.state.villagers.values());
+      const villageOptions = this.villageColliders.options();
+      const peopleInVillage: { x: number; z: number }[] = [];
       this.state.players.forEach((player, sessionId) => {
         if (!player.connected) return;
         // 업데이트 8-3B: 기절(HP 0) 중에는 움직이지 않는다 (보낸 입력은 버린다)
@@ -791,13 +809,16 @@ export class VillageRoom extends Room<{ state: VillageState }> {
           return;
         }
         // 마을과 집 안은 벽·이동 범위가 다르다 (클라 예측 이동도 같은 규칙을 쓴다)
-        this.movement.step(sessionId, player, ctx.dt, movementOptionsFor(player.space));
+        // 마을에서는 주민·장식물에도 부딪힌다 (업데이트 9). 반려동물·다른 플레이어는 통과
+        this.movement.step(sessionId, player, ctx.dt, player.space ? movementOptionsFor(player.space) : villageOptions);
+        if (!player.space) peopleInVillage.push({ x: player.x, z: player.z });
         // 걷기 시작하면 앉기·춤추기 같은 몸 동작은 끝난다
         if (player.moving && player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(sessionId, '');
         // 걷기 시작하면 낚시 등 하던 활동도 멈춘다
         this.activities.onTick(sessionId, player, this.clients.find((c) => c.sessionId === sessionId));
       });
-      this.villagers.step(ctx.dt, Date.now());
+      // 주민은 사람을 밀지 않는다: 사람 앞에서는 멈춘다
+      this.villagers.step(ctx.dt, Date.now(), peopleInVillage);
       this.monsters.step(ctx.dt, Date.now(), this.connectedIn(ADVENTURE_SPACE));
       this.combat.step();
       // 채집 장소: 다시 나타날 시각이 지난 곳을 되돌린다 (장소마다 타이머를 만들지 않는다)
@@ -841,7 +862,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 새로 들어올 때는 저장된 "마을" 위치에서만 시작한다 (마을 밖 좌표 = 실내 좌표 등은 쓰지 않음)
     const saved = entered.position && isVillagePosition(entered.position.x, entered.position.z) ? entered.position : null;
     let start = takenOver && (space || isVillagePosition(takenOver.x, takenOver.z)) ? takenOver : saved ?? this.freeSpawnPoint();
-    const rules = movementOptionsFor(space);
+    const rules = space ? movementOptionsFor(space) : this.villageColliders.options();
     start = { ...start, ...resolveCollisions({ x: start.x, z: start.z }, undefined, rules.colliders, rules.bounds) };
     if (!takenOver && entered.position) this.positions.markSaved(userId, entered.position.x, entered.position.z);
 
@@ -1113,6 +1134,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.decorationQueue = this.decorationQueue.then(task).catch((e) => console.error('[decoration]', e));
   }
 
+  /**
+   * 업데이트 9: 장식물이 바뀌면 부딪히는 충돌체를 다시 만든다 (플레이어 이동 + 주민 산책).
+   * 지나다니는 자리에 있는 예전 장식물은 빼서 통과할 수 있게 둔다 (새로 놓을 때는 그런 자리를 거절한다).
+   */
+  private refreshDecorationColliders() {
+    const solid = solidDecorations([...this.state.decorations.values()]);
+    if (this.villageColliders.setDecorations(solid)) this.villagers?.setObstacles(this.villageColliders.decorationColliders);
+  }
+
   private addDecorationState(d: PlacedDecorationRow) {
     this.state.decorations.set(
       d.id,
@@ -1126,6 +1156,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         placedByName: d.placedByName ?? '',
       }),
     );
+    this.refreshDecorationColliders();
   }
 
   private async handlePlaceDecoration(client: VillageClient, msg: z.infer<typeof PlaceDecorationSchema>) {
@@ -1134,7 +1165,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (player.space) return this.reject(client, { action: 'decoration', reason: villageOnlyReason(player.space) });
     if (!isDecorationId(msg.itemId)) return this.reject(client, { action: 'decoration', reason: '모르는 장식물이에요.' });
     // 놓는 자리는 서버가 가진 내 위치 기준으로 다시 검사
-    const spot = checkDecorationSpot(msg.x, msg.z, player, [...this.state.decorations.values()]);
+    // 업데이트 9: 장식물은 부딪히므로 지나다니는 곳·누가(사람·주민) 서 있는 자리에는 놓지 않는다
+    const occupants: { x: number; z: number; radius?: number }[] = [];
+    this.state.players.forEach((p) => {
+      if (p.connected && !p.space) occupants.push({ x: p.x, z: p.z });
+    });
+    this.state.villagers.forEach((v) => occupants.push({ x: v.x, z: v.z, radius: VILLAGER_COLLIDER_RADIUS }));
+    const spot = checkDecorationSpot(msg.x, msg.z, player, [...this.state.decorations.values()], { itemId: msg.itemId, occupants });
     if (!spot.ok) return this.reject(client, { action: 'decoration', reason: spot.reason });
     let r;
     try {
@@ -1169,10 +1206,14 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     }
     if (!r.ok) {
       // DB 에 이미 없으면 방 상태도 맞춰 준다
-      if (r.code === 'not_found') this.state.decorations.delete(id);
+      if (r.code === 'not_found') {
+        this.state.decorations.delete(id);
+        this.refreshDecorationColliders();
+      }
       return this.reject(client, { action: 'decoration', reason: DECORATION_ERRORS[r.code] ?? '장식물을 치울 수 없어요.' });
     }
     this.state.decorations.delete(id);
+    this.refreshDecorationColliders();
     if (r.returnedTo) await this.refreshProgress(r.returnedTo);
   }
 

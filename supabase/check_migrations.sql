@@ -1,0 +1,68 @@
+-- ============================================================================
+-- Little Forest — 운영 DB 마이그레이션 점검 (업데이트 9 작업 3)
+--
+-- 무엇: supabase/migrations/ 의 파일마다 "그 파일이 만든 대표 표·함수·데이터" 하나가
+--       DB 에 있는지 보고 ✅ / ❌ 로 보여 준다.
+-- 어떻게: Supabase → SQL Editor → 이 파일 내용을 통째로 붙여 넣기 → Run
+--       ❌ 가 있으면 그 파일부터 **이름 순서대로** 한 번씩 실행한다 (✅ 인 파일은 다시 실행하지 않는다).
+--
+-- 이 SQL 은 **읽기만** 한다 (DB 를 바꾸는 명령이 없다 — server 테스트가 확인).
+-- 데이터만 넣는 파일(상점 상품·퀘스트)은 그 행이 있는지 본다. 표가 아직 없어도 오류가 나지 않도록
+-- query_to_xml 로 "있을 때만" 센다.
+--
+-- ⚠️ 새 마이그레이션을 추가하면 아래 목록에도 한 줄 추가한다.
+--    (빠뜨리면 server/src/db/checkMigrations.test.ts 가 실패해서 알려 준다)
+-- ============================================================================
+select
+  t.n as "순서",
+  t.migration as "마이그레이션 파일",
+  t.what as "확인한 것",
+  case when t.ok then '✅' else '❌' end as "결과"
+from (values
+    (1, '20261208000000_auth_invites.sql', '표 invites (초대 링크)',
+     to_regclass('public.invites') is not null),
+    (2, '20261209000000_player_data.sql', '표 placed_decorations (놓인 장식물)',
+     to_regclass('public.placed_decorations') is not null),
+    (3, '20261210000000_villagers_activities.sql', '표 garden_plots (공용 꽃밭)',
+     to_regclass('public.garden_plots') is not null),
+    (4, '20261211000000_personal_homes.sql', '표 personal_homes (개인 집)',
+     to_regclass('public.personal_homes') is not null),
+    (5, '20261212000000_home_furniture_sort_order.sql', '칸 home_furniture.sort_order',
+     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'home_furniture' and column_name = 'sort_order')),
+    (6, '20261213000000_home_furniture_edit.sql', '함수 lf_home_move_furniture (가구 옮기기)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_move_furniture')),
+    (7, '20261214000000_home_furniture_storage.sql', '함수 lf_home_storage (가구 보관함)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_storage')),
+    (8, '20261215000000_acorn_shop.sql', '표 shop_products (도토리 상점)',
+     to_regclass('public.shop_products') is not null),
+    (9, '20261216000000_npc_quests.sql', '표 quest_defs (주민 퀘스트)',
+     to_regclass('public.quest_defs') is not null),
+    (10, '20261217000000_gather_events.sql', '표 gather_events (채집 기록)',
+     to_regclass('public.gather_events') is not null),
+    (11, '20261218000000_shop_sell_fruit_flowers.sql', '상점 상품 cosmos (꽃 팔기)',
+     case when to_regclass('public.shop_products') is null then false
+          else (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.shop_products where product_id = ''cosmos''', false, true, '')))[1]::text::int > 0 end),
+    (12, '20261219000000_wish_fountain.sql', '함수 lf_throw_coin (분수 소원)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_throw_coin')),
+    (13, '20261220000000_shop_sell_ores.sql', '상점 상품 diamond (광석 팔기)',
+     case when to_regclass('public.shop_products') is null then false
+          else (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.shop_products where product_id = ''diamond''', false, true, '')))[1]::text::int > 0 end),
+    (14, '20261221000000_more_npc_quests.sql', '함수 lf_throw_coin_tracked (소원 퀘스트)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_throw_coin_tracked')),
+    (15, '20261222000000_pets.sql', '표 owned_pets (반려동물)',
+     to_regclass('public.owned_pets') is not null),
+    (16, '20261223000000_new_villager_quests.sql', '퀘스트 coco_old_wish (새 주민 퀘스트)',
+     case when to_regclass('public.quest_defs') is null then false
+          else (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.quest_defs where quest_id = ''coco_old_wish''', false, true, '')))[1]::text::int > 0 end),
+    (17, '20261224000000_adventure_combat.sql', '표 monster_kills (몬스터 잡기)',
+     to_regclass('public.monster_kills') is not null),
+    (18, '20261225000000_blacksmith.sql', '표 smith_recipes (대장간)',
+     to_regclass('public.smith_recipes') is not null),
+    (19, '20261226000000_peach_lemon.sql', '표 coin_shop_products (은색 동전 잡화점)',
+     to_regclass('public.coin_shop_products') is not null),
+    (20, '20261227000000_daily_quests.sql', '표 player_daily_quests (오늘의 부탁)',
+     to_regclass('public.player_daily_quests') is not null),
+    (21, '20261228000000_quest_start_from_bag.sql', '함수 lf_quest_bag_start (가방 수량부터 세기)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_quest_bag_start'))
+) as t(n, migration, what, ok)
+order by t.n;

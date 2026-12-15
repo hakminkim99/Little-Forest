@@ -24,6 +24,13 @@ describe('소리·시간대 설정은 Esc 메뉴에 (업데이트 7+)', () => {
     expect(html).not.toContain('배경음악 듣기');
   });
 
+  it('메뉴 맨 아래에 작은 버전 표시 (업데이트 9) — 내 PC 에서는 "local", 서버 값은 열 때 읽어 옴', () => {
+    const html = renderToStaticMarkup(<GameMenu onClose={noop} onEditCharacter={noop} onLogout={noop} onExit={noop} />);
+    expect(html).toContain('class="menu-version"');
+    expect(html).toContain('화면 local · 서버 …');
+    expect(html).not.toContain('새로고침');
+  });
+
   it('메뉴에 "미니맵 보기" 켜기·끄기가 있고 처음에는 켜져 있다 (업데이트 8-1)', () => {
     const html = renderToStaticMarkup(<GameMenu onClose={noop} onEditCharacter={noop} onLogout={noop} onExit={noop} />);
     expect(html).toMatch(/<input type="checkbox" checked=""\/>🗺️ 미니맵 보기/);

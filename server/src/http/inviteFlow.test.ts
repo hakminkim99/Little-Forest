@@ -391,3 +391,13 @@ describe('Supabase RLS — 브라우저가 공개 키로 DB 를 직접 불러도
     expect(leaks).toEqual([]);
   });
 });
+
+describe('/api/health 버전 정보 (업데이트 9)', () => {
+  it('ok·auth 와 함께 version·commit 이 나온다 (테스트에서는 commit = "local")', async () => {
+    const body = (await (await fetch(`${BASE}/api/health`)).json()) as Record<string, unknown>;
+    expect(body.ok).toBe(true);
+    expect(typeof body.version).toBe('string');
+    expect(body.commit).toBe(process.env.RENDER_GIT_COMMIT ? String(process.env.RENDER_GIT_COMMIT).slice(0, 7) : 'local');
+    expect(JSON.stringify(body)).not.toMatch(/sb_secret|service_role/);
+  });
+});

@@ -10,7 +10,7 @@ import { MINE_ENTRANCE_COLLIDER } from './mine';
 import { ADVENTURE_GATE_COLLIDERS } from './adventure';
 import { SMITHY_COLLIDERS } from './smithy';
 
-export type ColliderTag = 'building' | 'tree' | 'rock' | 'bush' | 'stump' | 'water' | 'fountain' | 'decor' | 'garden' | 'bridgeRail' | 'wall' | 'furniture';
+export type ColliderTag = 'building' | 'tree' | 'rock' | 'bush' | 'stump' | 'water' | 'fountain' | 'decor' | 'garden' | 'bridgeRail' | 'wall' | 'furniture' | 'villager';
 
 export type Collider =
   | { type: 'circle'; x: number; z: number; r: number; tag: ColliderTag }

@@ -15,7 +15,8 @@ import {
   type AvatarAppearance,
 } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
-import { useActivityStore } from '../../activity/activityStore';
+import { useActivityStore, villagerTargets } from '../../activity/activityStore';
+import { useProgressStore } from '../../progress/progressStore';
 import { useQuestStore } from '../../quest/questStore';
 import { updateListener } from '../../sound/soundscape';
 import type { AvatarMotion } from '../avatar/types';
@@ -34,6 +35,7 @@ import { clearFurniturePending } from '../interaction/furniturePending';
 import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
 import { swings } from '../combat/combatFx';
 import { isSelfFainted, useCombatStore, useGear } from '../combat/combatStore';
+import { villageMovementOptions } from './villageColliders';
 
 const TURN_RATE = 14; // 이동 방향으로 몸을 돌리는 빠르기
 /** 서버 보정이 이보다 크면 부드럽게 끌지 않고 바로 옮긴다 */
@@ -118,6 +120,9 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
       s.predictor.setOptions(movementOptionsFor(s.space));
     }
 
+    // 업데이트 9: 마을에서는 주민·장식물에도 부딪힌다 (서버와 같은 공용 함수로 만든 충돌체, 주민은 서버가 보낸 최신 자리)
+    if (!s.space) s.predictor.setOptions(villageMovementOptions(villagerTargets.values(), useProgressStore.getState().decorations));
+
     // 0) 서버 확정값 반영
     const update = connection?.takeSelfUpdate();
     if (update) {
@@ -126,7 +131,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
         // 집 입장·퇴장: 서버와 같은 공간 규칙(실내 벽·범위 / 마을)으로 예측한다
         s.space = update.space;
         s.interior = getHouseInterior(update.space);
-        s.predictor.setOptions(movementOptionsFor(update.space));
+        s.predictor.setOptions(update.space ? movementOptionsFor(update.space) : villageMovementOptions(villagerTargets.values(), useProgressStore.getState().decorations));
         s.rotY = update.rotY;
       }
       const seatChanged = update.seat !== s.seat;

@@ -2,7 +2,8 @@
 
 > 이 문서는 **처음 배포하는 사람**을 위해 순서대로 적었다. 계정 만들기·키 입력은 직접 해야 한다 (비밀 키는 절대 채팅·코드·스크린샷에 남기지 말 것).
 >
-> 현재 상태(2026-12-10, 개인 집 시스템 배포 후): Vercel·Render·Supabase 모두 실제 운영 중이다.
+> 현재 상태(2026-12-15 확인): Vercel·Render·Supabase 모두 2026-12-10 부터 실제 운영 중이고, 운영 DB 에는 마이그레이션 21개(`20261228000000` 까지)가 모두 적용돼 있다.
+> 새 업데이트를 올릴 때는 아래 ["새 업데이트를 운영에 올리는 순서"](#새-업데이트를-운영에-올리는-순서)를 따른다.
 > 게임 서버(Render)와 DB(Supabase)는 둘 다 **싱가포르** 지역에 있다.
 
 ## 지금 운영 중인 곳
@@ -40,7 +41,7 @@
 
 ## 0. 준비물
 - GitHub 계정 + 이 프로젝트를 올린 저장소 (Vercel·Render 가 저장소에서 바로 빌드한다)
-  - 지금 폴더는 아직 git 저장소가 아니다. `git init` → GitHub 에 새 비공개 저장소 → push.
+  - 이 프로젝트는 GitHub `hakminkim99/Little-Forest` 저장소에 있다. Vercel·Render 는 이 저장소의 `main` 브랜치를 보고 배포한다.
   - `server/.env`, `server/.local-data/` 는 `.gitignore` 에 들어 있어 올라가지 않는다. **올리기 전에 `git status` 로 꼭 확인.**
 - Supabase · Vercel · Render 계정 (모두 무료 요금제로 시작 가능)
 
@@ -49,7 +50,7 @@
    - 이유: 친구들의 브라우저는 DB 가 아니라 게임 서버에 접속하고, DB 는 **게임 서버가** 부른다. 그래서 DB 는 게임 서버(Render)와 같은 지역이어야 빠르다.
    - Render 에는 서울 지역이 없어서 한국과 가장 가까운 싱가포르를 쓴다 (`render.yaml` 의 `region: singapore`). DB 를 서울에 두면 서버↔DB 가 오갈 때마다 느려진다.
    - 지역은 프로젝트를 만든 뒤에 바꿀 수 없다. 잘못 골랐으면 새 프로젝트를 만들어 처음부터 다시 해야 한다.
-2. **SQL Editor** 에서 `supabase/migrations/` 의 파일을 **이름 순서대로** 하나씩 붙여 넣고 실행 (모두 7개):
+2. **SQL Editor** 에서 `supabase/migrations/` 의 파일을 **이름 순서대로** 하나씩 붙여 넣고 실행 (모두 21개):
    1. `20261208000000_auth_invites.sql`
    2. `20261209000000_player_data.sql`
    3. `20261210000000_villagers_activities.sql`
@@ -57,8 +58,23 @@
    5. `20261212000000_home_furniture_sort_order.sql`
    6. `20261213000000_home_furniture_edit.sql`
    7. `20261214000000_home_furniture_storage.sql`
+   8. `20261215000000_acorn_shop.sql`
+   9. `20261216000000_npc_quests.sql`
+   10. `20261217000000_gather_events.sql`
+   11. `20261218000000_shop_sell_fruit_flowers.sql`
+   12. `20261219000000_wish_fountain.sql`
+   13. `20261220000000_shop_sell_ores.sql`
+   14. `20261221000000_more_npc_quests.sql`
+   15. `20261222000000_pets.sql`
+   16. `20261223000000_new_villager_quests.sql`
+   17. `20261224000000_adventure_combat.sql`
+   18. `20261225000000_blacksmith.sql`
+   19. `20261226000000_peach_lemon.sql`
+   20. `20261227000000_daily_quests.sql`
+   21. `20261228000000_quest_start_from_bag.sql`
    - 각 파일은 **한 번만** 실행한다. 이미 실행한 파일을 다시 실행하면 "이미 있다" 오류가 나거나 데이터가 꼬일 수 있다.
-   - 지금 운영 프로젝트(`hqcxmhnjepsixeeqzbsv`)에는 7개 모두 적용돼 있다. 다시 실행하지 않는다.
+   - 지금 운영 프로젝트(`hqcxmhnjepsixeeqzbsv`)에는 `20261228000000` 까지 21개 모두 적용돼 있다 (2026-12-15 확인). 다시 실행하지 않는다.
+   - **어디까지 실행했는지 확인하기**: SQL Editor 에 [`supabase/check_migrations.sql`](../supabase/check_migrations.sql) 내용을 통째로 붙여 넣고 **Run** → 파일마다 ✅/❌ 가 나온다. ❌ 가 있으면 **그 파일부터** 이름 순서대로 한 번씩 실행한다. 이 SQL 은 읽기만 해서 몇 번을 실행해도 안전하다.
 3. **Authentication → Sign In / Providers → Email**: 이메일 가입 켜기. "Confirm email" 은 켜 두는 것을 권장(가입 확인 메일).
    - 기본 메일 발송은 시간당 몇 통으로 제한된다. 친구가 많으면 Authentication → SMTP 에 메일 서비스를 연결한다.
 4. **Authentication → URL Configuration** (3단계에서 Vercel 주소가 생긴 뒤 다시 와서 채워도 된다)
@@ -123,6 +139,29 @@
 - [ ] 두 사람이 서로 움직임·채팅·감정 표현이 보인다
 - [ ] 새로고침해도 가방(도토리)·마지막 위치가 그대로다
 - [ ] 브라우저 개발자 도구 → Sources 에서 `sb_secret_` 를 검색해도 나오지 않는다
+- [ ] 포근이 상점에서 도토리로 사고팔기, 반려동물 데려오기·따라다니기 (업데이트 5·6)
+- [ ] 광장 서쪽 광산에 들어가 바위 캐기 (추가 업데이트)
+- [ ] 미니맵(`M`), 퀘스트 창(`Q`)의 "오늘의 부탁" 탭 (업데이트 8)
+- [ ] 마을 북쪽 "⚔️ 모험의 숲" 에 들어가 몬스터 잡기, 복숭아·레몬 먹기 (업데이트 8)
+- [ ] 대장장이 뚝딱에게서 칼·갑옷 만들기 (업데이트 8)
+
+---
+
+# 새 업데이트를 운영에 올리는 순서
+
+게임은 이미 운영 중이라, `main` 에 병합하는 순간 친구들이 쓰는 게임이 바뀐다. 아래 순서대로 하면 안전하다.
+
+1. **PR 설명에 새 마이그레이션이 있는지 본다.** `supabase/migrations/` 에 새 `.sql` 파일이 생겼는지 확인한다 (PR 의 "Files changed" 탭).
+2. **있으면 병합하기 전에** Supabase → SQL Editor 에서 **새 파일만** 이름 순서대로 한 번씩 실행한다. 이미 실행한 파일은 다시 실행하지 않는다.
+   - 어디까지 실행했는지 헷갈리면 `supabase/check_migrations.sql` 을 SQL Editor 에서 실행해 본다 (❌ 인 파일부터 실행하면 된다).
+3. **친구가 없는 시간에 PR 을 병합한다.** Render·Vercel 이 자동으로 새 버전을 올린다.
+   - Render → `little-forest-server` → Events 맨 위가 **"Deploy live"** 가 될 때까지 기다린다 (몇 분 걸린다).
+   - Vercel → `little-forest-6yns` → Deployments 맨 위가 **"Ready"** 인지 본다.
+4. https://little-forest-server.onrender.com/api/health 를 열어 `"ok":true` 와 `commit` 이 방금 병합한 커밋인지 확인 → 게임에 들어가 새 기능을 확인한다.
+5. **문제가 생기면 되돌린다.**
+   - Render → Events(또는 Deploys)에서 예전 배포의 **Rollback**
+   - Vercel → Deployments 에서 예전 배포의 **⋯ → Promote to Production**
+   - **DB 는 되돌리지 않는다.** 지금까지 마이그레이션은 표·칸을 더하거나 함수를 바꾸는 식으로, 예전 버전의 게임 코드가 그대로 써도 괜찮게 만들어 왔다. 그래서 화면·서버만 예전으로 돌려도 게임은 돌아간다.
 
 ---
 
@@ -147,11 +186,13 @@
 ## 일상 운영
 | 할 일 | 방법 |
 |---|---|
-| 서버가 살아 있는지 | `https://<서버>/api/health` → `ok`, 방 개수, 접속자 수 |
+| 서버가 살아 있는지 | https://little-forest-server.onrender.com/api/health → `ok`, 방 개수, 접속자 수 |
+| 지금 운영 중인 버전 확인 | ① https://little-forest-server.onrender.com/api/health 의 `commit`(서버 커밋 앞 7글자)과 `version` ② 게임에서 `Esc` 메뉴 맨 아래 작은 글씨 `화면 abc1234 · 서버 def5678`. 두 값이 다르면 "새 버전으로 바뀌는 중" 안내가 나온다 (화면 쪽 값은 Vercel → Settings → Environment Variables 의 "Automatically expose System Environment Variables" 가 켜져 있어야 보이고, 꺼져 있으면 `local`) |
+| DB 에 어떤 마이그레이션까지 들어갔나 | Supabase → SQL Editor 에서 `supabase/check_migrations.sql` 실행 → 모두 ✅ 인지 |
 | 서버 로그 | Render → Service → Logs (입장·퇴장·끊김·재접속이 한국어로 찍힌다) |
 | 서버 재시작 | Render → Manual Deploy → Restart (접속자는 잠깐 끊겼다 다시 접속) |
-| 새 버전 배포 | GitHub 에 push → Vercel·Render 가 자동 배포 (Render 는 Auto-Deploy 설정에 따름) |
-| DB 구조 변경 | 새 마이그레이션 파일을 Supabase SQL Editor 에서 **배포 전에** 실행 |
+| 새 버전 배포 | PR 을 `main` 에 병합 → Vercel·Render 가 자동 배포. 순서는 위 "새 업데이트를 운영에 올리는 순서" |
+| DB 구조 변경 | 새 마이그레이션 파일을 Supabase SQL Editor 에서 **PR 병합 전에** 실행 |
 | 데이터 백업 | Supabase → Database → Backups (요금제에 따라 자동 백업 여부가 다름). 무료 요금제면 Database 연결 문자열로 `pg_dump` 를 정기적으로 받아 둔다 |
 | 가입 메일이 안 감 | Supabase 기본 메일 발송 한도 초과일 수 있음 → SMTP 연결 |
 | 비밀 키가 새었다면 | Supabase → API Keys 에서 secret 키를 **새로 만들고 옛 키 폐기** → Render 환경변수 교체 → 재배포 |

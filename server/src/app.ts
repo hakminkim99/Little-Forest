@@ -7,6 +7,7 @@ import type { Application } from 'express';
 import { MAX_PLAYERS, ROOM_NAME } from '@little-forest/shared';
 import type { ServerEnv } from './config/env';
 import { createApiRouter } from './http/api';
+import { buildInfo } from './http/buildInfo';
 import { VillageRoom } from './rooms/VillageRoom';
 import type { Services } from './services';
 
@@ -90,6 +91,8 @@ export function createGameServer(env: ServerEnv, services: Services) {
           players: rooms.reduce((sum, r) => sum + r.clients, 0),
           maxPlayersPerVillage: MAX_PLAYERS,
           auth: services.mode,
+          // 업데이트 9: 지금 배포된 버전 (package.json 버전 + Render 커밋 앞 7글자, 없으면 "local")
+          ...buildInfo(),
         });
       });
       app.use(
