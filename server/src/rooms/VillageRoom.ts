@@ -36,6 +36,11 @@ import {
   SERVER_TICK_HZ,
   SPAWN_POINTS,
   SKILL_IDS,
+  NO_EQUIPMENT,
+  type Equipment,
+  type EquipmentTier,
+  type SmithResultEvent,
+  type SmithStateEvent,
   fountainRevivePoint,
   DECORATION_REMOVE_RANGE,
   MAX_PLACED_DECORATIONS,
@@ -131,6 +136,8 @@ import { VillagerSystem } from './systems/villagerSystem';
 import { MonsterSystem } from './systems/monsterSystem';
 import { CombatSystem } from './systems/combatSystem';
 import type { MonsterRepo } from '../db/monsterRepo';
+import type { SmithRepo } from '../db/smithRepo';
+import { SmithSystem } from './systems/smithSystem';
 import { ChatRateLimiter, SocialHistory } from './systems/socialSystem';
 import { HomeInviteSystem, type HomeInvite } from './systems/homeInviteSystem';
 import { HomeVisitSystem, type HomeVisit } from './systems/homeVisitSystem';
@@ -169,6 +176,8 @@ const ShopTradeSchema = z.object({
 const GardenSchema = z.object({ plotId: z.string().min(1).max(12), action: z.enum(['plant', 'water', 'harvest']) });
 const EmptySchema = z.object({}).passthrough();
 const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
+// 업데이트 8-3C: 장비 만들기 (지금 등급 + 1 인지·재료는 시스템·DB 가 확인)
+const SmithCraftSchema = z.object({ requestId: z.string().uuid(), slot: z.enum(['weapon', 'armor']), toTier: z.number().int().min(1).max(5) });
 /** 내 개인 집 요청 사이 최소 간격 (같은 사용자) */
 const HOME_REQUEST_COOLDOWN_MS = 2000;
 const EnterHouseSchema = z.object({ buildingId: z.string().min(1).max(40) });
@@ -277,6 +286,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static petRepo: PetRepo | null = null;
   /** 업데이트 8-3B: 몬스터 보상 (없으면 보상 없이 싸우기만) */
   static monsterRepo: MonsterRepo | null = null;
+  /** 업데이트 8-3C: 뚝딱의 대장간 (없으면 장비 없이 맨손) */
+  static smithRepo: SmithRepo | null = null;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
   static timing: ActivityTiming = DEFAULT_TIMING;
 
@@ -338,6 +349,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private activities!: Activities;
   /** Stage 5-3: 포근이의 도토리 상점 (shopRepo 가 없으면 null — 상점을 열 수 없다) */
   private shop: ShopSystem | null = null;
+  private smith: SmithSystem | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
   private quests: QuestSystem | null = null;
   private pets: PetSystem | null = null;
@@ -438,6 +450,21 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 거래할 수 없어요.' } satisfies ShopResultEvent);
       }
       void this.shop.trade(client, player, msg).catch((e) => console.error('[shopTrade]', e));
+    }),
+    // ── 업데이트 8-3C: 대장간 ──
+    [MESSAGE.SMITH_OPEN]: validate(EmptySchema, (client: Client) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.smith) return client.send(EVENT.SMITH_STATE, { ok: false, reason: '지금은 대장간을 열 수 없어요.' } satisfies SmithStateEvent);
+      this.smith.open(client, player);
+    }),
+    [MESSAGE.SMITH_CRAFT]: validate(SmithCraftSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.smith) {
+        return client.send(EVENT.SMITH_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 장비를 만들 수 없어요.' } satisfies SmithResultEvent);
+      }
+      void this.smith.craft(client, player, { requestId: msg.requestId, slot: msg.slot, toTier: msg.toTier as EquipmentTier }).catch((e) => console.error('[smithCraft]', e));
     }),
     // ── 업데이트 6-1A: 반려동물 ──
     [MESSAGE.PET_BUY]: validate(PetBuySchema, (client: Client, msg) => {
@@ -641,6 +668,19 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         sendPets: (userId, pets) => this.pets?.publish(userId, pets),
       });
     }
+    if (VillageRoom.smithRepo) {
+      this.smith = new SmithSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.smithRepo,
+        villagerPosition: (id) => this.villagers.position(id),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        applyEquipment: (userId, eq) => {
+          this.state.players.forEach((p) => {
+            if (p.userId === userId) this.combat.applyEquipment(p, eq.weapon, eq.armor);
+          });
+        },
+      });
+    }
     if (VillageRoom.petRepo) {
       this.pets = new PetSystem({
         villageId: this.villageId,
@@ -700,6 +740,14 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     const { userId } = client.auth;
     // 캐릭터·위치·진행 상황은 DB 가 기준 (클라가 보낸 값을 쓰지 않음). 처음이면 DB 가 새로 만든다
     let entered;
+    // 업데이트 8-3C: 내 장비 (못 읽으면 맨손으로 들어온다 — 장비는 DB 에 그대로 있다)
+    const smithRepo = VillageRoom.smithRepo;
+    const equipmentLoad: Promise<Equipment> = smithRepo
+      ? smithRepo.equipment(userId).catch((e) => {
+          console.error(`[village ${this.villageId}] 장비 불러오기 실패:`, e);
+          return NO_EQUIPMENT;
+        })
+      : Promise.resolve(NO_EQUIPMENT);
     try {
       entered = await this.repo.enterVillage(userId, this.villageId, STARTER_KIT);
     } catch (e) {
@@ -711,6 +759,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       throw new ServerError(ErrorCode.APPLICATION_ERROR, message);
     }
     const { character } = entered;
+    // 아래(이어받기 ~ 플레이어 추가)는 한 동기 구간이어야 하므로 장비는 여기서 미리 기다린다
+    const equipment = await equipmentLoad;
 
     // 같은 사용자가 이미 방에 있으면(다른 창, 재접속 대기 중) 그 캐릭터를 넘겨받는다 — 방의 위치가 DB 보다 최신
     // 넘겨받으면 집 안에 있던 상태도 그대로 (들어가기 전 마을 위치는 userId 기준으로 보관 중)
@@ -741,6 +791,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       jumpSeq: 0,
       space,
     });
+    player.weaponTier = equipment.weapon;
+    player.armorTier = equipment.armor;
     this.combat.initPlayer(player);
     this.state.players.set(client.sessionId, player);
     this.movement.add(client.sessionId);

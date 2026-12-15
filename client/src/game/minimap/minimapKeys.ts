@@ -18,7 +18,7 @@ export function minimapDimmed(): boolean {
 /** M 으로 큰 지도를 열어도 되는지 (다른 창·대화·가구 편집 중이거나 미니맵을 꺼 두면 열지 않는다) */
 export function canOpenMinimap(): boolean {
   const ui = useUiStore.getState();
-  if (ui.menuOpen || ui.adminOpen || ui.shopOpen || ui.bagOpen || ui.guestPanelOpen || ui.questJournalOpen) return false;
+  if (ui.menuOpen || ui.adminOpen || ui.shopOpen || ui.smithOpen || ui.bagOpen || ui.guestPanelOpen || ui.questJournalOpen) return false;
   if (minimapDimmed()) return false;
   return minimapEnabled();
 }

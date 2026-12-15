@@ -10,6 +10,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
 import { clearCombatFx, receiveHit, receiveHurt, receiveReward } from '../game/combat/combatFx';
 import { useCombatStore } from '../game/combat/combatStore';
+import { useSmithStore } from '../smith/smithStore';
 import {
   CLOSE_CODES,
   EVENT,
@@ -70,6 +71,11 @@ import {
   type HomeVisitResultEvent,
   type VisitHomeEvent,
   type VillageInfoEvent,
+  toEquipmentTier,
+  type Equipment,
+  type SmithCraftMessage,
+  type SmithResultEvent,
+  type SmithStateEvent,
 } from '@little-forest/shared';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
@@ -119,6 +125,9 @@ interface PlayerView {
   maxHp?: number;
   mp?: number;
   maxMp?: number;
+  /** 업데이트 8-3C: 칼·갑옷 등급 (서버만 바꾼다) */
+  weaponTier?: number;
+  armorTier?: number;
 }
 interface VillagerStateView {
   id: string;
@@ -198,6 +207,7 @@ export class VillageConnection {
   private playersKey = '';
   /** 업데이트 8-3B: 체력·마력이 바뀌었을 때만 store 갱신 */
   private vitalsKey = '';
+  private gearKey = '';
   private decorationsKey = '';
   private villagersKey = '';
   private gardenKey = '';
@@ -342,6 +352,16 @@ export class VillageConnection {
   /** Stage 5-3: 포근이의 상점 열기 (서버가 거리·공간을 확인하고 SHOP_STATE 로 답한다) */
   shopOpen(): boolean {
     return this.sendIfConnected(MESSAGE.SHOP_OPEN, {});
+  }
+
+  /** 업데이트 8-3C: 뚝딱의 대장간 열기 (서버가 거리·공간을 확인하고 SMITH_STATE 로 답한다) */
+  smithOpen(): boolean {
+    return this.sendIfConnected(MESSAGE.SMITH_OPEN, {});
+  }
+
+  /** 업데이트 8-3C: 장비 만들기·업그레이드 (요청 id·칸·등급만. 재료는 서버·DB 가 확인) */
+  smithCraft(msg: SmithCraftMessage): boolean {
+    return this.sendIfConnected(MESSAGE.SMITH_CRAFT, msg);
   }
 
   /** Stage 5-4: 퀘스트 수락 (주민 id 만) */
@@ -528,7 +548,9 @@ export class VillageConnection {
     clearMonsters();
     clearCombatFx();
     this.vitalsKey = '';
+    this.gearKey = '';
     useCombatStore.getState().setVitals(null, {});
+    useCombatStore.getState().setGear({});
     useCombatStore.getState().setFaint(null);
     this.stopPing();
     useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, selfSpace: '', pingMs: null });
@@ -536,6 +558,9 @@ export class VillageConnection {
     useProgressStore.getState().reset();
     useActivityStore.getState().reset();
     useShopStore.getState().reset();
+    // 업데이트 8-3C: 대장간 창은 연결이 바뀌면 닫는다 (거리·장비를 새 연결에서 다시 확인)
+    useSmithStore.getState().close();
+    useUiStore.getState().setSmithOpen(false);
     usePetStore.getState().reset();
     usePetReactionStore.getState().reset();
     useQuestStore.getState().reset();
@@ -703,6 +728,15 @@ export class VillageConnection {
       // 산 가구는 집 꾸미기 보관함에도 바로 보이게 (서버가 보낸 최신 보관함 그대로)
       if (event.ok && event.storage) useHomeStore.setState({ storage: event.storage, storageMissing: false });
     });
+    // 업데이트 8-3C: 대장간
+    room.onMessage(EVENT.SMITH_STATE, (event: SmithStateEvent) => {
+      const r = useSmithStore.getState().receiveState(event);
+      if (r.ok) useUiStore.getState().setSmithOpen(true);
+      else if (r.reason) useUiStore.getState().setMessage({ sourceId: 'villager:ttukttak', title: '🔨 대장간', text: r.reason });
+    });
+    room.onMessage(EVENT.SMITH_RESULT, (event: SmithResultEvent) => {
+      useSmithStore.getState().receiveResult(event);
+    });
     // 업데이트 6-1A: 내 반려동물 (나에게만)
     room.onMessage(EVENT.MY_PETS, (event: MyPetsEvent) => {
       usePetStore.getState().receive(event);
@@ -819,9 +853,25 @@ export class VillageConnection {
       }
     });
     const key = parts.join(',');
-    if (key === this.vitalsKey) return;
-    this.vitalsKey = key;
-    useCombatStore.getState().setVitals(self, others);
+    if (key !== this.vitalsKey) {
+      this.vitalsKey = key;
+      useCombatStore.getState().setVitals(self, others);
+    }
+    // 업데이트 8-3C: 장비 등급 (나 포함, 바뀌었을 때만)
+    const gear: Record<string, Equipment> = {};
+    const gearParts: string[] = [];
+    state.players.forEach((p, sessionId) => {
+      const weapon = toEquipmentTier(p.weaponTier);
+      const armor = toEquipmentTier(p.armorTier);
+      if (weapon === 0 && armor === 0) return;
+      gear[sessionId] = { weapon, armor };
+      gearParts.push(`${sessionId}:${weapon}/${armor}`);
+    });
+    const gearKey = gearParts.join(',');
+    if (gearKey !== this.gearKey) {
+      this.gearKey = gearKey;
+      useCombatStore.getState().setGear(gear);
+    }
   }
 
   private readMonsters(state: VillageView): void {

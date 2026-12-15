@@ -1,0 +1,114 @@
+/**
+ * 업데이트 8-3C: 뚝딱의 대장간 — 서버 권한 장비 만들기·업그레이드.
+ *
+ * - 누가 만드는지는 입장 때 인증된 사용자(player.userId)로 정한다. 메시지는 칸·등급(의도)만 읽는다.
+ * - 만들기 전에 서버가 확인: 마을(집·광산·모험의 숲 밖)인지, 뚝딱과 가까운지(서버가 아는 주민 위치),
+ *   앉거나 낚시 중이 아닌지, 칸·등급 형식, 지금 등급 + 1 인지. 재료는 DB 가 가방을 잠근 뒤 확인·차감한다.
+ * - 같은 사용자의 만들기는 한 번에 하나씩. 같은 요청 id 는 DB 가 한 번만 처리한다.
+ * - 성공하면 PlayerState 의 등급·최대 HP 를 바로 바꾼다 → 다른 사람 화면에도 새 칼·갑옷이 보인다.
+ */
+import type { Client } from '@colyseus/core';
+import {
+  EVENT,
+  SMITH_ID,
+  SMITH_RANGE,
+  SMITH_THANKS,
+  equipmentName,
+  isEquipmentSlot,
+  isEquipmentTier,
+  villageOnlyReason,
+  type Equipment,
+  type PlayerProgress,
+  type SmithCraftMessage,
+  type SmithResultEvent,
+  type SmithStateEvent,
+} from '@little-forest/shared';
+import type { SmithRepo } from '../../db/smithRepo';
+import type { PlayerState } from '../schema/VillageState';
+
+export interface SmithHost {
+  villageId: string;
+  repo: SmithRepo;
+  /** 주민의 지금 위치 (서버가 움직이는 값) */
+  villagerPosition: (id: string) => { x: number; z: number } | null;
+  sendProgress: (userId: string, progress: PlayerProgress) => void;
+  /** 이 사용자의 캐릭터(들)에 새 장비 반영 (등급·최대 HP) */
+  applyEquipment: (userId: string, equipment: Equipment) => void;
+}
+
+const ERRORS: Record<string, string> = {
+  not_enough_items: '재료가 조금 모자라요.',
+  wrong_tier: '바로 아래 단계 장비가 있어야 만들 수 있어요.',
+  max_tier: '이미 최고의 장비예요!',
+  request_conflict: '이미 다른 요청에 쓴 번호예요. 다시 시도해 주세요.',
+  not_member: '이 마을 구성원만 장비를 만들 수 있어요.',
+  no_progress: '캐릭터 정보를 불러오지 못했어요.',
+  bad_request: '요청이 올바르지 않아요.',
+};
+
+export class SmithSystem {
+  private pending = new Set<string>();
+
+  constructor(private host: SmithHost) {}
+
+  private blocked(player: PlayerState): string | null {
+    if (player.space) return villageOnlyReason(player.space, '대장간을 쓸 수');
+    if (player.furnitureAction) return '앉거나 누운 채로는 대장간을 쓸 수 없어요.';
+    if (player.action === 'fishing' || player.action === 'fishBite') return '낚시를 마친 뒤에 와 주세요.';
+    const smith = this.host.villagerPosition(SMITH_ID);
+    if (!smith) return '뚝딱을 찾을 수 없어요.';
+    if (Math.hypot(player.x - smith.x, player.z - smith.z) > SMITH_RANGE) return '뚝딱에게 조금 더 가까이 가 주세요.';
+    return null;
+  }
+
+  open(client: Client, player: PlayerState): void {
+    const why = this.blocked(player);
+    if (why) {
+      client.send(EVENT.SMITH_STATE, { ok: false, reason: why } satisfies SmithStateEvent);
+      return;
+    }
+    const equipment: Equipment = { weapon: toTier(player.weaponTier), armor: toTier(player.armorTier) };
+    client.send(EVENT.SMITH_STATE, { ok: true, equipment } satisfies SmithStateEvent);
+  }
+
+  async craft(client: Client, player: PlayerState, msg: SmithCraftMessage): Promise<void> {
+    const fail = (code: string, message: string) =>
+      client.send(EVENT.SMITH_RESULT, { ok: false, requestId: msg.requestId, code, message } satisfies SmithResultEvent);
+
+    const why = this.blocked(player);
+    if (why) return fail('not_allowed', why);
+    if (!isEquipmentSlot(msg.slot) || !isEquipmentTier(msg.toTier) || msg.toTier < 1) return fail('bad_request', ERRORS.bad_request);
+    const current = msg.slot === 'weapon' ? player.weaponTier : player.armorTier;
+    if (current >= 5) return fail('max_tier', ERRORS.max_tier);
+    if (msg.toTier !== current + 1) return fail('wrong_tier', ERRORS.wrong_tier);
+
+    const userId = player.userId;
+    if (this.pending.has(userId)) return fail('busy', '앞의 요청을 처리하는 중이에요.');
+    this.pending.add(userId);
+    let r;
+    try {
+      r = await this.host.repo.craft(userId, this.host.villageId, msg.requestId, msg.slot, msg.toTier);
+    } catch (e) {
+      console.error(`[village ${this.host.villageId}] 장비 만들기 저장 실패:`, e);
+      return fail('save_failed', '저장하지 못했어요. 재료와 장비는 그대로예요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.pending.delete(userId);
+    }
+    if (!r.ok) return fail(r.code, ERRORS[r.code] ?? '만들지 못했어요.');
+
+    this.host.applyEquipment(userId, r.equipment);
+    this.host.sendProgress(userId, r.progress);
+    client.send(EVENT.SMITH_RESULT, {
+      ok: true,
+      requestId: msg.requestId,
+      slot: r.slot,
+      tier: r.tier,
+      equipment: r.equipment,
+      message: `${SMITH_THANKS} (${equipmentName(r.slot, r.tier)})`,
+    } satisfies SmithResultEvent);
+  }
+}
+
+function toTier(n: number): Equipment['weapon'] {
+  return (isEquipmentTier(n) ? n : 0) as Equipment['weapon'];
+}

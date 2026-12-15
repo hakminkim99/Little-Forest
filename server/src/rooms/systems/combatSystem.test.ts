@@ -252,3 +252,44 @@ describe('CombatSystem (업데이트 8-3B)', () => {
     expect(f.p.hp).toBe(50);
   });
 });
+
+describe('장비가 전투에 반영된다 (업데이트 8-3C)', () => {
+  it('칼 등급만큼 공격력이 세진다 (구리 칼 9)', () => {
+    const { add, combat, map } = setup();
+    const a = add('a', ...facing(jelly.x, jelly.z));
+    combat.applyEquipment(a.p, 2, 0);
+    combat.use(a.client, a.p, 'attack');
+    expect(map.get(jelly.id)!.hp).toBe(MONSTERS.jelly.hp - 9);
+  });
+
+  it('갑옷 방어력만큼 받는 데미지가 줄고(최소 1), 최대 HP 가 늘어난다', () => {
+    const { add, combat } = setup();
+    const a = add('a', ...facing(jelly.x, jelly.z));
+    combat.applyEquipment(a.p, 0, 3); // 철 갑옷: +70 / 방어 4
+    expect(a.p.maxHp).toBe(170);
+    expect(a.p.hp).toBe(170); // 가득 찬 상태에서 늘어난 만큼 더해진다
+    combat.monsterAttack(jelly.id, 'a'); // 말랑이 공격력 3 - 4 → 최소 1
+    expect(a.p.hp).toBe(169);
+    const b = add('b', ...facing(jelly.x, jelly.z));
+    combat.monsterAttack(jelly.id, 'b'); // 갑옷 없음 → 3
+    expect(b.p.hp).toBe(97);
+  });
+
+  it('장비를 가진 채 들어오면 처음부터 최대 HP 가 장비만큼', () => {
+    const { combat } = setup();
+    const p = new PlayerState({ userId: 'u', name: 'x', species: 'rabbit', colorId: 'snow', x: 0, z: 0, rotY: 0, moving: false, emote: '', lastInputSeq: 0, connected: true, action: '', jumpSeq: 0, space: '' });
+    p.weaponTier = 1;
+    p.armorTier = 5;
+    combat.initPlayer(p);
+    expect({ hp: p.hp, maxHp: p.maxHp }).toEqual({ hp: 250, maxHp: 250 });
+  });
+
+  it('기절 중에 장비가 바뀌어도 HP 는 0 그대로', () => {
+    const { add, combat } = setup();
+    const a = add('a', 0, 0);
+    a.p.hp = 0;
+    combat.applyEquipment(a.p, 0, 1);
+    expect(a.p.hp).toBe(0);
+    expect(a.p.maxHp).toBe(120);
+  });
+});

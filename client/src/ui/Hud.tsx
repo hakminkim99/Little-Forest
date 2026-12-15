@@ -12,6 +12,8 @@ import { ChatWindow } from './ChatWindow';
 import { EmotePalette, SocialToasts } from './EmotePalette';
 import { BagPanel } from './BagPanel';
 import { ShopPanel } from './ShopPanel';
+import { SmithyPanel } from './SmithyPanel';
+import { closeSmithy } from '../smith/smithActions';
 import { QuestPanel, QuestTracker } from './QuestUi';
 import { QuestJournal } from './QuestJournal';
 import { closeShop } from '../shop/shopActions';
@@ -42,6 +44,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   const bagOpen = useUiStore((s) => s.bagOpen);
   const setBagOpen = useUiStore((s) => s.setBagOpen);
   const shopOpen = useUiStore((s) => s.shopOpen);
+  const smithOpen = useUiStore((s) => s.smithOpen);
   // 업데이트 6-2: 퀘스트 일지 (Q 키 / 📜 버튼). 보고할 수 있는 부탁이 있으면 버튼에 점
   const questJournalOpen = useUiStore((s) => s.questJournalOpen);
   const openQuestJournal = useUiStore((s) => s.openQuestJournal);
@@ -161,6 +164,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {adminOpen && <AdminPanel village={{ ...village, name: villageName }} onClose={() => setAdminOpen(false)} />}
       {bagOpen && <BagPanel onClose={() => setBagOpen(false)} />}
       {shopOpen && <ShopPanel onClose={closeShop} />}
+      {/* 업데이트 8-3C: 뚝딱의 대장간 */}
+      {smithOpen && <SmithyPanel onClose={closeSmithy} />}
       {questJournalOpen && <QuestJournal onClose={closeQuestJournal} />}
       <MinimapBigOverlay />
       <QuestPanel />

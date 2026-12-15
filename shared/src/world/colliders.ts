@@ -8,6 +8,7 @@ import { BRIDGE, BUILDINGS, DECOR, DECOR_COLLIDERS, GARDEN, HOME_GATE, HOME_GATE
 import { PROP_COLLIDER_RADIUS, WORLD_PROPS, type GeneratedWorldProps } from './props';
 import { MINE_ENTRANCE_COLLIDER } from './mine';
 import { ADVENTURE_GATE_COLLIDERS } from './adventure';
+import { SMITHY_COLLIDERS } from './smithy';
 
 export type ColliderTag = 'building' | 'tree' | 'rock' | 'bush' | 'stump' | 'water' | 'fountain' | 'decor' | 'garden' | 'bridgeRail' | 'wall' | 'furniture';
 
@@ -60,6 +61,9 @@ export function buildWorldColliders(worldProps: GeneratedWorldProps = WORLD_PROP
 
   // 모험의 숲 입구 아치의 두 기둥 (업데이트 8-3A). 기둥 사이는 지나갈 수 있다
   colliders.push(...ADVENTURE_GATE_COLLIDERS);
+
+  // 뚝딱의 야외 대장간: 화덕·모루·작업대 (업데이트 8-3C)
+  colliders.push(...SMITHY_COLLIDERS);
 
   // 개인 집 입구의 두 기둥 (문 사이는 지나갈 수 있다)
   for (const side of [-1, 1]) {

@@ -5,6 +5,7 @@ import { useQuestStore } from '../quest/questStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
 import { useShopStore } from './shopStore';
+import { isSmithDialogueEnd, openSmithy } from '../smith/smithActions';
 
 /** 상점 열기를 서버가 이 시간 안에 답하지 않으면 다시 누를 수 있게 되돌린다 */
 const OPEN_TIMEOUT_MS = 6000;
@@ -25,6 +26,7 @@ export function isShopDialogueEnd(): boolean {
  * - 퀘스트 창이 열려 있으면 그 창의 첫 버튼 (Stage 5-4)
  * - 마지막 줄에서 이 주민과 할 퀘스트 일(부탁·진행 상황·보상)이 있으면 퀘스트 창으로 (Stage 5-4)
  * - 포근이 대화의 마지막 줄이면 상점을 연다 (Stage 5-3)
+ * - 뚝딱 대화의 마지막 줄이면 대장간을 연다 (업데이트 8-3C)
  */
 export function confirmDialogue(): void {
   if (useQuestStore.getState().panel) {
@@ -42,6 +44,12 @@ export function confirmDialogue(): void {
   if (isShopDialogueEnd()) {
     activity.closeDialogue();
     openShop();
+    return;
+  }
+  // 업데이트 8-3C: 뚝딱 대화의 마지막 줄이면 대장간을 연다
+  if (isSmithDialogueEnd()) {
+    activity.closeDialogue();
+    openSmithy();
     return;
   }
   activity.advanceDialogue();
@@ -72,7 +80,7 @@ export function closeShop(): void {
   useUiStore.getState().setShopOpen(false);
 }
 
-function newRequestId(): string {
+export function newRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // 오래된 브라우저: RFC 4122 v4 모양으로
   const b = new Uint8Array(16);

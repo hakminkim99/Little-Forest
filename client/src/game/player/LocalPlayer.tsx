@@ -8,6 +8,7 @@ import {
   approachHeight,
   groundHeightAt,
   getHouseInterior,
+  isAdventureSpace,
   lerpAngle,
   movementOptionsFor,
   type HouseInterior,
@@ -32,7 +33,7 @@ import { isSpaceTransitioning } from '../space/spaceTransition';
 import { clearFurniturePending } from '../interaction/furniturePending';
 import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
 import { swings } from '../combat/combatFx';
-import { isSelfFainted, useCombatStore } from '../combat/combatStore';
+import { isSelfFainted, useCombatStore, useGear } from '../combat/combatStore';
 
 const TURN_RATE = 14; // 이동 방향으로 몸을 돌리는 빠르기
 /** 서버 보정이 이보다 크면 부드럽게 끌지 않고 바로 옮긴다 */
@@ -86,6 +87,13 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
   // 업데이트 8-3B: 기절 (HP 0)
   const dizzy = useCombatStore((s) => !!s.self && s.self.maxHp > 0 && s.self.hp <= 0);
   const chat = useSocialStore((s) => (selfSessionId ? s.bubbles[selfSessionId] : undefined) ?? null);
+  // 업데이트 8-3C: 내 장비 (모험의 숲에서는 칼을 손에, 마을에서는 등에)
+  const gear = useGear(selfSessionId);
+  const inForest = useNetworkStore((s) => isAdventureSpace(s.selfSpace));
+  const modelAppearance = useMemo(
+    () => ({ ...appearance, gear: { weapon: gear.weapon, armor: gear.armor, inHand: inForest } }),
+    [appearance, gear.weapon, gear.armor, inForest],
+  );
 
   useEffect(() => {
     const g = group.current;
@@ -173,7 +181,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     // 가구에 앉거나 누워 있는 동안에도 (일어나기는 E·상호작용 버튼으로)
     const seated = s.seat !== '';
     // 업데이트 8-3B: 기절(HP 0) 중에도 (서버도 입력을 버린다)
-    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted();
+    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted();
     // 키보드 + 모바일 조이스틱 (PC 에서는 조이스틱이 없어 0). 같은 입력 흐름으로 서버에 보낸다
     const input = frozen ? { x: 0, forward: 0 } : combineMoves(keyboardInput.getMove(), touchInput.getMove());
     const yaw = cameraFocus.yaw;
@@ -278,7 +286,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
 
   return (
     <group ref={group}>
-      <Avatar appearance={appearance} motionRef={motion} isLocal emote={selfEmote} chat={chat} action={selfAction} furniture={furniture} dizzy={dizzy} />
+      <Avatar appearance={modelAppearance} motionRef={motion} isLocal emote={selfEmote} chat={chat} action={selfAction} furniture={furniture} dizzy={dizzy} />
     </group>
   );
 }

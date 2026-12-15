@@ -1,8 +1,15 @@
 import type { MutableRefObject } from 'react';
-import type { AvatarColor, Emote, Species } from '@little-forest/shared';
+import type { AvatarColor, Emote, EquipmentTier, Species } from '@little-forest/shared';
 
 /** 3D 모델 종류: 플레이어가 고를 수 있는 동물 + 주민 전용(여우·다람쥐·너구리, 업데이트 6-3A 호랑이·코끼리·캥거루·원숭이) */
-export type AnimalKind = Species | 'fox' | 'squirrel' | 'raccoon' | 'tiger' | 'elephant' | 'kangaroo' | 'monkey';
+export type AnimalKind = Species | 'fox' | 'squirrel' | 'raccoon' | 'tiger' | 'elephant' | 'kangaroo' | 'monkey' | 'beaver';
+
+/** 업데이트 8-3C: 장비 모습 (칼·갑옷 등급, 칼을 손에 들었는지 — 모험의 숲에서만 손에, 마을에서는 등에) */
+export interface AvatarGear {
+  weapon: EquipmentTier;
+  armor: EquipmentTier;
+  inHand: boolean;
+}
 
 /**
  * 모델에 넘기는 모습. 플레이어는 AvatarAppearance 그대로, 주민은 color 를 직접 넣는다.
@@ -13,6 +20,8 @@ export interface ModelAppearance {
   name: string;
   /** 주민처럼 정해진 색이 있으면 (없으면 species+colorId 로 찾음) */
   color?: AvatarColor;
+  /** 업데이트 8-3C: 플레이어 장비 (없으면 맨손·갑옷 없음) */
+  gear?: AvatarGear;
 }
 
 /**

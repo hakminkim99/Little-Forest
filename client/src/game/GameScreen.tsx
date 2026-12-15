@@ -23,6 +23,7 @@ import { applyMusicSettings, setMusicPhase, startMusic, stopMusic } from '../sou
 import { useTimeModeStore } from '../settings/timeModeStore';
 import { escapeGuestPanel } from '../net/homeInviteSync';
 import { closeShop, confirmDialogue } from '../shop/shopActions';
+import { closeSmithy } from '../smith/smithActions';
 import { closeQuestPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
 import { handleQuestJournalKey } from '../quest/questJournal';
@@ -124,6 +125,11 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
         // 도토리 상점: 열려 있으면 Esc 로 닫기만 (게임 조작은 받지 않음)
         if (ui.shopOpen) {
           if (code === 'Escape') closeShop();
+          return;
+        }
+        // 업데이트 8-3C 대장간: 열려 있으면 Esc 로 닫기만
+        if (ui.smithOpen) {
+          if (code === 'Escape') closeSmithy();
           return;
         }
         // 업데이트 6-2 퀘스트 일지: 열려 있으면 Q·Esc 로 닫기만, 닫혀 있으면 Q 로 열기

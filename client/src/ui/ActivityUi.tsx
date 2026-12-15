@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { CURRENCY, SHOP_KEEPER_ID, getVillager, questInteraction, withJosa } from '@little-forest/shared';
+import { CURRENCY, SHOP_KEEPER_ID, SMITH_ID, getVillager, questInteraction, withJosa } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
 import { useNetworkStore } from '../net/networkStore';
 import { interactWithCurrentTarget } from '../game/interaction/interactables';
@@ -39,6 +39,8 @@ function DialogueBox() {
   const done = shown >= line.length;
   // 포근이(상점 주인)와의 대화는 마지막 줄에서 "상점 열기" (Stage 5-3)
   const shopEnd = last && dialogue.villagerId === SHOP_KEEPER_ID;
+  // 뚝딱(대장장이)은 마지막 줄에서 "대장간 열기" (업데이트 8-3C)
+  const smithEnd = last && dialogue.villagerId === SMITH_ID;
   // 이 주민과 할 부탁이 있으면 마지막 줄에서 부탁 창으로 (Stage 5-4)
   const quest = last ? questInteraction(questState, dialogue.villagerId) : null;
   const lastLabel = quest
@@ -49,7 +51,9 @@ function DialogueBox() {
         : '📜 진행 상황'
     : shopEnd
       ? '🛒 상점 열기'
-      : '고마워!';
+      : smithEnd
+        ? '🔨 대장간 열기'
+        : '고마워!';
   const onClick = () => {
     if (!done) setShown(line.length); // 먼저 누르면 문장을 한 번에 보여 주기
     else confirmDialogue();

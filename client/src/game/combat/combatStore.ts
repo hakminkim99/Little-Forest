@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { NO_EQUIPMENT, type Equipment } from '@little-forest/shared';
 
 /**
  * 업데이트 8-3B: 체력·마력 (서버가 정한 값, 방 상태에서 읽음). 맞을 때만 바뀌는 값이라 store 에 두되
@@ -20,6 +21,9 @@ interface CombatState {
   faintUntil: number | null;
   setVitals(self: Vitals | null, others: Record<string, { hp: number; maxHp: number }>): void;
   setFaint(until: number | null): void;
+  /** 업데이트 8-3C: 장비 등급 (sessionId → 칼·갑옷, 나 포함). 대장간에서 만들 때만 바뀐다 */
+  gear: Record<string, Equipment>;
+  setGear(gear: Record<string, Equipment>): void;
 }
 
 export const useCombatStore = create<CombatState>((set) => ({
@@ -28,7 +32,14 @@ export const useCombatStore = create<CombatState>((set) => ({
   faintUntil: null,
   setVitals: (self, others) => set({ self, others }),
   setFaint: (faintUntil) => set({ faintUntil }),
+  gear: {},
+  setGear: (gear) => set({ gear }),
 }));
+
+/** 이 사람의 장비 (모르면 맨손) */
+export function useGear(sessionId: string | null): Equipment {
+  return useCombatStore((s) => (sessionId ? s.gear[sessionId] : undefined) ?? NO_EQUIPMENT);
+}
 
 /** 내가 기절했는지 (HP 0) */
 export function isSelfFainted(): boolean {

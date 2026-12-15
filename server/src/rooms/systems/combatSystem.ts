@@ -10,6 +10,8 @@
  *    → FAINT.reviveDelayMs 뒤 마을 분수 옆에서 HP·MP 50% 로 깨어난다 (아이템·동전은 잃지 않는다)
  *  - 마을(집·광산 포함)에 있으면 REGEN.intervalMs 마다 최대치의 3% 회복. 모험의 숲 안에서는 자동 회복 없음.
  *
+ * 능력치(공격력·최대 HP·방어력)는 장비 등급(PlayerState.weaponTier/armorTier, 업데이트 8-3C)으로 combatStatsFor 가 계산한다.
+ *
  * HP·MP 는 DB 에 저장하지 않는다 (방 상태에만 있다). 다시 접속하면 가득 찬다 —
  * 기절해도 잃는 것이 없으니(벌칙 없음) 기절 직후 재접속으로 피해도 상관없다.
  * 시각(now)·난수(random)는 밖에서 넣는다 (테스트에서 시계 주입).
@@ -90,13 +92,28 @@ export class CombatSystem {
 
   constructor(private host: CombatHost) {}
 
-  /** 새로 들어온 캐릭터: 가득 찬 HP·MP */
+  /** 새로 들어온 캐릭터: 가득 찬 HP·MP (장비 등급은 이미 넣어 둔 값) */
   initPlayer(player: PlayerState): void {
-    const s = combatStatsFor();
+    const s = combatStatsFor(player.weaponTier, player.armorTier);
     player.maxHp = s.maxHp;
     player.hp = s.maxHp;
     player.maxMp = s.maxMp;
     player.mp = s.maxMp;
+  }
+
+  /**
+   * 업데이트 8-3C: 장비가 바뀜 → 최대 HP 다시 계산. 늘어난 만큼 지금 HP 도 더한다 (기절 중이면 0 그대로).
+   * 줄어드는 일은 없지만(업그레이드만 있음) 혹시 줄면 최대치에 맞춘다.
+   */
+  applyEquipment(player: PlayerState, weaponTier: number, armorTier: number): void {
+    player.weaponTier = weaponTier;
+    player.armorTier = armorTier;
+    const s = combatStatsFor(weaponTier, armorTier);
+    const gained = s.maxHp - player.maxHp;
+    player.maxHp = s.maxHp;
+    player.maxMp = s.maxMp;
+    if (player.hp > 0) player.hp = Math.max(1, Math.min(s.maxHp, player.hp + Math.max(0, gained)));
+    player.mp = Math.min(player.mp, s.maxMp);
   }
 
   isFainted(sessionId: string): boolean {
@@ -130,7 +147,7 @@ export class CombatSystem {
     used[move] = now;
     this.lastUse.set(sessionId, used);
 
-    const stats = combatStatsFor();
+    const stats = combatStatsFor(player.weaponTier, player.armorTier);
     const ids = attackTargets({ x: player.x, z: player.z, rotY: player.rotY }, host.monsters.targets(), move);
     const multiplier = move === 'whirl' ? WHIRL.multiplier : 1;
     const targets: CombatHitEvent['targets'] = [];
@@ -158,7 +175,7 @@ export class CombatSystem {
     let player: PlayerState | undefined;
     for (const [id, p] of host.players()) if (id === sessionId) player = p;
     if (!player || !player.connected || !isAdventureSpace(player.space) || player.hp <= 0) return;
-    const damage = incomingDamage(MONSTERS[kind].attack, combatStatsFor().defense);
+    const damage = incomingDamage(MONSTERS[kind].attack, combatStatsFor(player.weaponTier, player.armorTier).defense);
     player.hp = Math.max(0, player.hp - damage);
     host.sendToSpace(ADVENTURE_SPACE, EVENT.PLAYER_HURT, { sessionId, monsterId, damage, hp: player.hp } satisfies PlayerHurtEvent);
     if (player.hp === 0) this.faint(sessionId, player);

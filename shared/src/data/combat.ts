@@ -6,8 +6,9 @@
 import { PLAYER_RADIUS } from '../constants';
 import { isCircleBlocked } from '../world/colliders';
 import { FOUNTAIN, WISH } from './wish';
+import { combatStats } from './equipment';
 
-/** 플레이어 기본 능력치 (3-C 에서 장비가 더해진다) */
+/** 플레이어 기본 능력치 (맨손·갑옷 없음). 3-C 부터 장비 능력치는 equipment.ts 의 combatStats */
 export const PLAYER_BASE = { maxHp: 100, maxMp: 40, attack: 2, defense: 0 } as const;
 
 export interface CombatStats {
@@ -17,9 +18,9 @@ export interface CombatStats {
   defense: number;
 }
 
-/** 지금 능력치 (3-B: 맨손 기본값. 3-C 에서 장비 등급을 받아 계산하게 바뀐다) */
-export function combatStatsFor(): CombatStats {
-  return { attack: PLAYER_BASE.attack, maxHp: PLAYER_BASE.maxHp, maxMp: PLAYER_BASE.maxMp, defense: PLAYER_BASE.defense };
+/** 지금 능력치 = 장비 등급으로 계산 (업데이트 8-3C). 등급 0·0 이면 PLAYER_BASE 와 같다 */
+export function combatStatsFor(weaponTier = 0, armorTier = 0): CombatStats {
+  return combatStats(weaponTier, armorTier);
 }
 
 /** 기본 공격: 앞쪽 부채꼴 안 가장 가까운 몬스터 하나 */

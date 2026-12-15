@@ -109,6 +109,9 @@ export const palette = {
   woodLight: '#ddb68c',
   woodDark: '#a57b57',
 
+  // 업데이트 8-3C: 뚝딱의 대장간
+  smithy: { stone: '#c8b8a6', stoneDark: '#a8978a', coal: '#3a302c', glow: '#ff9a4d', spark: '#ffd27a', anvil: '#5d5966', anvilTop: '#7a7684', leather: '#8a5a3b' },
+
   // 기타
   lampGlow: '#fff1b8',
   metal: '#6f6a7a',

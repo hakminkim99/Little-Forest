@@ -23,7 +23,7 @@ export function canFightNow(): boolean {
   const net = useNetworkStore.getState();
   if (!isAdventureSpace(net.selfSpace) || net.status === 'replaced') return false;
   const ui = useUiStore.getState();
-  if (ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.shopOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
+  if (ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.shopOpen || ui.smithOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
   if (useActivityStore.getState().dialogue || useQuestStore.getState().panel) return false;
   if (isSpaceTransitioning() || isSelfFainted()) return false;
   if (net.players.find((p) => p.isSelf)?.furnitureAction) return false;

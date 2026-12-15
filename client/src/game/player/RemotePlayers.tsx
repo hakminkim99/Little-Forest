@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { approachHeight, groundHeightAt, isAdventureSpace, jumpOffset, lerpAngle, type AvatarAppearance } from '@little-forest/shared';
+import { approachHeight, groundHeightAt, isAdventureSpace, jumpOffset, lerpAngle } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import type { AvatarMotion } from '../avatar/types';
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
@@ -10,7 +10,7 @@ import { getVillageConnection } from '../../net/villageConnection';
 import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
 import { ownerPoses, writeOwnerPose } from '../pets/ownerPoses';
 import { swings } from '../combat/combatFx';
-import { useCombatStore } from '../combat/combatStore';
+import { useCombatStore, useGear } from '../combat/combatStore';
 
 /** 같은 마을에 있는 다른 플레이어들 — 나와 같은 공간(마을 / 같은 집 안)에 있는 사람만 그린다 */
 export function RemotePlayers() {
@@ -43,9 +43,17 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
   const motion = useRef<AvatarMotion>({ speed: 0 });
   const view = useRef<{ x: number; z: number; y: number; rotY: number } | null>(null);
   const chat = useSocialStore((s) => s.bubbles[player.sessionId] ?? null);
-  const appearance = useMemo<AvatarAppearance>(
-    () => ({ species: player.species, colorId: player.colorId, name: player.name }),
-    [player.species, player.colorId, player.name],
+  // 업데이트 8-3C: 장비 (모험의 숲에서는 칼을 손에, 마을에서는 등에)
+  const gear = useGear(player.sessionId);
+  const handsFull = isAdventureSpace(player.space);
+  const appearance = useMemo(
+    () => ({
+      species: player.species,
+      colorId: player.colorId,
+      name: player.name,
+      gear: { weapon: gear.weapon, armor: gear.armor, inHand: handsFull },
+    }),
+    [player.species, player.colorId, player.name, gear.weapon, gear.armor, handsFull],
   );
   // 앉기·눕기: 서버가 정한 가구 자리 (같은 집 사람만 여기까지 온다 — RemotePlayers 가 공간으로 거른다)
   // 업데이트 8-3B: 모험의 숲에서만 머리 위 HP 바, 기절하면 주저앉음

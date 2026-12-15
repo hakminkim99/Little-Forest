@@ -58,6 +58,13 @@ export const PlayerState = schema(
     maxHp: t.uint16().default(100),
     mp: t.uint16().default(40),
     maxMp: t.uint16().default(40),
+    /**
+     * 업데이트 8-3C: 칼·갑옷 등급 (0 없음 · 1 나무 · 2 구리 · 3 철 · 4 금 · 5 다이아몬드). 서버만 바꾼다
+     * (입장할 때 DB 의 player_equipment, 대장간에서 만들 때). 다른 사람 화면에도 칼·갑옷 모습이 보인다.
+     * 능력치(공격력·최대 HP·방어력)는 combatStatsFor(weaponTier, armorTier) 로 서버가 계산한다.
+     */
+    weaponTier: t.uint8().default(0),
+    armorTier: t.uint8().default(0),
   },
   'PlayerState',
 );

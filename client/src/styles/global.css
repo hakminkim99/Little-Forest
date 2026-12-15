@@ -1879,6 +1879,11 @@ button {
   border-color: #d2ab86;
 }
 
+/* 업데이트 8-3C 대장장이 뚝딱 */
+.dialogue-beaver {
+  border-color: #c79a72;
+}
+
 .dialogue-portrait {
   flex: none;
   width: 64px;
@@ -3598,4 +3603,181 @@ div.quest-tracker {
 }
 .bag-money .bag-currency {
   margin: 0;
+}
+
+/* ───────────── 업데이트 8-3C: 뚝딱의 대장간 ───────────── */
+.smithy-current,
+.smithy-next {
+  position: relative;
+  border-radius: 14px;
+  background: #fff8ee;
+  padding: 10px 12px;
+}
+.smithy-current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.smithy-current.sparkle {
+  animation: smithy-pop 0.6s ease-out;
+}
+.smithy-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #a08c7c;
+}
+.smithy-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 1.4rem;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12);
+  flex: none;
+}
+.smithy-icon.small {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 1rem;
+}
+.smithy-next {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 2px dashed #ead6bf;
+}
+.smithy-next-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.smithy-stats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.88rem;
+  color: #5a4c45;
+}
+.smithy-stats b {
+  color: #2f9e5b;
+}
+.smithy-costs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.smithy-cost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.smithy-cost-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.smithy-cost.ok .smithy-cost-count {
+  color: #2f9e5b;
+}
+.smithy-cost.short {
+  color: #d9534f;
+}
+.smithy-cost-note {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #a08c7c;
+}
+.smithy-action {
+  align-self: flex-end;
+}
+.smithy-short {
+  margin: 0;
+  align-self: flex-end;
+  font-size: 0.8rem;
+  color: #d9534f;
+  font-weight: 700;
+}
+.smithy-max {
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: #c08a1e;
+  border-style: solid;
+}
+.smithy-sparkles {
+  position: absolute;
+  right: 14px;
+  top: 6px;
+  font-size: 1.2rem;
+  animation: smithy-twinkle 1.2s ease-out forwards;
+  pointer-events: none;
+}
+.smithy-sparkles span {
+  position: absolute;
+  left: -22px;
+  top: 16px;
+}
+.smithy-sparkles span + span {
+  left: 14px;
+  top: 22px;
+}
+@keyframes smithy-pop {
+  40% {
+    transform: scale(1.04);
+    background: #fff1c9;
+  }
+}
+@keyframes smithy-twinkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-20deg);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.9);
+  }
+}
+
+/* 가방 '장비' 구역 */
+.bag-equipment {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fff8ee;
+}
+.bag-equipment-title {
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+.bag-equipment-rows {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bag-equipment-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.bag-equipment-stats {
+  font-size: 0.82rem;
+  color: #7a6a62;
 }

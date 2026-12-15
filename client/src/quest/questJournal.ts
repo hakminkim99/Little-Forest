@@ -55,7 +55,7 @@ export function giverPlaceName(villagerId: string): string {
 /** Q 로 퀘스트 일지를 열어도 되는지 (다른 창·대화·가구 편집 중에는 열지 않는다) */
 export function canOpenQuestJournal(): boolean {
   const ui = useUiStore.getState();
-  if (ui.menuOpen || ui.adminOpen || ui.shopOpen || ui.bagOpen || ui.guestPanelOpen) return false;
+  if (ui.menuOpen || ui.adminOpen || ui.shopOpen || ui.smithOpen || ui.bagOpen || ui.guestPanelOpen) return false;
   if (useActivityStore.getState().dialogue) return false;
   if (useQuestStore.getState().panel) return false;
   if (useHomeEditStore.getState().target) return false;

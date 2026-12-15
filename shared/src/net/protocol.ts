@@ -17,6 +17,7 @@ import type { MyPets, PetKind, PetReaction } from '../data/pets';
 import type { QuestId, QuestState } from '../data/quests';
 import type { CombatMove, SkillId } from '../data/combat';
 import type { MonsterKind } from '../data/monsters';
+import type { Equipment, EquipmentSlot, EquipmentTier } from '../data/equipment';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -335,6 +336,13 @@ export const MESSAGE = {
   ATTACK: 'attack',
   /** 업데이트 8-3B: 기술 쓰기 (SkillMessage). 지금은 회오리 베기('whirl') 하나. MP·쿨다운은 서버가 확인 */
   SKILL: 'skill',
+  /** 업데이트 8-3C: 뚝딱의 대장간 열기 ({}). 서버가 거리·공간을 확인하고 SMITH_STATE 로 답한다 */
+  SMITH_OPEN: 'smithOpen',
+  /**
+   * 업데이트 8-3C: 칼·갑옷 만들기·업그레이드 (SmithCraftMessage). 재료·등급은 서버·DB 가 확인 (클라가 보낸 값은 의도만).
+   * 결과는 보낸 사람에게만 SMITH_RESULT, 바뀐 가방은 PLAYER_DATA, 등급은 PlayerState.weaponTier/armorTier.
+   */
+  SMITH_CRAFT: 'smithCraft',
 } as const;
 
 /** C→S 기술 쓰기 (의도만) */
@@ -625,6 +633,10 @@ export const EVENT = {
   MONSTER_REWARD: 'monsterReward',
   /** 업데이트 8-3B: 내가 기절했다/깨어났다 (FaintEvent) — 나에게만 */
   FAINT: 'faint',
+  /** 업데이트 8-3C: 대장간 열기 결과 (SmithStateEvent) — 연 사람에게만 */
+  SMITH_STATE: 'smithState',
+  /** 업데이트 8-3C: 만들기 결과 (SmithResultEvent) — 보낸 사람에게만 */
+  SMITH_RESULT: 'smithResult',
 } as const;
 
 /** S→C 공격 결과. damage·killed 는 서버가 정한 값 */
@@ -770,3 +782,19 @@ export interface MyHome {
  * (없으면 "모름" — 비어 있다는 뜻이 아니다).
  */
 export type MyHomeEvent = { ok: true; created: boolean; home: MyHome; storage?: HomeStorageItem[] } | { ok: false; reason: string };
+
+// ───────────── 업데이트 8-3C: 대장간 ─────────────
+
+export interface SmithCraftMessage {
+  /** 요청 id (uuid). 같은 id 는 DB 가 한 번만 처리한다 */
+  requestId: string;
+  slot: EquipmentSlot;
+  /** 만들려는 등급 (지금 등급 + 1 이어야 함) */
+  toTier: EquipmentTier;
+}
+
+export type SmithStateEvent = { ok: true; equipment: Equipment } | { ok: false; reason: string };
+
+export type SmithResultEvent =
+  | { ok: true; requestId: string; slot: EquipmentSlot; tier: EquipmentTier; equipment: Equipment; message: string }
+  | { ok: false; requestId: string; code: string; message: string };

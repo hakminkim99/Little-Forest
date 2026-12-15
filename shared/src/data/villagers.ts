@@ -11,15 +11,16 @@
  * - 포근이(너구리, Stage 5-3): 도토리 상점 주인. 대화가 끝나면 상점을 열 수 있다 (shop.ts)
  * - 업데이트 6-3A: 호두(호랑이, 씩씩한 척하는 겁쟁이 "~다구!"), 코코(코끼리, 옛이야기 할머니 "~지요, ~하렴"),
  *   루루(캥거루, 통통 튀는 배달부 "통! 통!"), 망고(원숭이, 과일 좋아하는 장난꾸러기 "우끼끼!")
+ * - 업데이트 8-3C: 뚝딱(비버, 무뚝뚝한 대장장이 "흠!", "…좋군."). 대화가 끝나면 대장간을 열 수 있다 (equipment.ts)
  */
 import type { CollectibleId, Reward } from './items';
 import type { PlayerProgress } from './progress';
 
-export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango'] as const;
+export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango', 'ttukttak'] as const;
 export type VillagerId = (typeof VILLAGER_IDS)[number];
 
 /** 주민 모델 종류 (여우·다람쥐·너구리, 업데이트 6-3A 의 호랑이·코끼리·캥거루·원숭이는 주민 전용) */
-export type VillagerSpecies = 'rabbit' | 'bear' | 'fox' | 'cat' | 'squirrel' | 'raccoon' | 'tiger' | 'elephant' | 'kangaroo' | 'monkey';
+export type VillagerSpecies = 'rabbit' | 'bear' | 'fox' | 'cat' | 'squirrel' | 'raccoon' | 'tiger' | 'elephant' | 'kangaroo' | 'monkey' | 'beaver';
 
 /** 주민이 가끔 하는 귀여운 행동 (다른 사람에게도 똑같이 보임) */
 export type VillagerAction = '' | 'hop' | 'stretch' | 'spin' | 'wave' | 'happy' | 'sniff' | 'nap';
@@ -171,6 +172,20 @@ export const VILLAGERS: readonly VillagerDef[] = [
     speed: 1.7,
     idleActions: ['hop', 'spin', 'happy'],
   },
+  // ── 업데이트 8-3C ──
+  {
+    // 광산 입구에서 남쪽(텃밭 너머) 서쪽 외곽의 야외 대장간 모루 앞 (smithy.ts 의 smithyFront()). 일하느라 대장간 둘레만 조금 걷는다
+    id: 'ttukttak',
+    name: '뚝딱',
+    species: 'beaver',
+    emoji: '🦫',
+    personality: '무뚝뚝하지만 속정 깊은 대장장이 비버. 은색 동전과 재료로 칼·갑옷을 만들어 줘요.',
+    color: { id: 'ttukttak', name: '나무껍질', main: '#8a5a3b', belly: '#d9b48f', accent: '#4a2f22' },
+    home: { x: -22.03, z: 4.69 },
+    wanderRadius: 1.1,
+    speed: 0.9,
+    idleActions: ['stretch', 'sniff', 'nap'],
+  },
 ];
 
 export function getVillager(id: string): VillagerDef | undefined {
@@ -201,6 +216,8 @@ export const FIRST_GIFTS: Partial<Record<VillagerId, Reward>> = {
   coco: { items: [{ itemId: 'clover', quantity: 1 }], currency: 0 },
   lulu: { items: [{ itemId: 'flower_seed', quantity: 2 }], currency: 0 },
   mango: { items: [{ itemId: 'apple', quantity: 2 }], currency: 0 },
+  // 업데이트 8-3C
+  ttukttak: { items: [{ itemId: 'branch', quantity: 5 }], currency: 0 },
 };
 
 /** 꽃씨가 다 떨어지면 곰돌이 조금 더 준다 */
@@ -459,6 +476,30 @@ const SCRIPTS: Record<VillagerId, Script> = {
     ],
     farewell: ['우끼끼! 또 놀자!', '바이바이, {name}! 우끼!'],
   },
+  // ── 업데이트 8-3C: 무뚝뚝한 장인. 짧게 끊어 말하고 "흠!", "…좋군." ──
+  ttukttak: {
+    firstMeet: [
+      '흠! 처음 보는 얼굴이군. 나는 뚝딱. 대장장이다.',
+      '{name}… 이름 좋군. 손도 튼튼해 보이고.',
+      '이 나뭇가지 받아 둬. 칼 손잡이로 딱이지.',
+      '모험의 숲에 간다면… 맨손은 곤란해. 필요하면 와라.',
+    ],
+    greet: {
+      morning: ['흠. 일찍 왔군. 화덕은 벌써 달궜다.', '아침 쇠는 잘 펴진다. …좋군.'],
+      day: ['흠! {name}. 무슨 일이지.', '망치 소리 들렸나. 그게 나다.'],
+      evening: ['노을빛… 금 같군. 흠.', '오늘 일은 거의 끝. 그래도 들어는 주지.'],
+      night: ['밤엔 불똥이 잘 보인다. …예쁘지.', '{name}. 늦었다. 그래도 왔으니 됐다.'],
+    },
+    again: ['흠. 또 왔군.', '…또 봤군, {name}. 싫진 않다.'],
+    topics: [
+      ['모험의 숲 말랑이. 물렁해서 맨손으로도 된다.', '돌돌이는 다르다. 단단하지. 칼이 필요할 거다.'],
+      ['구리는 부드럽고, 철은 묵직하다.', '금은… 보기엔 좋은데 다루기 까다롭지. 흠.'],
+      ['손잡이는 내가 직접 갉는다. 이빨이 연장이지.', '…자랑은 아니다. 사실이다.'],
+      ['포근이 녀석, 내 칼을 가구로 바꿔 달라더군.', '흠! 대장간은 대장간이다. …의자 하나쯤은 생각해 보지.'],
+      ['호두가 광산 앞을 서성이더군.', '겁나면 갑옷을 입으면 된다. 그렇게 말해 줬다. …좋아하더군.'],
+    ],
+    farewell: ['흠. 조심해서 가라.', '다치지 마라, {name}. …그게 다다.'],
+  },
 };
 
 /** 지금 가방 상황에 따라 끼어드는 대사 (있으면 이야깃거리 대신) */
@@ -496,6 +537,12 @@ function contextLine(id: VillagerId, have: (item: CollectibleId) => number, gotR
   if (id === 'mango') {
     if (have('apple') > 0) return ['우끼?! 가방에서 사과 냄새!', '내 나무에서 딴 거지? 괜찮아, 맛있게 먹어! 우끼끼!'];
     if (have('raspberry') > 0) return ['우끼! 산딸기다! 새콤달콤!', '어디서 찾았어? 나도 알려 줘! 우끼!'];
+  }
+  // ── 업데이트 8-3C ──
+  if (id === 'ttukttak') {
+    if (have('diamond') > 0) return ['…다이아몬드. 흠!', '이건… 아무 칼에나 쓰는 게 아니다. 잘 간직해라.'];
+    if (have('gold_ore') > 0) return ['…그 금빛. 좋은 칼이 되겠군.', '철 칼부터 가져와라. 순서가 있다.'];
+    if (have('copper_ore') + have('iron_ore') > 0) return ['광석 냄새가 나는군. 흠.', '대장간에 들러라. 쓸모 있게 만들어 주지.'];
   }
   return null;
 }

@@ -25,7 +25,8 @@ export type PlaceId =
   | 'flowerField'
   | 'shop'
   | 'villagerArea'
-  | 'bridge';
+  | 'bridge'
+  | 'smithy';
 
 export interface Place {
   id: PlaceId;
@@ -44,6 +45,8 @@ export const PLACES: readonly Place[] = [
   { id: 'shop', name: '작은 상점', x: 15, z: 8, radius: 5 },
   { id: 'villagerArea', name: '주민 마을', x: -16, z: -5, radius: 6.5 },
   { id: 'bridge', name: '나무다리', x: 2.3, z: 16, radius: 2.6 },
+  // 업데이트 8-3C: 뚝딱의 야외 대장간 (smithy.ts 의 SMITHY 와 같은 자리)
+  { id: 'smithy', name: '대장간', x: -23.1, z: 4.8, radius: 2.6 },
 ];
 
 /** (x, z)가 속한 장소. 여러 곳에 걸치면 중심이 가장 가까운 곳. 없으면 null. */
