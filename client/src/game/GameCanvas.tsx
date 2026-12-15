@@ -26,6 +26,8 @@ import { MineEntrance } from './world/mine/MineEntrance';
 import { AdventureForest } from './world/adventure/AdventureForest';
 import { AdventureGate } from './world/adventure/AdventureGate';
 import { Smithy } from './world/places/Smithy';
+import { Kitchen } from './world/places/Kitchen';
+import { Weather } from './environment/Weather';
 import { Monsters } from './monsters/Monsters';
 import { CombatEffects } from './combat/CombatEffects';
 import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
@@ -68,7 +70,11 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
         <AdventureGate />
         {/* 업데이트 8-3C: 뚝딱의 야외 대장간 */}
         <Smithy />
+        {/* 업데이트 10: 모닥불 부엌 */}
+        <Kitchen />
       </group>
+      {/* 업데이트 10: 비·눈 (마을·모험의 숲에서만, 숲의 시계로 정한 날씨) */}
+      <Weather />
       {/* 업데이트 7-A: 아침·낮·밤 (조명·하늘·안개·밤 불빛을 시간대에 맞춤) */}
       <DayNightDriver />
       {!indoors && <Lighting />}

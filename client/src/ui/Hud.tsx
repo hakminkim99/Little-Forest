@@ -13,6 +13,9 @@ import { EmotePalette, SocialToasts } from './EmotePalette';
 import { BagPanel } from './BagPanel';
 import { ShopPanel } from './ShopPanel';
 import { SmithyPanel } from './SmithyPanel';
+import { CookingPanel } from './CookingPanel';
+import { closeKitchen } from '../cooking/cookingActions';
+import { ForestClock } from './ForestClock';
 import { SeedPicker } from './SeedPicker';
 import { closeSmithy } from '../smith/smithActions';
 import { QuestPanel, QuestTracker, DailyTracker } from './QuestUi';
@@ -46,6 +49,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   const setBagOpen = useUiStore((s) => s.setBagOpen);
   const shopOpen = useUiStore((s) => s.shopOpen);
   const smithOpen = useUiStore((s) => s.smithOpen);
+  const cookOpen = useUiStore((s) => s.cookOpen);
   // 업데이트 6-2: 퀘스트 일지 (Q 키 / 📜 버튼). 보고할 수 있는 부탁이 있으면 버튼에 점
   const questJournalOpen = useUiStore((s) => s.questJournalOpen);
   const openQuestJournal = useUiStore((s) => s.openQuestJournal);
@@ -85,6 +89,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           <div className="hud-card hud-place" aria-live="polite">
             <span aria-hidden>📍</span> {placeName ?? '숲속 마을'}
           </div>
+          {/* 업데이트 10: 숲의 시계 (계절·날짜·시각·날씨) */}
+          <ForestClock />
           {/* 개인 집 4-8단계: 내 집 안에서만 "손님 초대" */}
           <HomeGuestButton />
           <button type="button" className="hud-card bag-button" aria-label="가방 열기 (B)" onClick={() => setBagOpen(true)}>
@@ -169,6 +175,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {shopOpen && <ShopPanel onClose={closeShop} />}
       {/* 업데이트 8-3C: 뚝딱의 대장간 */}
       {smithOpen && <SmithyPanel onClose={closeSmithy} />}
+      {/* 업데이트 10: 모닥불 부엌 */}
+      {cookOpen && <CookingPanel onClose={closeKitchen} />}
       {/* 업데이트 8-4: 텃밭 씨앗 고르기 */}
       <SeedPicker />
       {questJournalOpen && <QuestJournal onClose={closeQuestJournal} />}

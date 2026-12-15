@@ -515,7 +515,7 @@ export function nearestGardenPlot(x: number, z: number): GardenPlotDef | null {
 
 // ───────────── 활동 동작 (다른 사람에게도 보이는 캐릭터 동작) ─────────────
 
-export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'mine', 'throwCoin', 'water', 'plant', 'harvest', 'eat'] as const;
+export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'mine', 'throwCoin', 'water', 'plant', 'harvest', 'eat', 'cook'] as const;
 export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
 export function isPlayerAction(v: unknown): v is PlayerAction {
   return typeof v === 'string' && (PLAYER_ACTIONS as readonly string[]).includes(v);

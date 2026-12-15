@@ -42,6 +42,8 @@ import {
   type SmithResultEvent,
   type UseItemResultEvent,
   type SmithStateEvent,
+  type CookResultEvent,
+  type CollectionResultEvent,
   fountainRevivePoint,
   DECORATION_REMOVE_RANGE,
   MAX_PLACED_DECORATIONS,
@@ -149,6 +151,10 @@ import type { SmithRepo } from '../db/smithRepo';
 import { SmithSystem } from './systems/smithSystem';
 import type { ConsumableRepo } from '../db/consumableRepo';
 import { ConsumableSystem } from './systems/consumableSystem';
+import type { CookingRepo } from '../db/cookingRepo';
+import { CookingSystem } from './systems/cookingSystem';
+import type { CollectionRepo } from '../db/collectionRepo';
+import { CollectionSystem } from './systems/collectionSystem';
 import { ChatRateLimiter, SocialHistory } from './systems/socialSystem';
 import { HomeInviteSystem, type HomeInvite } from './systems/homeInviteSystem';
 import { HomeVisitSystem, type HomeVisit } from './systems/homeVisitSystem';
@@ -187,6 +193,10 @@ const ShopTradeSchema = z.object({
 const GardenSchema = z.object({ plotId: z.string().min(1).max(12), action: z.enum(['plant', 'water', 'harvest']), seedId: z.string().min(1).max(40).optional() });
 // 업데이트 8-4: 먹기·잡화 (아이템 id 가 표에 있는지·회복량·가격은 시스템·DB 가 정한다)
 const UseItemSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
+// 업데이트 10: 요리·도감 보상·칭호 (요리법·보상 id 가 표에 있는지는 시스템·DB 가 확인)
+const CookSchema = z.object({ requestId: z.string().uuid(), recipeId: z.string().min(1).max(40) });
+const CollectionClaimSchema = z.object({ rewardId: z.string().min(1).max(40) });
+const SetTitleSchema = z.object({ titleId: z.string().min(1).max(40).nullable() });
 const CoinShopBuySchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40), quantity: z.number().int().min(1).max(10) });
 const EmptySchema = z.object({}).passthrough();
 const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
@@ -306,6 +316,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static smithRepo: SmithRepo | null = null;
   /** 업데이트 8-4: 복숭아·레몬 먹기 (없으면 먹을 수 없다) */
   static consumableRepo: ConsumableRepo | null = null;
+  /** 업데이트 10: 모닥불 부엌 요리 (없으면 요리할 수 없다) */
+  static cookingRepo: CookingRepo | null = null;
+  /** 업데이트 10: 도감 보상·칭호 (없으면 받을 수 없다) */
+  static collectionRepo: CollectionRepo | null = null;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
   static timing: ActivityTiming = DEFAULT_TIMING;
 
@@ -371,6 +385,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private shop: ShopSystem | null = null;
   private smith: SmithSystem | null = null;
   private consumables: ConsumableSystem | null = null;
+  private cooking: CookingSystem | null = null;
+  private collection: CollectionSystem | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
   private quests: QuestSystem | null = null;
   /** 업데이트 8-2: 오늘의 부탁 (dailyQuestRepo 가 없으면 null) */
@@ -505,6 +521,31 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.USE_ITEM_RESULT, { ok: false, requestId: msg.requestId, itemId: msg.itemId, code: 'unavailable', message: '지금은 먹을 수 없어요.' } satisfies UseItemResultEvent);
       }
       void this.consumables.use(client, player, msg).catch((e) => console.error('[useItem]', e));
+    }),
+    // ── 업데이트 10: 모닥불 부엌 요리 · 도감 보상 · 칭호 ──
+    [MESSAGE.COOK]: validate(CookSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.cooking) {
+        return client.send(EVENT.COOK_RESULT, { ok: false, requestId: msg.requestId, recipeId: msg.recipeId, code: 'unavailable', message: '지금은 요리할 수 없어요.' } satisfies CookResultEvent);
+      }
+      void this.cooking.cook(client, player, msg).catch((e) => console.error('[cook]', e));
+    }),
+    [MESSAGE.COLLECTION_CLAIM]: validate(CollectionClaimSchema, (client: Client, { rewardId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.collection) {
+        return client.send(EVENT.COLLECTION_RESULT, { ok: false, action: 'claim', code: 'unavailable', message: '지금은 보상을 받을 수 없어요.' } satisfies CollectionResultEvent);
+      }
+      void this.collection.claim(client, player, rewardId).catch((e) => console.error('[collectionClaim]', e));
+    }),
+    [MESSAGE.SET_TITLE]: validate(SetTitleSchema, (client: Client, { titleId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.collection) {
+        return client.send(EVENT.COLLECTION_RESULT, { ok: false, action: 'title', code: 'unavailable', message: '지금은 칭호를 바꿀 수 없어요.' } satisfies CollectionResultEvent);
+      }
+      void this.collection.setTitle(client, player, titleId).catch((e) => console.error('[setTitle]', e));
     }),
     // ── 업데이트 6-1A: 반려동물 ──
     [MESSAGE.PET_BUY]: validate(PetBuySchema, (client: Client, msg) => {
@@ -765,6 +806,28 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         setAction: (sessionId, player, action, ms) => this.activities.setAction(sessionId, player, action, ms),
       });
     }
+    if (VillageRoom.cookingRepo) {
+      this.cooking = new CookingSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.cookingRepo,
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        setAction: (sessionId, player, action, ms) => this.activities.setAction(sessionId, player, action, ms),
+        wait: (ms) => new Promise<void>((resolve) => this.clock.setTimeout(resolve, ms)),
+      });
+    }
+    if (VillageRoom.collectionRepo) {
+      this.collection = new CollectionSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.collectionRepo,
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        showTitle: (userId, titleId) => {
+          this.state.players.forEach((p) => {
+            if (p.userId === userId) p.title = titleId ?? '';
+          });
+        },
+      });
+    }
     if (VillageRoom.petRepo) {
       this.pets = new PetSystem({
         villageId: this.villageId,
@@ -906,6 +969,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (this.daily) void this.daily.sendState(userId);
     // 업데이트 6-1A: 내 반려동물 (나에게만)
     if (this.pets) void this.pets.sendState(client, userId);
+    // 업데이트 10: 받은 도감 보상·이름표 칭호 (나에게만 상태, 칭호는 모두에게)
+    if (this.collection) void this.collection.sendState(userId);
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });
   }
 

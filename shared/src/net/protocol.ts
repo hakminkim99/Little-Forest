@@ -367,7 +367,34 @@ export const MESSAGE = {
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
    */
   COIN_SHOP_BUY: 'coinShopBuy',
+  /**
+   * 업데이트 10: 모닥불 부엌에서 요리하기 (CookMessage). 요리법 id·요청 id 만 읽는다.
+   * 서버가 마을·솥과의 거리·앉기/낚시를 확인하고 요리 동작(1.8초)을 기다린 뒤, 재료 차감·요리 지급은 DB(lf_cook)가 요청 id 로 한 번만.
+   * 결과는 보낸 사람에게만 COOK_RESULT, 바뀐 가방은 PLAYER_DATA.
+   */
+  COOK: 'cook',
+  /** 업데이트 10: 도감 보상 받기 (CollectionClaimMessage). 조건·중복은 DB 가 도감으로 확인. 결과 COLLECTION_RESULT */
+  COLLECTION_CLAIM: 'collectionClaim',
+  /** 업데이트 10: 이름표에 달 칭호 고르기 (SetTitleMessage, null = 떼기). 받은 칭호만 (DB 확인). 결과 COLLECTION_RESULT */
+  SET_TITLE: 'setTitle',
 } as const;
+
+/** C→S 요리하기 (의도만 — 재료·결과는 서버·DB 가 정한다) */
+export interface CookMessage {
+  /** 같은 요청을 두 번 보내도 한 번만 만들게 하는 요청 id (UUID) */
+  requestId: string;
+  recipeId: string;
+}
+
+/** C→S 도감 보상 받기 */
+export interface CollectionClaimMessage {
+  rewardId: string;
+}
+
+/** C→S 칭호 고르기 */
+export interface SetTitleMessage {
+  titleId: string | null;
+}
 
 /** C→S 먹기 (의도만 — 회복량은 서버가 정한다) */
 export interface UseItemMessage {
@@ -681,7 +708,28 @@ export const EVENT = {
   SMITH_RESULT: 'smithResult',
   /** 업데이트 8-4: 먹기 결과 (UseItemResultEvent) — 보낸 사람에게만 */
   USE_ITEM_RESULT: 'useItemResult',
+  /** 업데이트 10: 요리 결과 (CookResultEvent) — 보낸 사람에게만 */
+  COOK_RESULT: 'cookResult',
+  /** 업데이트 10: 받은 도감 보상·지금 칭호 (CollectionStateEvent) — 나에게만. 입장할 때·받거나 바꿀 때 */
+  COLLECTION_STATE: 'collectionState',
+  /** 업데이트 10: 도감 보상 받기·칭호 고르기 결과 (CollectionResultEvent) — 요청한 사람에게만 */
+  COLLECTION_RESULT: 'collectionResult',
 } as const;
+
+/** S→C 요리 결과 (요리는 DB 가 가방에 넣은 뒤에만 ok) */
+export type CookResultEvent =
+  | { ok: true; requestId: string; recipeId: string; newEntries: string[]; message: string }
+  | { ok: false; requestId: string; recipeId: string; code: string; message: string };
+
+/** S→C 받은 도감 보상(= 가진 칭호)과 이름표에 단 칭호 */
+export interface CollectionStateEvent {
+  claimed: string[];
+  activeTitle: string | null;
+}
+
+export type CollectionResultEvent =
+  | { ok: true; action: 'claim' | 'title'; rewardId: string | null; newEntries: string[]; message: string }
+  | { ok: false; action: 'claim' | 'title'; code: string; message: string };
 
 /** S→C 먹기 결과. 회복량은 서버가 정한 값 (바뀐 HP·MP 는 PlayerState 로도 온다) */
 export type UseItemResultEvent =

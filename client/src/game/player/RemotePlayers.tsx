@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { approachHeight, groundHeightAt, isAdventureSpace, jumpOffset, lerpAngle } from '@little-forest/shared';
+import { approachHeight, groundHeightAt, isAdventureSpace, jumpOffset, lerpAngle, titleLabel } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import type { AvatarMotion } from '../avatar/types';
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
@@ -143,7 +143,7 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
 
   return (
     <group ref={group} visible={false}>
-      <Avatar appearance={appearance} motionRef={motion} emote={player.emote} away={!player.connected} chat={chat} action={player.action} furniture={furniture} dizzy={dizzy} hpRatio={hpRatio} />
+      <Avatar appearance={appearance} motionRef={motion} emote={player.emote} away={!player.connected} chat={chat} action={player.action} furniture={furniture} dizzy={dizzy} hpRatio={hpRatio} title={titleLabel(player.title)} />
     </group>
   );
 }

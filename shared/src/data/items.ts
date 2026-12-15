@@ -11,7 +11,7 @@
 /** 재화 이름 */
 export const CURRENCY = { id: 'acorn', name: '도토리', emoji: '🌰' } as const;
 
-export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore';
+export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore' | 'dish';
 
 export interface CollectibleDef {
   id: string;
@@ -57,6 +57,15 @@ export const COLLECTIBLES = [
   { id: 'lemon', name: '레몬', emoji: '🍋', description: '한 입 베어 물면 정신이 번쩍! 먹으면 MP 가 25 찬다.', category: 'fruit' },
   { id: 'peach_seed', name: '복숭아 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 복숭아가 열리는 작은 나무가 자라요.', category: 'seed' },
   { id: 'lemon_seed', name: '레몬 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 레몬이 열리는 작은 나무가 자라요.', category: 'seed' },
+  // 업데이트 10: 모닥불 부엌에서 만드는 요리 (만드는 법은 cooking.ts, 먹었을 때 회복량은 consumables.ts, 판매가는 shop.ts)
+  { id: 'mushroom_saute', name: '버섯 볶음', emoji: '🥘', description: '숲 버섯을 모닥불에 달달 볶았어요. 먹으면 HP 가 60 찬다.', category: 'dish', sellable: true },
+  { id: 'grilled_fish', name: '붕어 구이', emoji: '🍢', description: '노릇노릇 구운 통통한 붕어. 먹으면 HP 가 80 찬다.', category: 'dish', sellable: true },
+  { id: 'fish_soup', name: '송사리 맑은국', emoji: '🍲', description: '송사리와 버섯을 넣고 보글보글 끓인 국. HP 50 · MP 15.', category: 'dish', sellable: true },
+  { id: 'apple_pie', name: '사과 파이', emoji: '🥧', description: '바삭한 껍질 속에 달콤한 사과가 가득. 먹으면 HP 가 70 찬다.', category: 'dish', sellable: true },
+  { id: 'raspberry_jam', name: '산딸기 잼', emoji: '🫙', description: '새콤달콤 졸인 산딸기 잼. 먹으면 MP 가 30 찬다.', category: 'dish', sellable: true },
+  { id: 'lemonade', name: '레몬에이드', emoji: '🧃', description: '톡 쏘는 시원한 레몬에이드. 먹으면 MP 가 40 찬다.', category: 'dish', sellable: true },
+  { id: 'fruit_punch', name: '과일 화채', emoji: '🍹', description: '복숭아·레몬·산딸기를 띄운 알록달록 화채. HP 60 · MP 30.', category: 'dish', sellable: true },
+  { id: 'forest_bento', name: '숲속 도시락', emoji: '🍱', description: '붕어 구이에 버섯·사과까지 꾹꾹 담은 든든한 도시락. HP 150 · MP 20.', category: 'dish', sellable: true },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 

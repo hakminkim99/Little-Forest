@@ -132,6 +132,11 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           if (code === 'Escape') closeSmithy();
           return;
         }
+        // 업데이트 10 모닥불 부엌: 열려 있으면 Esc 로 닫기만
+        if (ui.cookOpen) {
+          if (code === 'Escape') ui.setCookOpen(false);
+          return;
+        }
         // 업데이트 8-4 텃밭 씨앗 고르기: 열려 있으면 Esc 로 닫기만
         if (ui.seedPickerPlot) {
           if (code === 'Escape') ui.setSeedPickerPlot(null);

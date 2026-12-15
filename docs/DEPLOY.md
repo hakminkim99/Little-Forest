@@ -72,8 +72,9 @@
    19. `20261226000000_peach_lemon.sql`
    20. `20261227000000_daily_quests.sql`
    21. `20261228000000_quest_start_from_bag.sql`
+   22. `20261229000000_cooking_collection_titles.sql` (업데이트 10 — 요리·도감 보상·칭호)
    - 각 파일은 **한 번만** 실행한다. 이미 실행한 파일을 다시 실행하면 "이미 있다" 오류가 나거나 데이터가 꼬일 수 있다.
-   - 지금 운영 프로젝트(`hqcxmhnjepsixeeqzbsv`)에는 `20261228000000` 까지 21개 모두 적용돼 있다 (2026-12-15 확인). 다시 실행하지 않는다.
+   - 지금 운영 프로젝트(`hqcxmhnjepsixeeqzbsv`)에는 `20261228000000` 까지 21개 모두 적용돼 있다 (2026-12-15 확인). 다시 실행하지 않는다. 22번(업데이트 10)은 PR 병합 전에 한 번 실행해야 한다.
    - **어디까지 실행했는지 확인하기**: SQL Editor 에 [`supabase/check_migrations.sql`](../supabase/check_migrations.sql) 내용을 통째로 붙여 넣고 **Run** → 파일마다 ✅/❌ 가 나온다. ❌ 가 있으면 **그 파일부터** 이름 순서대로 한 번씩 실행한다. 이 SQL 은 읽기만 해서 몇 번을 실행해도 안전하다.
 3. **Authentication → Sign In / Providers → Email**: 이메일 가입 켜기. "Confirm email" 은 켜 두는 것을 권장(가입 확인 메일).
    - 기본 메일 발송은 시간당 몇 통으로 제한된다. 친구가 많으면 Authentication → SMTP 에 메일 서비스를 연결한다.

@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { injectSeasonTint, type SeasonTintKind } from '../../environment/seasonLook';
 
 export interface PartInstance {
   x: number;
@@ -24,6 +25,8 @@ interface InstancedPartsProps {
   emissiveIntensity?: number;
   /** 바람에 살랑이는 정도 (0 = 안 흔들림). 모양의 위쪽일수록 더 흔들린다 */
   sway?: number;
+  /** 업데이트 10: 계절에 따라 색이 바뀌는 부분 (나뭇잎·소나무·풀) */
+  season?: SeasonTintKind;
 }
 
 /** 모든 흔들리는 풀·나무가 같이 쓰는 시간 값 (SwayClock 이 매 프레임 갱신) */
@@ -50,11 +53,13 @@ export function InstancedParts({
   emissive,
   emissiveIntensity,
   sway = 0,
+  season,
 }: InstancedPartsProps) {
   const ref = useRef<THREE.InstancedMesh>(null);
   // 정점 셰이더에서 인스턴스 위치마다 박자를 다르게 해서 살랑살랑 (CPU 비용 없음)
   const onBeforeCompile = useCallback(
     (shader: THREE.WebGLProgramParametersWithUniforms) => {
+      if (season) injectSeasonTint(shader, season);
       if (!sway) return;
       shader.uniforms.uSwayTime = swayTime;
       shader.uniforms.uSway = { value: sway };
@@ -74,7 +79,7 @@ export function InstancedParts({
           transformed.z += cos(swayPhase * 0.8) * swayK * 0.6;`,
         );
     },
-    [sway],
+    [sway, season],
   );
 
   useLayoutEffect(() => {
@@ -115,8 +120,8 @@ export function InstancedParts({
         metalness={0}
         emissive={emissive ?? '#000000'}
         emissiveIntensity={emissiveIntensity ?? 0}
-        onBeforeCompile={sway ? onBeforeCompile : undefined}
-        customProgramCacheKey={sway ? () => `sway-${sway}` : undefined}
+        onBeforeCompile={sway || season ? onBeforeCompile : undefined}
+        customProgramCacheKey={sway || season ? () => `sway-${sway}-${season ?? ''}` : undefined}
       />
     </instancedMesh>
   );

@@ -12,6 +12,7 @@ import {
   eatBlockedReason,
   getCollectible,
   isAdventureSpace,
+  withJosa,
   type CombatMove,
   type ConsumableId,
 } from '@little-forest/shared';
@@ -36,7 +37,7 @@ export function canFightNow(): boolean {
   const net = useNetworkStore.getState();
   if (!isAdventureSpace(net.selfSpace) || net.status === 'replaced') return false;
   const ui = useUiStore.getState();
-  if (ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.shopOpen || ui.smithOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
+  if (ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
   if (useActivityStore.getState().dialogue || useQuestStore.getState().panel) return false;
   if (isSpaceTransitioning() || isSelfFainted()) return false;
   if (net.players.find((p) => p.isSelf)?.furnitureAction) return false;
@@ -100,13 +101,13 @@ export function tryEat(itemId: ConsumableId, { fromBag = false, now = performanc
   }
   if (net.status === 'replaced') return false;
   const ui = useUiStore.getState();
-  if (ui.menuOpen || ui.adminOpen || (ui.bagOpen && !fromBag) || ui.shopOpen || ui.smithOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
+  if (ui.menuOpen || ui.adminOpen || (ui.bagOpen && !fromBag) || ui.shopOpen || ui.smithOpen || ui.cookOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
   if (useActivityStore.getState().dialogue || useQuestStore.getState().panel) return false;
   if (isSpaceTransitioning() || isSelfFainted()) return false;
   if (now - lastEatAt < EAT_COOLDOWN_MS - 40) return false;
   const name = getCollectible(itemId)?.name ?? itemId;
   if (consumableCount(itemId) <= 0) {
-    eatToast(`가방에 ${name}${itemId === 'peach' ? '가' : '이'} 없어요. 포근이 잡화점이나 텃밭에서 구할 수 있어요.`, now);
+    eatToast(`가방에 ${withJosa(name, '이/가')} 없어요. ${itemId === 'peach' || itemId === 'lemon' ? '포근이 잡화점이나 텃밭에서 구할 수 있어요.' : '모닥불 부엌에서 만들 수 있어요.'}`, now);
     return false;
   }
   const self = useCombatStore.getState().self;

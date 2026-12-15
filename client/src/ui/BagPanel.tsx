@@ -11,6 +11,9 @@ import {
   getDecoration,
   isAdventureSpace,
   isConsumableId,
+  COLLECTION_REWARDS,
+  collectionRewardProgress,
+  titleLabel,
 } from '@little-forest/shared';
 import { tryEat } from '../game/combat/combatActions';
 import { localPose } from '../game/interaction/interactables';
@@ -25,6 +28,8 @@ import { useGear } from '../game/combat/combatStore';
 import { equipmentSummary } from '../smith/smithModel';
 import { setActivePet } from '../pets/petActions';
 import { usePetStore } from '../pets/petStore';
+import { useCollectionStore } from '../collection/collectionStore';
+import { claimCollectionReward, setTitle } from '../collection/collectionActions';
 
 type Tab = 'bag' | 'collection' | 'decorations' | 'pets' | 'furniture' | 'settings';
 
@@ -191,8 +196,9 @@ function CollectionTab() {
   const found = new Map(collection.map((c) => [c.itemId, c.firstCollectedAt]));
   return (
     <>
+      <CollectionRewards collected={[...found.keys()]} />
       <p className="admin-hint">
-        모은 종류 {found.size} / {COLLECTIBLES.length} — 꽃밭·나무·연못·텃밭에서 모을 수 있어요.
+        모은 종류 {found.size} / {COLLECTIBLES.length} — 꽃밭·나무·연못·텃밭·광산·모닥불 부엌에서 모을 수 있어요.
       </p>
       <ul className="bag-grid">
         {COLLECTIBLES.map((c) => {
@@ -209,6 +215,74 @@ function CollectionTab() {
         })}
       </ul>
     </>
+  );
+}
+
+/**
+ * 업데이트 10: 도감 보상과 칭호. 조건을 채우면 "받기" (최종 확인은 서버·DB),
+ * 받은 칭호는 "달기" 로 이름표 위에 단다 (모두에게 보인다).
+ */
+function CollectionRewards({ collected }: { collected: string[] }) {
+  const online = useNetworkStore((s) => s.status === 'connected');
+  const loaded = useCollectionStore((s) => s.loaded);
+  const claimed = useCollectionStore((s) => s.claimed);
+  const active = useCollectionStore((s) => s.activeTitle);
+  const busy = useCollectionStore((s) => s.busy);
+  const notice = useCollectionStore((s) => s.notice);
+  const disabled = !online || busy || !loaded;
+  return (
+    <section className="bag-section" aria-label="도감 보상">
+      <h3 className="bag-section-title">🏅 도감 보상 · 칭호</h3>
+      <div className="collection-title-row">
+        <span>
+          지금 칭호: <strong>{active ? titleLabel(active) : '없음'}</strong>
+        </span>
+        {active && (
+          <button type="button" className="small-button" disabled={disabled} onClick={() => setTitle(null)}>
+            떼기
+          </button>
+        )}
+      </div>
+      <ul className="admin-list collection-rewards">
+        {COLLECTION_REWARDS.map((r) => {
+          const got = claimed.includes(r.id);
+          const prog = collectionRewardProgress(r, collected);
+          const gifts = [r.acorns > 0 ? `🌰 ${r.acorns}` : '', r.coins > 0 ? `🪙 ${r.coins}` : ''].filter(Boolean).join(' · ');
+          return (
+            <li key={r.id} className={`bag-row collection-reward${got ? ' claimed' : ''}${active === r.id ? ' active' : ''}`}>
+              <span className="bag-emoji" aria-hidden>
+                {got || prog.done ? r.emoji : '🔒'}
+              </span>
+              <div className="bag-row-main">
+                <strong>「{r.title}」</strong>
+                <span className="admin-meta">
+                  {r.goal} · {prog.have}/{prog.need} · 보상 {gifts}
+                </span>
+                {!got && (
+                  <div className="collection-bar" aria-hidden>
+                    <span style={{ width: `${Math.round((prog.have / prog.need) * 100)}%` }} />
+                  </div>
+                )}
+              </div>
+              {got ? (
+                active === r.id ? (
+                  <span className="admin-meta">달고 있어요 ✨</span>
+                ) : (
+                  <button type="button" className="small-button" disabled={disabled} onClick={() => setTitle(r.id)}>
+                    달기
+                  </button>
+                )
+              ) : (
+                <button type="button" className="small-button" disabled={disabled || !prog.done} onClick={() => claimCollectionReward(r.id)}>
+                  받기
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {notice && <p className={`shop-notice ${notice.ok ? 'ok' : 'error'}`}>{notice.text}</p>}
+    </section>
   );
 }
 

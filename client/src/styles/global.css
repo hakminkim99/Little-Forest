@@ -3918,3 +3918,92 @@ div.quest-tracker {
   background: #dff1e1;
   color: #3f8a4f;
 }
+
+/* ───────── 업데이트 10: 모닥불 부엌 · 숲의 시계 · 도감 보상 ───────── */
+.cook-panel .cook-list {
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+}
+.cook-row {
+  align-items: flex-start;
+}
+.cook-row .bag-emoji {
+  margin-top: 4px;
+}
+.cook-row.sparkle {
+  border-color: #ffd28f;
+  box-shadow: 0 0 0 3px rgba(255, 210, 143, 0.5);
+}
+.cook-costs {
+  margin-top: 6px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cook-costs .smithy-cost {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  min-height: 0;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.cook-costs .smithy-cost-count {
+  margin-left: 2px;
+}
+.cook-new {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #ffe7c2;
+  color: #b8692b;
+  font-size: 0.7rem;
+}
+.hud-clock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hud-clock-sep {
+  opacity: 0.4;
+}
+.collection-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.collection-reward .bag-row-main strong {
+  display: block;
+}
+.collection-bar {
+  margin-top: 4px;
+  height: 6px;
+  border-radius: 4px;
+  background: #f3e6d6;
+  overflow: hidden;
+}
+.collection-bar > span {
+  display: block;
+  height: 100%;
+  background: #8fcf7a;
+}
+.collection-reward.claimed {
+  background: #fbfff6;
+  border-color: #d5efc6;
+}
+.collection-reward.active {
+  border-color: #ffd28f;
+}
+.collection-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}

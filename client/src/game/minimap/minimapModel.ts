@@ -13,6 +13,7 @@ import {
   PATHS,
   PLACES,
   SMITHY,
+  KITCHEN,
   PLAZA,
   POND,
   RIVER,
@@ -145,6 +146,8 @@ export function minimapPois(frame: MinimapFrame): { x: number; z: number; icon: 
       ...(shop ? [{ x: shop.x, z: shop.z, icon: '🛒', name: shop.name }] : []),
       { x: MINE_ENTRANCE.x, z: MINE_ENTRANCE.z, icon: '⛏️', name: MINE_ENTRANCE.name },
       { x: SMITHY.x, z: SMITHY.z, icon: '🔨', name: SMITHY.name },
+      // 업데이트 10: 모닥불 부엌
+      { x: KITCHEN.x, z: KITCHEN.z, icon: '🍳', name: KITCHEN.name },
       { x: ADVENTURE_GATE.x, z: ADVENTURE_GATE.z, icon: '⚔️', name: ADVENTURE_GATE.name },
       { x: HOME_GATE.x, z: HOME_GATE.z, icon: '🏡', name: HOME_GATE.name },
     ];

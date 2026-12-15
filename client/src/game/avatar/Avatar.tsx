@@ -35,6 +35,8 @@ interface AvatarProps {
   dizzy?: boolean;
   /** 업데이트 8-3B: 머리 위 작은 HP 바 (모험의 숲의 다른 사람만, 없으면 안 보임) */
   hpRatio?: number | null;
+  /** 업데이트 10: 이름표 위 칭호 ("🌱 새싹 수집가", '' = 없음) */
+  title?: string;
 }
 
 /** 업데이트 8-3B: 기절해 주저앉을 때 모델을 내리는 높이 (다리를 앞으로 뻗은 만큼) */
@@ -49,7 +51,7 @@ const LYING_TAG_ABOVE = 0.95;
  * 캐릭터 공통 껍데기: 모델 + 발밑 그림자 + 이름표.
  * 내 캐릭터와 다른 플레이어 캐릭터가 모두 이 컴포넌트를 쓴다.
  */
-export function Avatar({ appearance, motionRef, showName = true, isLocal = false, emote = '', away = false, chat = null, action = '', furniture = null, dizzy = false, hpRatio = null }: AvatarProps) {
+export function Avatar({ appearance, motionRef, showName = true, isLocal = false, emote = '', away = false, chat = null, action = '', furniture = null, dizzy = false, hpRatio = null, title = '' }: AvatarProps) {
   const Model = AVATAR_MODELS[appearance.species];
   const tagHeight = AVATAR_TAG_HEIGHT[appearance.species];
   // 감정 표현을 애니메이션에 전달 (ref 라서 리렌더 없음)
@@ -129,7 +131,7 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
         {action === 'throwCoin' && <CoinToss isLocal={isLocal} />}
         {/* 이름표·말풍선: 앉으면 같이 올라가고, 누우면 얼굴 위로 내려온다 (눕지는 않음) */}
         <group ref={tags}>
-          {showName && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} />}
+          {showName && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} title={title} />}
           {chat && <ChatBubble key={chat.id} text={chat.text} until={chat.until} height={tagHeight} />}
           {/* 채팅 말풍선이 떠 있으면 감정 말풍선은 옆으로 비켜 선다 */}
           {emote && <EmoteBubble emote={emote} height={tagHeight} beside={Boolean(chat)} />}

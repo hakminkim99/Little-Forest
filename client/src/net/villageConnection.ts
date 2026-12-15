@@ -12,6 +12,9 @@ import { clearCombatFx, receiveHit, receiveHurt, receiveReward } from '../game/c
 import { useCombatStore } from '../game/combat/combatStore';
 import { receiveEatResult } from '../game/combat/eatResult';
 import { useSmithStore } from '../smith/smithStore';
+import { useCookingStore } from '../cooking/cookingStore';
+import { toastCookResult } from '../cooking/cookingActions';
+import { useCollectionStore } from '../collection/collectionStore';
 import {
   CLOSE_CODES,
   EVENT,
@@ -47,6 +50,7 @@ import {
   type PetInteractMessage,
   type PetReactionEvent,
   isPetKind,
+  isCollectionRewardId,
   type ShopStateEvent,
   type ShopTradeMessage,
   type Emote,
@@ -77,6 +81,12 @@ import {
   toEquipmentTier,
   type Equipment,
   type SmithCraftMessage,
+  type CookMessage,
+  type CookResultEvent,
+  type CollectionClaimMessage,
+  type SetTitleMessage,
+  type CollectionStateEvent,
+  type CollectionResultEvent,
   type UseItemMessage,
   type UseItemResultEvent,
   type CoinShopBuyMessage,
@@ -134,6 +144,8 @@ interface PlayerView {
   /** 업데이트 8-3C: 칼·갑옷 등급 (서버만 바꾼다) */
   weaponTier?: number;
   armorTier?: number;
+  /** 업데이트 10: 이름표 칭호 (서버만 바꾼다) */
+  title?: string;
 }
 interface VillagerStateView {
   id: string;
@@ -329,7 +341,7 @@ export class VillageConnection {
     return true;
   }
 
-  /** 주민에게 말 걸기 (hour: 내 시계의 시각 → 아침/낮/저녁 인사에만 쓰임) */
+  /** 주민에게 말 걸기 (hour: 숲의 시계 시각 → 아침/낮/저녁 인사에만 쓰임, 업데이트 10) */
   talk(villagerId: string, hour: number): boolean {
     return this.sendIfConnected(MESSAGE.TALK, { villagerId, hour });
   }
@@ -418,6 +430,21 @@ export class VillageConnection {
   /** 업데이트 8-4: 복숭아·레몬 먹기 (의도만 — 회복량·쿨다운·가득 찼는지는 서버가 정한다) */
   useItem(msg: UseItemMessage): boolean {
     return this.sendIfConnected(MESSAGE.USE_ITEM, msg);
+  }
+
+  /** 업데이트 10: 모닥불 부엌에서 요리 (요리법 id·요청 id 만 — 재료·결과는 서버·DB) */
+  cook(msg: CookMessage): boolean {
+    return this.sendIfConnected(MESSAGE.COOK, msg);
+  }
+
+  /** 업데이트 10: 도감 보상 받기 */
+  collectionClaim(rewardId: string): boolean {
+    return this.sendIfConnected(MESSAGE.COLLECTION_CLAIM, { rewardId } satisfies CollectionClaimMessage);
+  }
+
+  /** 업데이트 10: 이름표 칭호 고르기 (null = 떼기) */
+  setTitle(titleId: string | null): boolean {
+    return this.sendIfConnected(MESSAGE.SET_TITLE, { titleId } satisfies SetTitleMessage);
   }
 
   /** 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (요청 id·아이템·수량만. 가격은 서버·DB) */
@@ -587,7 +614,10 @@ export class VillageConnection {
     useShopStore.getState().reset();
     // 업데이트 8-3C: 대장간 창은 연결이 바뀌면 닫는다 (거리·장비를 새 연결에서 다시 확인)
     useSmithStore.getState().close();
+    useCookingStore.getState().reset();
+    useCollectionStore.getState().reset();
     useUiStore.getState().setSmithOpen(false);
+    useUiStore.getState().setCookOpen(false);
     usePetStore.getState().reset();
     usePetReactionStore.getState().reset();
     useQuestStore.getState().reset();
@@ -804,6 +834,22 @@ export class VillageConnection {
         })
         .filter(Boolean);
       useSocialStore.getState().toast([event.message, ...drops].join(' · '));
+    });
+    // 업데이트 10: 요리 결과 · 도감 보상 · 칭호 (모두 나에게만)
+    room.onMessage(EVENT.COOK_RESULT, (event: CookResultEvent) => {
+      if (!useCookingStore.getState().receiveResult(event)) return;
+      toastCookResult(event.ok, event.message);
+      if (event.ok && event.newEntries.length > 0) {
+        const names = event.newEntries.map((id) => getCollectible(id)?.name ?? id).join(', ');
+        useSocialStore.getState().toast(`📖 도감에 새로: ${names}`);
+      }
+    });
+    room.onMessage(EVENT.COLLECTION_STATE, (event: CollectionStateEvent) => {
+      useCollectionStore.getState().receiveState(event);
+    });
+    room.onMessage(EVENT.COLLECTION_RESULT, (event: CollectionResultEvent) => {
+      useCollectionStore.getState().receiveResult(event);
+      useSocialStore.getState().toast(event.message, event.ok ? 'info' : 'warn');
     });
     // 업데이트 8-4: 먹기 결과 (HP·MP 는 방 상태로도 온다)
     room.onMessage(EVENT.USE_ITEM_RESULT, (event: UseItemResultEvent) => {
@@ -1068,6 +1114,7 @@ export class VillageConnection {
         furnitureId,
         furnitureSpot,
         pet: isPetKind(p.pet) ? p.pet : '',
+        title: isCollectionRewardId(p.title) ? p.title : '',
         isSelf,
       });
     });
@@ -1102,7 +1149,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.title ?? ''}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });

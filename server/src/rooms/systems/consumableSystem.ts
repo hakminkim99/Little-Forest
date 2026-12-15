@@ -25,6 +25,7 @@ import {
   getCollectible,
   isAdventureSpace,
   isConsumableId,
+  withJosa,
   type PlayerAction,
   type PlayerProgress,
   type UseItemMessage,
@@ -96,7 +97,7 @@ export class ConsumableSystem {
     if (!r.ok) {
       this.lastEat.delete(sessionId);
       const name = getCollectible(itemId)?.name ?? itemId;
-      return fail(r.code, r.code === 'no_item' ? `가방에 ${name}${itemId === 'peach' ? '가' : '이'} 없어요.` : (ERRORS[r.code] ?? '먹지 못했어요.'));
+      return fail(r.code, r.code === 'no_item' ? `가방에 ${withJosa(name, '이/가')} 없어요.` : (ERRORS[r.code] ?? '먹지 못했어요.'));
     }
     host.sendProgress(userId, r.progress);
 
