@@ -87,14 +87,22 @@ const SIGN_NAMES: Record<string, string> = {
   'sign-flowers': '꽃밭 표지판',
   'sign-pond': '연못 표지판',
   'sign-villagers': '주민 마을 표지판',
+  // 업데이트 12: 넓어진 바깥 땅
+  'sign-pine-hill': '솔숲 언덕 표지판',
+  'sign-orchard': '사과 과수원 표지판',
+  'sign-stones': '징검다리 표지판',
+  'sign-meadow': '들꽃 언덕 표지판',
+  lighthouse: '바닷가 등대',
 };
 
-const INTERACTABLES: Interactable[] = DECOR.filter((d) => d.kind === 'signpost' && d.label).map((d) => ({
+/** 표지판 + (업데이트 12) 등대: 다가가서 글을 읽을 수 있다 */
+const INTERACTABLES: Interactable[] = DECOR.filter((d) => (d.kind === 'signpost' || d.kind === 'lighthouse') && d.label).map((d) => ({
   id: d.id,
   x: d.x,
   z: d.z,
-  range: 1.9,
-  actionLabel: '표지판 읽기',
+  // 등대는 몸통이 굵어서(반지름 1.25) 조금 더 멀리서도 읽힌다
+  range: d.kind === 'lighthouse' ? 2.6 : 1.9,
+  actionLabel: d.kind === 'lighthouse' ? '등대 살펴보기' : '표지판 읽기',
   interact: () =>
     useUiStore.getState().setMessage({ sourceId: d.id, title: SIGN_NAMES[d.id] ?? '표지판', text: d.label ?? '' }),
 }));

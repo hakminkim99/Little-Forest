@@ -161,3 +161,20 @@ describe('모험의 숲 미니맵 (업데이트 8-3A)', () => {
     expect(minimapLabels(frame).map((l) => l.text)).toEqual(['풀밭', '숲', '깊은 숲']);
   });
 });
+
+describe('넓어진 섬 (업데이트 12)', () => {
+  it('마을 미니맵은 넓어진 섬 전체(해변 반지름 46)를 담고, 둘레길·등대가 그려진다', () => {
+    const frame = minimapFrameFor('')!;
+    expect(frame.half).toBe(46);
+    const bg = minimapBackground(frame);
+    expect(bg.some((s) => s.t === 'line' && s.closed && s.pts.length === 48)).toBe(true);
+    expect(minimapPois(frame).map((p) => p.icon)).toContain('🗼');
+    // 섬 가장자리(반지름 40)에 서 있어도 미니맵 원 안에 그대로 보인다
+    expect(clampToFrame(frame, 40, 0).edge).toBe(false);
+  });
+
+  it('큰 지도에 새 장소 이름이 나온다', () => {
+    const names = minimapLabels(minimapFrameFor('')!).map((l) => l.text);
+    for (const n of ['솔숲 언덕', '사과 과수원', '바닷가 등대', '들꽃 언덕', '징검다리']) expect(names).toContain(n);
+  });
+});

@@ -4,7 +4,7 @@
  */
 import { PLAYER_RADIUS, WORLD } from '../constants';
 import { densifyPolyline, localToWorld, worldToLocal } from '../math';
-import { BRIDGE, BUILDINGS, DECOR, DECOR_COLLIDERS, GARDEN, HOME_GATE, HOME_GATE_POST_R, HOME_GATE_POST_X, PLAZA, POND, RIVER } from './layout';
+import { BRIDGE, BUILDINGS, DECOR, DECOR_COLLIDERS, GARDEN, HOME_GATE, HOME_GATE_POST_R, HOME_GATE_POST_X, PLAZA, POND, RIVER, STEPPING_STONES } from './layout';
 import { PROP_COLLIDER_RADIUS, WORLD_PROPS, type GeneratedWorldProps } from './props';
 import { MINE_ENTRANCE_COLLIDER } from './mine';
 import { ADVENTURE_GATE_COLLIDERS } from './adventure';
@@ -33,12 +33,15 @@ export function buildWorldColliders(worldProps: GeneratedWorldProps = WORLD_PROP
   // 연못
   colliders.push({ type: 'circle', x: POND.x, z: POND.z, r: POND.waterRadius, tag: 'water' });
 
-  // 강: 촘촘한 원들로 표현. 다리 밑 구간은 비워서 다리로 건널 수 있게 한다.
+  // 강: 촘촘한 원들로 표현. 다리 밑 구간과 (업데이트 12) 징검다리 구간은 비워서 건널 수 있게 한다.
   const riverR = RIVER.width / 2;
+  const crossing = (c: { x: number; z: number; rotY: number; width: number; length: number }, p: { x: number; z: number }) => {
+    const local = worldToLocal(c.x, c.z, c.rotY, p.x, p.z);
+    return Math.abs(local.x) < c.width / 2 + riverR && Math.abs(local.z) < c.length / 2;
+  };
   for (const p of densifyPolyline(RIVER.points, 0.5)) {
-    const local = worldToLocal(BRIDGE.x, BRIDGE.z, BRIDGE.rotY, p.x, p.z);
-    const underBridge = Math.abs(local.x) < BRIDGE.width / 2 + riverR && Math.abs(local.z) < BRIDGE.length / 2;
-    if (!underBridge) colliders.push({ type: 'circle', x: p.x, z: p.z, r: riverR, tag: 'water' });
+    if (crossing(BRIDGE, p) || crossing(STEPPING_STONES, p)) continue;
+    colliders.push({ type: 'circle', x: p.x, z: p.z, r: riverR, tag: 'water' });
   }
 
   // 다리 난간: 다리 옆으로 떨어지지 않게

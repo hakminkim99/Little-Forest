@@ -210,24 +210,37 @@ describe('땅 채집물 (Stage 5-2)', () => {
   const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree' && s.kind !== 'silverCoin' && !s.id.startsWith('ore-'));
   const d = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
-  it('들꽃·버섯·나뭇가지가 8곳씩, id 는 겹치지 않고 종류 이름으로 시작한다', () => {
+  // 업데이트 12: 들꽃 14·버섯 12·나뭇가지 12 (0~7번은 예전 그대로, 8번부터 넓어진 바깥 땅)
+  const GROUND_COUNTS = { wildflower: 14, mushroom: 12, branch: 12 } as const;
+
+  it('들꽃·버섯·나뭇가지 id 는 겹치지 않고 종류 이름으로 시작한다', () => {
     for (const kind of ['wildflower', 'mushroom', 'branch'] as const) {
       const list = ground.filter((s) => s.kind === kind);
-      expect(list.map((s) => s.id)).toEqual(Array.from({ length: 8 }, (_, i) => `${kind}-${i}`));
+      expect(list.map((s) => s.id)).toEqual(Array.from({ length: GROUND_COUNTS[kind] }, (_, i) => `${kind}-${i}`));
     }
-    expect(ground).toHaveLength(24);
+    expect(ground).toHaveLength(38);
     expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
-    expect(GATHER_SPOTS).toHaveLength(178 + 24 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6 + 27);
+    expect(GATHER_SPOTS).toHaveLength(old.length + 38 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6 + 27);
   });
 
   it('기존 178곳은 id·자리·손 닿는 거리가 그대로다 (main 과 같은 값)', () => {
-    expect(old).toHaveLength(178);
-    expect(old[0].id).toBe('flower-0');
-    expect(old.at(-1)!.id).toBe('bush-130');
-    const checksum = old.reduce((a, s) => a + s.x * 1.7 + s.z * 0.3 + s.reach, 0);
+    const before = old.slice(0, 178);
+    expect(before[0].id).toBe('flower-0');
+    expect(before.at(-1)!.id).toBe('bush-130');
+    const checksum = before.reduce((a, s) => a + s.x * 1.7 + s.z * 0.3 + s.reach, 0);
     expect(checksum.toFixed(3)).toBe('2045.879');
     // 새 장소가 기존 장소 순서 뒤에 붙는다 (기존 id 의 순서·뜻이 바뀌지 않음)
-    expect(GATHER_SPOTS.slice(0, 178)).toEqual(old);
+    expect(GATHER_SPOTS.slice(0, 178)).toEqual(before);
+    // 업데이트 12: 그 뒤에 붙은 채집 나무·덤불은 모두 넓어진 바깥 땅에 있다
+    expect(old.length).toBeGreaterThan(178);
+    for (const s of old.slice(178)) expect(Math.hypot(s.x, s.z), s.id).toBeGreaterThan(29.5);
+  });
+
+  it('기존 땅 채집물 0~7번은 자리가 그대로다', () => {
+    const first = (kind: string) => ground.filter((s) => s.kind === kind).slice(0, 8).map((s) => [s.x, s.z]);
+    expect(first('wildflower')).toEqual([[-24.5, -10], [24.5, 10], [-11, 24], [7, -10], [4.5, 11.5], [-13, 4.5], [24.5, -9.5], [-8.5, -10]]);
+    expect(first('mushroom')).toEqual([[-16, -21], [20, -17], [2, -24.5], [-1.5, -13], [12, -23.5], [-21.5, -13], [-8, -25], [5.5, -19]]);
+    expect(first('branch')).toEqual([[-10, -23], [9, -23], [-0.5, -17], [-0.5, -25], [-5.5, -19.5], [-22, -10.5], [23, 12], [-13, 22.5]]);
   });
 
   it('길·강·다리·건물 입구·개인 집 문·연못·텃밭·소품·다른 채집 자리·입장 자리를 막지 않는다', () => {
@@ -448,10 +461,12 @@ describe('나무 베기 (업데이트 4)', () => {
       expect(p.kind === 'roundTree' && p.variant === 0).toBe(false);
       expect(p.kind === 'roundTree' && p.variant === 1 && p.z < -11.5).toBe(false);
     }
-    // 기존 채집 나무 수는 그대로
-    expect(GATHER_SPOTS.filter((s) => s.kind === 'fruitTree')).toHaveLength(6);
-    expect(GATHER_SPOTS.filter((s) => s.kind === 'oakTree')).toHaveLength(4);
-    expect(GATHER_SPOTS.filter((s) => s.kind === 'pineTree')).toHaveLength(9);
+    // 기존(안쪽 땅) 채집 나무 수는 그대로. 업데이트 12 바깥 땅에서 더 생긴다 (과수원 사과나무 등)
+    const inner = (kind: string) => GATHER_SPOTS.filter((s) => s.kind === kind && Math.hypot(s.x, s.z) < 29.5);
+    expect(inner('fruitTree')).toHaveLength(6);
+    expect(inner('oakTree')).toHaveLength(4);
+    expect(inner('pineTree')).toHaveLength(9);
+    expect(GATHER_SPOTS.filter((s) => s.kind === 'fruitTree').length).toBeGreaterThanOrEqual(6 + 13);
   });
 
   it('보상은 나뭇가지 정확히 10개 (난수와 상관없이)', () => {

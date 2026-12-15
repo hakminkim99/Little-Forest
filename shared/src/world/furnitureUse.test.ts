@@ -102,24 +102,37 @@ describe('가구 사용 자리 — 어떤 가구를 쓸 수 있나', () => {
   });
 });
 
-describe('광장 야외 벤치', () => {
-  it('광장 벤치 5개, 벤치마다 2자리', () => {
-    expect(OUTDOOR_BENCHES.map((b) => b.id)).toEqual(['plaza-bench-0', 'plaza-bench-1', 'plaza-bench-2', 'plaza-bench-3', 'plaza-bench-4']);
-    expect(furnitureSpotsFor('')).toHaveLength(10);
+describe('마을 야외 벤치 (광장 + 업데이트 12 바깥 땅)', () => {
+  it('광장 벤치 5개 + 바깥 땅 벤치 5개, 벤치마다 2자리', () => {
+    expect(OUTDOOR_BENCHES.map((b) => b.id)).toEqual([
+      'plaza-bench-0',
+      'plaza-bench-1',
+      'plaza-bench-2',
+      'plaza-bench-3',
+      'plaza-bench-4',
+      'lighthouse-bench-0',
+      'lighthouse-bench-1',
+      'meadow-bench-0',
+      'pine-bench-0',
+      'orchard-bench-0',
+    ]);
+    expect(furnitureSpotsFor('')).toHaveLength(20);
     expect(findFurnitureSpot('', 'plaza-bench-2', 1)).toMatchObject({ houseId: '', furnitureId: 'plaza-bench-2', index: 1, use: 'sit' });
     expect(findFurnitureSpot('', 'plaza-bench-2', 2)).toBeNull();
     expect(findFurnitureSpot('', 'sign-forest', 0)).toBeNull();
   });
 
-  it('앉는 자리는 벤치 위, 광장 쪽을 보고, 일어날 자리는 벤치 앞의 막히지 않은 곳', () => {
+  it('앉는 자리는 벤치 위, 벤치 정면(광장 벤치는 광장, 바깥 벤치는 바다)을 보고, 일어날 자리는 벤치 앞의 막히지 않은 곳', () => {
     for (const s of furnitureSpotsFor('')) {
       const b = getOutdoorBench(s.furnitureId)!;
       expect(distanceToBench(b, s.x, s.z)).toBe(0);
       expect(s.rotY).toBe(b.rotY);
       expect(s.y).toBeGreaterThan(0.3);
       expect(isCircleBlocked(s.stand.x, s.stand.z, PLAYER_RADIUS, WORLD_COLLIDERS)).toBe(false);
-      // 광장 중심에 더 가까운 쪽 (벤치 앞)
-      expect(Math.hypot(s.stand.x, s.stand.z)).toBeLessThan(Math.hypot(b.x, b.z));
+      // 벤치 앞 (정면 = 로컬 +z). 광장 벤치는 광장 중심에 더 가까운 쪽, 바깥 벤치는 바다 쪽
+      expect(worldToLocal(b.x, b.z, b.rotY, s.stand.x, s.stand.z).z).toBeGreaterThan(0.3);
+      if (b.id.startsWith('plaza-')) expect(Math.hypot(s.stand.x, s.stand.z)).toBeLessThan(Math.hypot(b.x, b.z));
+      else expect(Math.hypot(s.stand.x, s.stand.z)).toBeGreaterThan(Math.hypot(b.x, b.z));
     }
   });
 

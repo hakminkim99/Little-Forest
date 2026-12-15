@@ -177,9 +177,9 @@ describe('마을 이동은 그대로', () => {
 
   it('맵 가장자리 밀어내기는 기존 공식과 같다', () => {
     for (const [x, z] of [
-      [40, 0],
-      [-30, 25],
-      [12, -33],
+      [44, 0],
+      [-35, 30],
+      [12, -45],
     ]) {
       const r = Math.hypot(x, z);
       const max = WORLD.WALKABLE_RADIUS - PLAYER_RADIUS;
