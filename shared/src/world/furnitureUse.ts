@@ -220,8 +220,8 @@ function benchSpots(d: Decor): FurnitureSpot[] {
   });
 }
 
-/** 앉을 수 있는 마을 벤치 (지금은 광장 벤치 5개) */
-export const OUTDOOR_BENCHES: readonly Decor[] = DECOR.filter((d) => d.kind === 'bench' && d.id.startsWith('plaza-bench-'));
+/** 앉을 수 있는 마을 벤치 (광장 벤치 5개 + 업데이트 12 바깥 땅의 바다 전망 벤치) */
+export const OUTDOOR_BENCHES: readonly Decor[] = DECOR.filter((d) => d.kind === 'bench');
 const BENCH_SPOTS: readonly FurnitureSpot[] = OUTDOOR_BENCHES.flatMap(benchSpots);
 
 /** 캐릭터 중심(x, z)에서 벤치 바닥 테두리까지 거리 (안에 있으면 0) */

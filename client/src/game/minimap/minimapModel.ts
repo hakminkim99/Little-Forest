@@ -6,6 +6,7 @@ import {
   isAdventureSpace,
   BRIDGE,
   BUILDINGS,
+  DECOR,
   GARDEN,
   HOME_GATE,
   MINE,
@@ -150,6 +151,8 @@ export function minimapPois(frame: MinimapFrame): { x: number; z: number; icon: 
       { x: KITCHEN.x, z: KITCHEN.z, icon: '🍳', name: KITCHEN.name },
       { x: ADVENTURE_GATE.x, z: ADVENTURE_GATE.z, icon: '⚔️', name: ADVENTURE_GATE.name },
       { x: HOME_GATE.x, z: HOME_GATE.z, icon: '🏡', name: HOME_GATE.name },
+      // 업데이트 12: 바닷가 등대
+      ...LIGHTHOUSES.map((d) => ({ x: d.x, z: d.z, icon: '🗼', name: '바닷가 등대' })),
     ];
   }
   if (frame.kind === 'mine') return [{ x: MINE.exit.x, z: MINE.exit.z, icon: '🚪', name: '나가는 곳' }];
@@ -252,6 +255,9 @@ function rectPts(b: { minX: number; maxX: number; minZ: number; maxZ: number }):
   ];
 }
 
+/** 업데이트 12: 바닷가 등대 (DECOR 의 lighthouse) */
+const LIGHTHOUSES = DECOR.filter((d) => d.kind === 'lighthouse');
+
 let villageCache: BgShape[] | null = null;
 
 function villageBackground(): BgShape[] {
@@ -274,6 +280,7 @@ function villageBackground(): BgShape[] {
     ...BUILDINGS.map(
       (b): BgShape => ({ t: 'poly', pts: boxCorners(b.x, b.z, b.width / 2, b.depth / 2, b.rotY), fill: b.kind === 'shop' ? BG_COLORS.shop : BG_COLORS.building }),
     ),
+    ...LIGHTHOUSES.map((d): BgShape => ({ t: 'circle', x: d.x, z: d.z, r: 1.25, fill: BG_COLORS.building })),
   ];
   villageCache = shapes;
   return shapes;

@@ -12,6 +12,10 @@
  *      │              꽃밭          │
  *      └─────────────────────────┘
  *            남 (+z)
+ *
+ * 업데이트 12: 섬이 넓어져(반지름 30 → 42) 위 마을 바깥을 "섬 둘레길"(반지름 36.5)이 한 바퀴 돈다.
+ *   북쪽 솔숲 언덕 · 동쪽 사과 과수원 · 남동쪽 징검다리와 바닷가 등대 · 서쪽 들꽃 언덕.
+ *   예전 길·소품·강(CORE_*)은 그대로 두고, 새 것(OUTER_*)을 뒤에 붙인다 (props.ts 가 안쪽 나무를 예전과 똑같이 만들 수 있게).
  */
 import { facing, localToWorld, vec2, type Vec2 } from '../math';
 
@@ -27,7 +31,13 @@ export type PlaceId =
   | 'villagerArea'
   | 'bridge'
   | 'smithy'
-  | 'kitchen';
+  | 'kitchen'
+  // 업데이트 12: 넓어진 바깥 땅
+  | 'pineHill'
+  | 'orchard'
+  | 'lighthouse'
+  | 'meadow'
+  | 'steppingStones';
 
 export interface Place {
   id: PlaceId;
@@ -50,6 +60,12 @@ export const PLACES: readonly Place[] = [
   { id: 'smithy', name: '대장간', x: -23.1, z: 4.8, radius: 2.6 },
   // 업데이트 10: 모닥불 부엌 (kitchen.ts 의 KITCHEN 과 같은 자리)
   { id: 'kitchen', name: '모닥불 부엌', x: 18.5, z: 2.5, radius: 2.6 },
+  // 업데이트 12: 섬을 넓히며 생긴 바깥 땅 (섬 둘레길을 따라 한 바퀴)
+  { id: 'pineHill', name: '솔숲 언덕', x: -12, z: -35, radius: 6.5 },
+  { id: 'orchard', name: '사과 과수원', x: 36, z: -1.5, radius: 6 },
+  { id: 'lighthouse', name: '바닷가 등대', x: 20.8, z: 33.3, radius: 4 },
+  { id: 'meadow', name: '들꽃 언덕', x: -34, z: 13, radius: 6.5 },
+  { id: 'steppingStones', name: '징검다리', x: 30.08, z: 20.68, radius: 2.2 },
 ];
 
 /** (x, z)가 속한 장소. 여러 곳에 걸치면 중심이 가장 가까운 곳. 없으면 null. */
@@ -72,9 +88,27 @@ export const PLAZA = { x: 0, z: 0, radius: 6.5, fountainRadius: 1.5 } as const;
 
 export const POND = { x: -13, z: 11, waterRadius: 4.4, bankRadius: 5.2 } as const;
 
+/** 업데이트 12 이전의 강 (연못 → 옛 섬 가장자리). 안쪽 땅 나무 배치(props.ts)가 예전과 똑같이 나오도록 따로 둔다 */
+const CORE_RIVER_POINTS: readonly Vec2[] = [
+  vec2(-12, 12.6),
+  vec2(-7.5, 14.6),
+  vec2(-3, 15.6),
+  vec2(2.3, 16),
+  vec2(8, 16.6),
+  vec2(14, 15.6),
+  vec2(20, 16.4),
+  vec2(24.4, 17.4),
+];
+
+/** 업데이트 12: 섬 둘레길이 강을 건너는 곳 (둘레길 반지름 36.5, 각도 34.5°) */
+const STONES_ANGLE = (34.5 * Math.PI) / 180;
+const STONES_AT = vec2(Math.round(36.5 * Math.cos(STONES_ANGLE) * 100) / 100, Math.round(36.5 * Math.sin(STONES_ANGLE) * 100) / 100);
+
 export const RIVER = {
   width: 2.6,
-  /** 연못에서 시작해 섬 가장자리(반지름 30)에서 끝난다 */
+  /** 옛 강 (업데이트 12 이전 섬 가장자리까지) — props.ts 의 안쪽 땅 배치 전용 */
+  corePoints: CORE_RIVER_POINTS,
+  /** 연못에서 시작해 섬 가장자리(반지름 42)에서 끝난다 (업데이트 12: 넓어진 땅을 지나 새 가장자리까지 이어짐) */
   points: [
     vec2(-12, 12.6),
     vec2(-7.5, 14.6),
@@ -84,9 +118,29 @@ export const RIVER = {
     vec2(14, 15.6),
     vec2(20, 16.4),
     vec2(24.4, 17.4),
+    vec2(27.6, 19),
+    STONES_AT,
+    vec2(32.6, 22.4),
+    vec2(34.5, 23.75),
   ] as readonly Vec2[],
   /** 섬 밖 해변을 지나 바다로 이어지는 하구 (장식용, 걸을 수 없는 구역) */
-  mouth: [vec2(24.4, 17.4), vec2(28, 19.2), vec2(32.5, 21.5)] as readonly Vec2[],
+  mouth: [vec2(34.5, 23.75), vec2(38.3, 26.4), vec2(43.6, 29.8)] as readonly Vec2[],
+} as const;
+
+/**
+ * 업데이트 12: 섬 둘레길이 강을 건너는 징검다리.
+ * 다리처럼 이 구간만 강 충돌을 비워서(colliders.ts) 납작한 돌을 밟고 건넌다. 돌은 물 높이라 발 높이는 그대로 0.
+ * rotY = 걷는 방향 (로컬 +z), length = 걷는 방향 길이, width = 옆 폭
+ */
+export const STEPPING_STONES = {
+  x: STONES_AT.x,
+  z: STONES_AT.z,
+  /** 둘레길 접선 방향 (시계 방향으로 걸을 때) */
+  rotY: -STONES_ANGLE,
+  length: 4.6,
+  width: 1.6,
+  /** 돌 개수 */
+  stones: 5,
 } as const;
 
 export const BRIDGE = {
@@ -210,7 +264,8 @@ const housePeach = getBuilding('house-peach');
 const villagerHouse = getBuilding('villager-house');
 const shop = getBuilding('shop');
 
-export const PATHS: readonly PathDef[] = [
+/** 업데이트 12 이전부터 있던 길 (안쪽 땅 나무 배치용으로 따로 둔다) */
+export const CORE_PATHS: readonly PathDef[] = [
   { id: 'to-houses', width: 1.8, points: [vec2(0, 0), vec2(6, -3.5), doorstep(houseSky)] },
   { id: 'to-house-peach', width: 1.6, points: [vec2(6, -3.5), vec2(11, -3), doorstep(housePeach)] },
   { id: 'to-shop', width: 1.8, points: [vec2(0, 0), vec2(7, 3.5), doorstep(shop)] },
@@ -230,9 +285,37 @@ export const PATHS: readonly PathDef[] = [
   },
 ];
 
+/** 업데이트 12: 섬 둘레길 (넓어진 바깥 땅을 한 바퀴 도는 길) */
+export const COAST_TRAIL = { radius: 36.5, width: 1.6, segments: 48 } as const;
+
+function circleLoop(r: number, count: number): Vec2[] {
+  // 북쪽(각도 -90°, 숲길에서 올라오는 길이 닿는 곳)에서 시작해 시계 방향
+  return Array.from({ length: count }, (_, i) => {
+    const a = -Math.PI / 2 + (i / count) * Math.PI * 2;
+    return vec2(Math.round(Math.cos(a) * r * 1000) / 1000, Math.round(Math.sin(a) * r * 1000) / 1000);
+  });
+}
+
+/** 둘레길 위 각도 deg(°) 의 점 */
+export function coastTrailPoint(deg: number, r: number = COAST_TRAIL.radius): Vec2 {
+  const a = (deg * Math.PI) / 180;
+  return vec2(Math.round(Math.cos(a) * r * 100) / 100, Math.round(Math.sin(a) * r * 100) / 100);
+}
+
+/** 업데이트 12: 새로 생긴 길 — 섬 둘레길과, 안쪽 마을에서 둘레길로 이어지는 두 갈래 */
+export const OUTER_PATHS: readonly PathDef[] = [
+  { id: 'coast-loop', width: COAST_TRAIL.width, closed: true, points: circleLoop(COAST_TRAIL.radius, COAST_TRAIL.segments) },
+  // 숲속 산책로 북쪽 끝 → 솔숲 언덕
+  { id: 'to-pine-hill', width: 1.5, points: [vec2(0, -FOREST_LOOP.rz + FOREST_LOOP.z), coastTrailPoint(-90)] },
+  // 플레이어 집 동네(두 집 사이) → 과수원 북쪽
+  { id: 'to-orchard', width: 1.5, points: [vec2(11, -3), vec2(15.5, -6), vec2(23.5, -11), vec2(24.5, -13), coastTrailPoint(-31)] },
+];
+
+export const PATHS: readonly PathDef[] = [...CORE_PATHS, ...OUTER_PATHS];
+
 // ── 소품 (벤치, 가로등, 표지판 등) ─────────────────────────
 
-export type DecorKind = 'bench' | 'lamp' | 'signpost' | 'mailbox' | 'logSeat';
+export type DecorKind = 'bench' | 'lamp' | 'signpost' | 'mailbox' | 'logSeat' | 'lighthouse';
 
 export interface Decor {
   id: string;
@@ -254,6 +337,7 @@ export const DECOR_COLLIDERS: Record<
   signpost: { type: 'circle', r: 0.2 },
   mailbox: { type: 'circle', r: 0.25 },
   logSeat: { type: 'box', hw: 0.9, hd: 0.35 },
+  lighthouse: { type: 'circle', r: 1.25 },
 };
 
 function onPlazaRing(id: string, kind: DecorKind, deg: number, r: number): Decor {
@@ -269,7 +353,7 @@ function mailboxFor(b: Building): Decor {
 }
 
 /** 각도는 광장으로 들어오는 길들(-90°, -30°, 27°, 82°, 140°, 207°)을 피해서 골랐다 */
-export const DECOR: readonly Decor[] = [
+export const CORE_DECOR: readonly Decor[] = [
   ...[-120, -60, 54, 112, 180].map((deg, i) => onPlazaRing(`plaza-bench-${i}`, 'bench', deg, 5.2)),
   ...[-108, -12, 66, 162].map((deg, i) => onPlazaRing(`plaza-lamp-${i}`, 'lamp', deg, 6.0)),
   { id: 'sign-forest', kind: 'signpost', x: 1.5, z: -13.2, rotY: 0, label: '↑ 숲속 산책로 — 나무 사이를 한 바퀴 천천히 걸어 보세요.' },
@@ -284,3 +368,40 @@ export const DECOR: readonly Decor[] = [
   { id: 'forest-log-1', kind: 'logSeat', x: -2.5, z: -21, rotY: 0.4 },
   { id: 'forest-log-2', kind: 'logSeat', x: 3, z: -22.5, rotY: -0.3 },
 ];
+
+/** 바깥(섬 가장자리) 쪽을 바라보는 소품 — 둘레길 바깥 r 에, 각도 deg 에 */
+function seaView(id: string, kind: DecorKind, deg: number, r: number, label?: string): Decor {
+  const p = coastTrailPoint(deg, r);
+  return { id, kind, x: p.x, z: p.z, rotY: facing(p.x, p.z, p.x * 2, p.z * 2), ...(label ? { label } : {}) };
+}
+/** 섬 가운데 쪽을 바라보는 소품 */
+function islandView(id: string, kind: DecorKind, deg: number, r: number, label?: string): Decor {
+  const p = coastTrailPoint(deg, r);
+  return { id, kind, x: p.x, z: p.z, rotY: facing(p.x, p.z, 0, 0), ...(label ? { label } : {}) };
+}
+
+/** 업데이트 12: 바깥 땅의 소품 (둘레길 가로등·표지판·등대·쉼터) */
+export const OUTER_DECOR: readonly Decor[] = [
+  // 둘레길 가로등 (길 바깥쪽 가장자리, 8곳)
+  ...[-67.5, -22.5, 22.5, 67.5, 112.5, 157.5, 202.5, 247.5].map((deg, i) => islandView(`coast-lamp-${i}`, 'lamp', deg, 38)),
+  // 갈림길 표지판
+  { id: 'sign-pine-hill', kind: 'signpost', x: 1.3, z: -33.6, rotY: 0, label: '솔숲 언덕 — 소나무 사이로 둘레길이 섬을 한 바퀴 돌아요. 버섯과 솔방울을 찾아보세요.' },
+  islandView('sign-orchard', 'signpost', -26.5, 35, '사과 과수원 — 사과나무를 살살 흔들면 사과가 떨어져요. 둘레길을 따라 남쪽으로 가면 등대가 있어요.'),
+  islandView('sign-stones', 'signpost', 30.5, 34.9, '징검다리 — 돌을 하나씩 밟고 개울을 건너요. 물에 빠지지 않게 조심!'),
+  islandView('sign-meadow', 'signpost', 166, 35, '들꽃 언덕 — 바람에 흔들리는 들꽃 사이에서 쉬어 가세요.'),
+  // 바닷가 등대와 바다를 보는 벤치
+  seaView('lighthouse', 'lighthouse', 58, 39.3, '바닷가 등대 — 밤이 되면 불을 밝혀 섬을 지켜요.'),
+  seaView('lighthouse-bench-0', 'bench', 51.5, 38.9),
+  seaView('lighthouse-bench-1', 'bench', 64.5, 38.9),
+  // 들꽃 언덕 쉼터
+  seaView('meadow-bench-0', 'bench', 152, 38.9),
+  islandView('meadow-log-0', 'logSeat', 172, 33.4),
+  islandView('meadow-log-1', 'logSeat', 182, 33.6),
+  // 솔숲 언덕 통나무 의자
+  islandView('pine-log-0', 'logSeat', -118, 34),
+  seaView('pine-bench-0', 'bench', -105, 38.9),
+  // 과수원 끝 바다 전망 벤치
+  seaView('orchard-bench-0', 'bench', 17, 38.9),
+];
+
+export const DECOR: readonly Decor[] = [...CORE_DECOR, ...OUTER_DECOR];

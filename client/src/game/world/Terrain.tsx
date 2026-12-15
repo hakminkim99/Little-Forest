@@ -57,7 +57,8 @@ function createIslandTopGeometry(radius: number, rings = 14, segments = 72): THR
 
 /** 섬(잔디 + 흙 절벽) · 해변 · 바다 */
 export function Terrain() {
-  const topGeometry = useMemo(() => createIslandTopGeometry(WORLD.GRASS_RADIUS), []);
+  // 업데이트 12: 섬이 넓어져(30 → 42) 고리·조각 수를 조금 늘린다 (조각 크기는 예전과 비슷하게)
+  const topGeometry = useMemo(() => createIslandTopGeometry(WORLD.GRASS_RADIUS, 18, 84), []);
 
   return (
     <group>
@@ -67,12 +68,12 @@ export function Terrain() {
       </mesh>
       {/* 흙 절벽 */}
       <mesh position={[0, -0.7, 0]} receiveShadow>
-        <cylinderGeometry args={[WORLD.GRASS_RADIUS, WORLD.GRASS_RADIUS + 0.9, 1.4, 72, 1, true]} />
+        <cylinderGeometry args={[WORLD.GRASS_RADIUS, WORLD.GRASS_RADIUS + 0.9, 1.4, 84, 1, true]} />
         <LowPolyMaterial color={palette.cliff} />
       </mesh>
       {/* 모래 해변 */}
       <mesh position={[0, -0.9, 0]} receiveShadow>
-        <cylinderGeometry args={[WORLD.BEACH_RADIUS, WORLD.BEACH_RADIUS + 2.5, 0.6, 72]} />
+        <cylinderGeometry args={[WORLD.BEACH_RADIUS, WORLD.BEACH_RADIUS + 2.5, 0.6, 84]} />
         <LowPolyMaterial color={palette.sand} roughness={1} />
       </mesh>
       <Ocean />

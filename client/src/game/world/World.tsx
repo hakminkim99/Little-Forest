@@ -6,6 +6,7 @@ import { Plaza } from './places/Plaza';
 import { Pond } from './places/Pond';
 import { River } from './places/River';
 import { Bridge } from './places/Bridge';
+import { SteppingStones } from './places/SteppingStones';
 import { House, type HouseStyle } from './places/House';
 import { Shop } from './places/Shop';
 import { Garden } from './places/Garden';
@@ -38,6 +39,7 @@ export const World = memo(function World() {
         <Plaza />
         <Pond />
         <Bridge />
+        <SteppingStones />
         {BUILDINGS.map((b) =>
           b.kind === 'shop' ? <Shop key={b.id} building={b} /> : <House key={b.id} building={b} style={HOUSE_STYLES[b.id]} />,
         )}

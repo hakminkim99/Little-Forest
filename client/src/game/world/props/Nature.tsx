@@ -135,7 +135,8 @@ function buildNatureInstances(props: readonly ScatterProp[], hidden: ReadonlySet
   // 풀포기 & 버섯 (충돌 없음, 화면 전용)
   const rng = createRng(4242);
   const tufts: PartInstance[] = [];
-  for (let i = 0; i < 900 && tufts.length < 420; i++) {
+  // 업데이트 12: 섬이 넓어진 만큼(넓이 약 2배) 풀포기도 늘린다 (한 덩어리로 그려서 그리기 호출은 그대로)
+  for (let i = 0; i < 1800 && tufts.length < 780; i++) {
     const a = rng() * Math.PI * 2;
     const r = Math.sqrt(rng()) * (WORLD.GRASS_RADIUS - 0.6);
     const x = Math.cos(a) * r;

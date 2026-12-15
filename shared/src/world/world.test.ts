@@ -52,7 +52,8 @@ describe('world colliders', () => {
     for (const b of BUILDINGS) expect(isCircleBlocked(b.x, b.z)).toBe(true);
     expect(isCircleBlocked(-13, 11)).toBe(true); // 연못 한가운데
     expect(isCircleBlocked(10, 16.4)).toBe(true); // 강
-    expect(isCircleBlocked(29.5, 0)).toBe(true); // 섬 밖
+    expect(isCircleBlocked(41, 0)).toBe(true); // 섬 밖 (업데이트 12: 반지름 40.5 까지 걸을 수 있다)
+    expect(isCircleBlocked(29.5, 0)).toBe(false); // 예전 섬 밖이던 곳은 이제 걸을 수 있는 땅
     expect(WORLD_COLLIDERS.length).toBeGreaterThan(100);
   });
 });

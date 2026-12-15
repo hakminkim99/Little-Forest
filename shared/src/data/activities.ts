@@ -4,7 +4,7 @@
  * 채집(Stage 5-1): 채집 장소는 마을 전체가 함께 쓴다. 누가 따면 모두에게서 사라지고,
  * 서버가 정한 시간(15~90초, 무작위)이 지나면 모두에게 다시 나타난다.
  */
-import { WORLD_PROPS } from '../world/props';
+import { OUTER_GROUND_SPOTS, WORLD_PROPS } from '../world/props';
 import { GARDEN, POND } from '../world/layout';
 import { HOUSE_INTERIORS } from '../world/interior';
 import { MINE_ORE_ROCKS, MINE_ORIGIN, MINE_SPACE, ORE_ROCK_KINDS, type OreRockKind } from '../world/mine';
@@ -135,9 +135,10 @@ export type GroundGatherKind = keyof typeof GROUND_GATHER_ITEMS;
  * - 나뭇가지: 숲속 산책로 가장자리의 나무 아래 + 마을 쪽 나무·덤불 곁
  */
 const GROUND_SPOT_COORDS: Record<GroundGatherKind, readonly (readonly [number, number])[]> = {
-  wildflower: [[-24.5, -10], [24.5, 10], [-11, 24], [7, -10], [4.5, 11.5], [-13, 4.5], [24.5, -9.5], [-8.5, -10]],
-  mushroom: [[-16, -21], [20, -17], [2, -24.5], [-1.5, -13], [12, -23.5], [-21.5, -13], [-8, -25], [5.5, -19]],
-  branch: [[-10, -23], [9, -23], [-0.5, -17], [-0.5, -25], [-5.5, -19.5], [-22, -10.5], [23, 12], [-13, 22.5]],
+  // 9번째부터는 업데이트 12 의 넓어진 바깥 땅 (world/props.ts 의 OUTER_GROUND_SPOTS). 기존 0~7번 id·자리는 그대로
+  wildflower: [[-24.5, -10], [24.5, 10], [-11, 24], [7, -10], [4.5, 11.5], [-13, 4.5], [24.5, -9.5], [-8.5, -10], ...OUTER_GROUND_SPOTS.wildflower],
+  mushroom: [[-16, -21], [20, -17], [2, -24.5], [-1.5, -13], [12, -23.5], [-21.5, -13], [-8, -25], [5.5, -19], ...OUTER_GROUND_SPOTS.mushroom],
+  branch: [[-10, -23], [9, -23], [-0.5, -17], [-0.5, -25], [-5.5, -19.5], [-22, -10.5], [23, 12], [-13, 22.5], ...OUTER_GROUND_SPOTS.branch],
 };
 
 /** 땅 채집물에 손이 닿는 거리 */

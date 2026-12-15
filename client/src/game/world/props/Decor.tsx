@@ -52,7 +52,58 @@ function DecorModel({ kind }: { kind: DecorData['kind'] }) {
       return <Mailbox />;
     case 'logSeat':
       return <LogSeat />;
+    case 'lighthouse':
+      return <Lighthouse />;
   }
+}
+
+/** 업데이트 12: 바닷가 등대 — 줄무늬 탑 + 유리 등실. 밤이 되면 등불이 환해진다 (가로등과 같은 밤 불빛) */
+function Lighthouse() {
+  const stripes = [0, 1, 2, 3];
+  return (
+    <group>
+      {/* 돌 받침 */}
+      <mesh position-y={0.25} castShadow receiveShadow>
+        <cylinderGeometry args={[1.25, 1.35, 0.5, 10]} />
+        <LowPolyMaterial color={palette.stoneDark} />
+      </mesh>
+      {/* 흰색·빨간색 줄무늬 탑 (아래가 넓고 위가 좁다) */}
+      {stripes.map((i) => {
+        const h = 1.1;
+        const bottom = 0.95 - i * 0.1;
+        return (
+          <mesh key={i} position-y={0.5 + h * i + h / 2} castShadow receiveShadow>
+            <cylinderGeometry args={[bottom - 0.1, bottom, h, 10]} />
+            <LowPolyMaterial color={i % 2 === 0 ? '#fff8ee' : '#ef8a7d'} />
+          </mesh>
+        );
+      })}
+      {/* 난간 발판 */}
+      <mesh position-y={4.98} castShadow>
+        <cylinderGeometry args={[0.95, 0.95, 0.16, 10]} />
+        <LowPolyMaterial color={palette.metal} />
+      </mesh>
+      {/* 등불 */}
+      <mesh position-y={5.45} material={glowMaterial(palette.lampGlow, 0.5, LAMP_NIGHT, 3.2)}>
+        <cylinderGeometry args={[0.42, 0.42, 0.8, 8]} />
+      </mesh>
+      <sprite position-y={5.45} scale={[4.2, 4.2, 1]} material={lampHaloMaterial()} renderOrder={5} />
+      {/* 지붕 */}
+      <mesh position-y={6.15} castShadow>
+        <coneGeometry args={[0.7, 0.65, 8]} />
+        <LowPolyMaterial color="#ef8a7d" />
+      </mesh>
+      <mesh position-y={6.55}>
+        <sphereGeometry args={[0.1, 6, 4]} />
+        <LowPolyMaterial color={palette.metal} />
+      </mesh>
+      {/* 문: 등대 정면(+z)은 바다를 보고, 문은 섬 쪽(뒤, -z)에 낸다 */}
+      <mesh position={[0, 0.95, -0.88]} castShadow>
+        <boxGeometry args={[0.5, 0.9, 0.12]} />
+        <LowPolyMaterial color={palette.woodDark} />
+      </mesh>
+    </group>
+  );
 }
 
 /** 정면(+z, 광장 중심 쪽)을 보고 앉는 벤치 */
