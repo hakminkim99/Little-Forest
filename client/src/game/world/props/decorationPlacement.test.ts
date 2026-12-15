@@ -34,8 +34,8 @@ describe('장식물 높이', () => {
     }
   });
 
-  it('실제로 다리 위에도 장식물을 놓을 수 있다 (그래서 높이가 필요하다)', () => {
+  it('업데이트 9: 장식물이 부딪히게 되면서 다리 위에는 새로 놓을 수 없다 (예전에 놓인 것은 높이 규칙으로 그린다)', () => {
     const p = along(0);
-    expect(checkDecorationSpot(p.x, p.z, p, []).ok).toBe(true);
+    expect(checkDecorationSpot(p.x, p.z, p, []).ok).toBe(false);
   });
 });

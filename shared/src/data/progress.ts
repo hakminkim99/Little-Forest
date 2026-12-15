@@ -3,6 +3,7 @@
  * 실제 저장은 게임 서버가 DB 함수로만 한다. 클라는 이 모양으로 "받아서 보여 주기"만 한다.
  */
 import { isCircleBlocked } from '../world/colliders';
+import { DECORATION_OCCUPIED_REASON, decorationColliderRadius, decorationPathBlockReason, isDecorationSpotOccupied } from '../world/dynamicColliders';
 import type { CollectibleId, DecorationId } from './items';
 
 // ───────────── 개인 설정 ─────────────
@@ -135,7 +136,7 @@ export interface PlayerProgress {
 export const DECORATION_PLACE_RANGE = 3;
 /** 장식물끼리 최소 간격 */
 export const DECORATION_MIN_SPACING = 0.9;
-/** 장식물 하나가 차지하는 반지름 (지나갈 수는 있음 — 걷기를 막지 않는다) */
+/** 장식물 하나가 차지하는 기본 반지름 (종류별 값은 world/dynamicColliders.ts 의 DECORATION_COLLIDER_RADIUS — 업데이트 9 부터 부딪힌다) */
 export const DECORATION_RADIUS = 0.35;
 /** 마을 하나에 놓을 수 있는 장식물 수 */
 export const MAX_PLACED_DECORATIONS = 60;
@@ -144,19 +145,28 @@ export const DECORATION_REMOVE_RANGE = 2.2;
 
 export type PlaceCheck = { ok: true } | { ok: false; reason: string };
 
-/** (x, z)에 장식물을 놓을 수 있는지 (서버가 최종 확인, 클라는 미리 안내용) */
+/**
+ * (x, z)에 장식물을 놓을 수 있는지 (서버가 최종 확인, 클라는 미리 안내용).
+ * 업데이트 9: 장식물은 부딪히므로 지나다니는 곳(문 앞·다리·길·분수 둘레·광산/모험의 숲 입구)과
+ * 지금 누가(사람·주민) 서 있는 자리에는 놓지 않는다. itemId 를 주면 그 종류의 반지름으로 검사한다.
+ */
 export function checkDecorationSpot(
   x: number,
   z: number,
   from: { x: number; z: number },
   placed: readonly { x: number; z: number }[],
+  more: { itemId?: string; occupants?: readonly { x: number; z: number; radius?: number }[] } = {},
 ): PlaceCheck {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: '놓을 자리가 올바르지 않아요.' };
+  const r = more.itemId ? decorationColliderRadius(more.itemId) : DECORATION_RADIUS;
   if (Math.hypot(x - from.x, z - from.z) > DECORATION_PLACE_RANGE) return { ok: false, reason: '조금 더 가까운 곳에 놓아 주세요.' };
-  if (isCircleBlocked(x, z, DECORATION_RADIUS)) return { ok: false, reason: '여기에는 놓을 수 없어요. (건물·나무·물가 등)' };
+  if (isCircleBlocked(x, z, r)) return { ok: false, reason: '여기에는 놓을 수 없어요. (건물·나무·물가 등)' };
+  const path = decorationPathBlockReason(x, z, r);
+  if (path) return { ok: false, reason: path };
   if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < DECORATION_MIN_SPACING)) {
     return { ok: false, reason: '다른 장식물과 너무 가까워요.' };
   }
+  if (more.occupants && isDecorationSpotOccupied(x, z, r, more.occupants)) return { ok: false, reason: DECORATION_OCCUPIED_REASON };
   if (placed.length >= MAX_PLACED_DECORATIONS) return { ok: false, reason: `마을에는 장식물을 ${MAX_PLACED_DECORATIONS}개까지 놓을 수 있어요.` };
   return { ok: true };
 }

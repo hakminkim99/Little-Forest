@@ -5,6 +5,7 @@ import {
   CURRENCY,
   DECORATIONS,
   PETS,
+  VILLAGER_COLLIDER_RADIUS,
   checkDecorationSpot,
   getCollectible,
   getDecoration,
@@ -13,6 +14,7 @@ import {
 } from '@little-forest/shared';
 import { tryEat } from '../game/combat/combatActions';
 import { localPose } from '../game/interaction/interactables';
+import { villagerTargets } from '../activity/activityStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
@@ -210,16 +212,20 @@ function CollectionTab() {
   );
 }
 
-/** 내 앞쪽에서 놓을 수 있는 자리 찾기 (최종 확인은 서버가 한다) */
-function findSpotInFront() {
+/**
+ * 내 앞쪽에서 놓을 수 있는 자리 찾기 (최종 확인은 서버가 한다).
+ * 업데이트 9: 서버와 같은 공용 규칙 — 길·문 앞·다리·분수 둘레와 나·주민이 서 있는 자리는 피한다
+ */
+function findSpotInFront(itemId: string) {
   const placed = useProgressStore.getState().decorations;
+  const occupants = [{ x: localPose.x, z: localPose.z }, ...[...villagerTargets.values()].map((v) => ({ x: v.x, z: v.z, radius: VILLAGER_COLLIDER_RADIUS }))];
   const tries = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, Math.PI];
   for (const dist of [1.3, 1.9]) {
     for (const t of tries) {
       const a = localPose.rotY + t;
       const x = localPose.x + Math.sin(a) * dist;
       const z = localPose.z + Math.cos(a) * dist;
-      if (checkDecorationSpot(x, z, localPose, placed).ok) return { x, z, rotY: a + Math.PI };
+      if (checkDecorationSpot(x, z, localPose, placed, { itemId, occupants }).ok) return { x, z, rotY: a + Math.PI };
     }
   }
   return null;
@@ -233,9 +239,9 @@ function DecorationsTab({ online, onPlaced }: { online: boolean; onPlaced: () =>
   const placedCount = useProgressStore((s) => s.decorations.length);
 
   const place = (itemId: string) => {
-    const spot = findSpotInFront();
+    const spot = findSpotInFront(itemId);
     if (!spot) {
-      useSocialStore.getState().toast('앞쪽에 놓을 자리가 없어요. 넓은 곳으로 가 주세요.', 'warn');
+      useSocialStore.getState().toast('앞쪽에 놓을 자리가 없어요. 길·문 앞을 피해 넓은 풀밭으로 가 주세요.', 'warn');
       return;
     }
     if (getVillageConnection()?.placeDecoration(itemId, spot.x, spot.z, spot.rotY)) onPlaced();
