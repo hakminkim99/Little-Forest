@@ -8,6 +8,11 @@ import { create } from 'zustand';
  *  2) 그래도 느리면 그림자 지도를 2048 → 1024 → 512 로 줄이고
  *  3) 마지막 단계는 해상도 0.8 + 그림자 끄기
  *
+ * 업데이트 16(빛·색감과 살아 있는 자연): 화면 효과 세기(fx)도 단계마다 정한다.
+ *  - fx 2 = 전부 (빛 번짐 + 반딧불이·나비 많이 + 물결 반짝임)
+ *  - fx 1 = 빛 번짐 끄기, 반딧불이·나비 줄이기 (해상도를 다 낮춘 뒤 바로 다음 단계부터)
+ *  - fx 0 = 반딧불이·나비·물결 반짝임도 끄기 (가장 가벼운 마지막 단계)
+ *
  * 안티에일리어싱(계단 현상 줄이기)은 게임 도중에 바꿀 수 없어서(캔버스를 새로 만들어야 함),
  * 지난번 접속에서 그림자까지 낮춰야 했던 기기면 다음 접속부터 끄고 시작한다.
  * 이 기록은 내 브라우저에만 저장한다 (DB 와 상관없음).
@@ -16,7 +21,11 @@ export interface QualityLevel {
   dpr: number;
   /** 햇빛 그림자 지도 크기 (0 = 그림자 끄기) */
   shadow: number;
+  /** 화면 효과 세기: 2 = 전부, 1 = 빛 번짐 끄고 생물 줄이기, 0 = 효과 끄기 */
+  fx: FxLevel;
 }
+
+export type FxLevel = 0 | 1 | 2;
 
 const DPR_STEPS = [2, 1.75, 1.5, 1.25, 1];
 export const FULL_SHADOW = 2048;
@@ -27,10 +36,12 @@ export function buildQualityLevels(maxDpr: number): QualityLevel[] {
   const dprs = DPR_STEPS.filter((d) => d <= max + 0.01);
   if (dprs[0] < max - 0.01) dprs.unshift(max);
   return [
-    ...dprs.map((dpr) => ({ dpr, shadow: FULL_SHADOW })),
-    { dpr: 1, shadow: 1024 },
-    { dpr: 1, shadow: 512 },
-    { dpr: 0.8, shadow: 0 },
+    ...dprs.map((dpr) => ({ dpr, shadow: FULL_SHADOW, fx: 2 as const })),
+    // 업데이트 16: 해상도를 다 낮췄는데도 느리면, 그림자보다 먼저 빛 번짐을 끈다
+    { dpr: 1, shadow: FULL_SHADOW, fx: 1 },
+    { dpr: 1, shadow: 1024, fx: 1 },
+    { dpr: 1, shadow: 512, fx: 1 },
+    { dpr: 0.8, shadow: 0, fx: 0 },
   ];
 }
 
@@ -74,6 +85,9 @@ export function saveQuality(q: SavedQuality): void {
 interface QualityState {
   shadow: number;
   setShadow: (shadow: number) => void;
+  /** 업데이트 16: 지금 화면 효과 세기 (빛 번짐·반딧불이·나비·물결 반짝임이 읽는다) */
+  fx: FxLevel;
+  setFx: (fx: FxLevel) => void;
 }
 
 export const useQualityStore = create<QualityState>((set, get) => ({
@@ -81,7 +95,16 @@ export const useQualityStore = create<QualityState>((set, get) => ({
   setShadow: (shadow) => {
     if (get().shadow !== shadow) set({ shadow });
   },
+  fx: 2,
+  setFx: (fx) => {
+    if (get().fx !== fx) set({ fx });
+  },
 }));
+
+/** 효과 세기별 생물 수 (fx 2 = 전부, 1 = 절반쯤, 0 = 없음) */
+export function critterCount(full: number, fx: FxLevel): number {
+  return fx >= 2 ? full : fx === 1 ? Math.ceil(full * 0.4) : 0;
+}
 
 /** 그림자 빛 하나에 지금 그림자 크기를 적용한다 (크기가 바뀌면 그림자 지도를 버려 다음 그리기에서 새 크기로 만든다) */
 export function applyShadowSize(light: { castShadow: boolean; shadow: { mapSize: { x: number; y: number; set(x: number, y: number): unknown }; map: { dispose(): void } | null } }, size: number, maxSize: number): void {

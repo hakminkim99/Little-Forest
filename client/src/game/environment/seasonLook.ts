@@ -31,6 +31,8 @@ export const seasonUniforms: Record<SeasonTintKind, { value: THREE.Vector4 }> = 
 
 /** 지금 날씨 세기 (0..1) */
 export const weatherState = { rain: 0, snow: 0 };
+/** 업데이트 16: 지금 계절 (나비·반딧불이가 읽는다) */
+export const seasonState: { season: Season } = { season: 'spring' };
 
 /** 비가 오면 하늘이 얼마나 흐려지는지 */
 const OVERCAST: Record<Weather, number> = { clear: 0, rain: 0.75, snow: 0.5 };
@@ -49,6 +51,7 @@ function tintTarget(kind: SeasonTintKind, season: Season, out: THREE.Vector4): T
  * 계절은 약 3초, 날씨는 약 6초에 걸쳐 바뀐다.
  */
 export function stepSeasonWeather(season: Season, weather: Weather, dt: number, instant = false): void {
+  seasonState.season = season;
   const ks = instant ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) * 1.2);
   for (const kind of ['leaf', 'pine', 'grass'] as const) seasonUniforms[kind].value.lerp(tintTarget(kind, season, tmpVec), ks);
   const kw = instant ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) * 0.6);

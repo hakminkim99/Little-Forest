@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyShadowSize, buildQualityLevels, FULL_SHADOW, isLowLevel, loadSavedQuality, QUALITY_STORAGE_KEY, saveQuality } from './qualityLevels';
+import { applyShadowSize, buildQualityLevels, critterCount, FULL_SHADOW, isLowLevel, loadSavedQuality, QUALITY_STORAGE_KEY, saveQuality } from './qualityLevels';
 
 const mem = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -11,25 +11,26 @@ vi.stubGlobal('localStorage', {
 describe('느린 기기 화질 자동 낮추기 (업데이트 11)', () => {
   it('해상도를 먼저 낮추고, 그다음 그림자를 줄이고, 마지막엔 그림자를 끈다', () => {
     const levels = buildQualityLevels(2);
-    expect(levels.map((l) => l.dpr)).toEqual([2, 1.75, 1.5, 1.25, 1, 1, 1, 0.8]);
-    expect(levels.map((l) => l.shadow)).toEqual([2048, 2048, 2048, 2048, 2048, 1024, 512, 0]);
+    expect(levels.map((l) => l.dpr)).toEqual([2, 1.75, 1.5, 1.25, 1, 1, 1, 1, 0.8]);
+    expect(levels.map((l) => l.shadow)).toEqual([2048, 2048, 2048, 2048, 2048, 2048, 1024, 512, 0]);
     // 점점 가벼워지기만 한다
     for (let i = 1; i < levels.length; i++) {
       expect(levels[i].dpr).toBeLessThanOrEqual(levels[i - 1].dpr);
       expect(levels[i].shadow).toBeLessThanOrEqual(levels[i - 1].shadow);
+      expect(levels[i].fx).toBeLessThanOrEqual(levels[i - 1].fx);
     }
   });
 
   it('기기 픽셀 비율에 맞춘다 (최대 2, 1 보다 작으면 1)', () => {
     expect(buildQualityLevels(3)[0].dpr).toBe(2);
-    expect(buildQualityLevels(1)[0]).toEqual({ dpr: 1, shadow: FULL_SHADOW });
+    expect(buildQualityLevels(1)[0]).toEqual({ dpr: 1, shadow: FULL_SHADOW, fx: 2 });
     expect(buildQualityLevels(0.5)[0].dpr).toBe(1);
     expect(buildQualityLevels(1.6).map((l) => l.dpr).slice(0, 3)).toEqual([1.6, 1.5, 1.25]);
   });
 
   it('그림자를 줄인 단계부터 "느린 기기"', () => {
     const levels = buildQualityLevels(2);
-    expect(levels.map((_, i) => isLowLevel(levels, i))).toEqual([false, false, false, false, false, true, true, true]);
+    expect(levels.map((_, i) => isLowLevel(levels, i))).toEqual([false, false, false, false, false, false, true, true, true]);
   });
 
   it('저장한 단계·안티에일리어싱을 다시 읽는다. 이상한 값은 기본값', () => {
@@ -41,6 +42,12 @@ describe('느린 기기 화질 자동 낮추기 (업데이트 11)', () => {
     expect(loadSavedQuality()).toEqual({ level: 0, antialias: true });
     mem.set(QUALITY_STORAGE_KEY, JSON.stringify({ level: -3 }));
     expect(loadSavedQuality()).toEqual({ level: 0, antialias: true });
+  });
+
+  it('업데이트 16: 해상도를 다 낮춘 다음 빛 번짐을 끄고(fx 1), 마지막 단계는 효과를 끈다(fx 0)', () => {
+    expect(buildQualityLevels(2).map((l) => l.fx)).toEqual([2, 2, 2, 2, 2, 1, 1, 1, 0]);
+    expect(buildQualityLevels(1).map((l) => l.fx)).toEqual([2, 1, 1, 1, 0]);
+    expect([critterCount(60, 2), critterCount(60, 1), critterCount(60, 0)]).toEqual([60, 24, 0]);
   });
 
   it('그림자 크기 적용: 크기가 바뀌면 지도를 버리고, 0 이면 그림자를 끈다', () => {

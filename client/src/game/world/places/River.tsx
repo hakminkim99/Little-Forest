@@ -5,6 +5,9 @@ import { RIVER } from '@little-forest/shared';
 import { createRibbonGeometry } from '../geometry/ribbon';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
+import { injectWaterSparkle, WATER_CACHE_KEY } from '../../environment/waterSparkle';
+
+const waterKey = () => WATER_CACHE_KEY;
 
 /** 연못에서 흘러나와 섬 가장자리의 작은 폭포를 지나 바다로 가는 개울 */
 export function River() {
@@ -41,6 +44,8 @@ export function River() {
           emissiveIntensity={0.08}
           roughness={0.35}
           metalness={0}
+          onBeforeCompile={injectWaterSparkle}
+          customProgramCacheKey={waterKey}
         />
       </mesh>
       {/* 섬 가장자리 폭포 */}
@@ -50,7 +55,7 @@ export function River() {
       </mesh>
       {/* 해변을 지나 바다로 */}
       <mesh geometry={geo.mouth} position-y={-0.585} receiveShadow>
-        <LowPolyMaterial color={palette.water} roughness={0.4} />
+        <meshStandardMaterial color={palette.water} flatShading roughness={0.4} metalness={0} onBeforeCompile={injectWaterSparkle} customProgramCacheKey={waterKey} />
       </mesh>
     </group>
   );

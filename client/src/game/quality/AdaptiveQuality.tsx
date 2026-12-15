@@ -18,6 +18,7 @@ const AA_BACK_AFTER_S = 30;
 export function AdaptiveQuality({ antialias }: { antialias: boolean }) {
   const setDpr = useThree((s) => s.setDpr);
   const setShadow = useQualityStore((s) => s.setShadow);
+  const setFx = useQualityStore((s) => s.setFx);
   const levels = useMemo(() => buildQualityLevels(window.devicePixelRatio || 1), []);
   const st = useRef({
     level: Math.min(loadSavedQuality().level, levels.length - 1),
@@ -33,6 +34,7 @@ export function AdaptiveQuality({ antialias }: { antialias: boolean }) {
     s.level = level;
     setDpr(levels[level].dpr);
     setShadow(levels[level].shadow);
+    setFx(levels[level].fx);
     if (isLowLevel(levels, level)) s.antialias = false;
     saveQuality({ level, antialias: s.antialias });
   };
@@ -44,6 +46,14 @@ export function AdaptiveQuality({ antialias }: { antialias: boolean }) {
   }, []);
 
   useFrame((_, dt) => {
+    // 개발 모드 전용: window.__lfPinQuality = 단계 번호 를 넣으면 그 단계로 고정 (화면 비교·스크린샷용)
+    if (import.meta.env.DEV) {
+      const pin = (window as unknown as { __lfPinQuality?: number }).__lfPinQuality;
+      if (typeof pin === 'number') {
+        if (pin !== st.current.level && pin >= 0 && pin < levels.length) apply(pin);
+        return;
+      }
+    }
     if (document.visibilityState !== 'visible' || dt > 0.25) return;
     const s = st.current;
     s.avg += (dt * 1000 - s.avg) * 0.05;
@@ -64,7 +74,7 @@ export function AdaptiveQuality({ antialias }: { antialias: boolean }) {
     }
     if (import.meta.env.DEV) {
       const l = levels[s.level];
-      (window as unknown as { __lfQuality?: object }).__lfQuality = { level: s.level, dpr: l.dpr, shadow: l.shadow, antialias, avgMs: +s.avg.toFixed(1) };
+      (window as unknown as { __lfQuality?: object }).__lfQuality = { level: s.level, dpr: l.dpr, shadow: l.shadow, fx: l.fx, antialias, avgMs: +s.avg.toFixed(1) };
     }
   });
   return null;

@@ -17,7 +17,8 @@ import { Villagers } from './villagers/Villagers';
 import { ColliderDebug } from './debug/ColliderDebug';
 import { PerfProbe } from './debug/PerfProbe';
 import { AdaptiveQuality } from './quality/AdaptiveQuality';
-import { buildQualityLevels, loadSavedQuality } from './quality/qualityLevels';
+import { buildQualityLevels, loadSavedQuality, useQualityStore } from './quality/qualityLevels';
+import { Bloom } from './environment/Bloom';
 import { SceneReady } from './SceneReady';
 import { useUiStore } from '../store/uiStore';
 import { useCurrentInterior } from './space/useCurrentInterior';
@@ -44,6 +45,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
   const { interior, indoors, mine, adventure } = useCurrentInterior();
   const editingId = useHiddenFurnitureId();
+  // 업데이트 16: 빛 번짐은 화질 효과 세기가 가장 높을 때만
+  const fx = useQualityStore((s) => s.fx);
   const hiddenFurnitureId = interior && isHomeSpace(interior.id) ? editingId : null;
   // 업데이트 11: 지난번 접속에서 저장한 화질로 시작 (안티에일리어싱은 캔버스를 만들 때 한 번만 정할 수 있다)
   const [start] = useState(() => {
@@ -117,6 +120,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       <CameraRig />
       {showColliders && <ColliderDebug />}
       <AdaptiveQuality antialias={start.antialias} />
+      {fx >= 2 && <Bloom antialias={start.antialias} />}
       <SceneReady />
       {import.meta.env.DEV && <PerfProbe />}
     </Canvas>
