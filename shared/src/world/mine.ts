@@ -144,11 +144,17 @@ export function isInsideMine(x: number, z: number): boolean {
 // ───────────── 마을 쪽 광산 입구 ─────────────
 
 /**
- * 마을 서쪽 외곽(숲 가장자리 옆)의 바위 언덕에 난 굴. 정면(+z)이 광장을 바라본다.
+ * 업데이트 14: 섬이 넓어져(업데이트 12) 광산 입구를 섬 서쪽 바깥 땅으로 옮겼다.
+ * - 예전 자리(-22.2, -5.95)는 주민 마을 바로 옆이라 주민·텃밭·표지판과 붙어 있었고, 가는 길도 없었다.
+ * - 지금은 주민 마을에서 서쪽으로 뻗은 "광산 길" 끝(둘레길 바로 안쪽)의 바위 언덕. 대장간(뚝딱)이 길 남쪽 가까이에 있어
+ *   광석 캐기 → 대장간 → 둘레길 북쪽의 모험의 숲 입구로 한 방향 동선이 된다.
+ * 각도 190°(서쪽에서 조금 북쪽), 섬 가운데에서 32m. 정면(+z)이 섬 가운데(광장)를 바라본다.
  * width·depth 는 언덕(충돌체) 크기. 굴 입구는 언덕 정면 가운데.
  */
-const ENTRANCE_X = -22.2;
-const ENTRANCE_Z = -5.95;
+const ENTRANCE_ANGLE = (190 * Math.PI) / 180;
+const ENTRANCE_RADIUS = 32;
+const ENTRANCE_X = Math.round(Math.cos(ENTRANCE_ANGLE) * ENTRANCE_RADIUS * 100) / 100;
+const ENTRANCE_Z = Math.round(Math.sin(ENTRANCE_ANGLE) * ENTRANCE_RADIUS * 100) / 100;
 export const MINE_ENTRANCE = {
   id: 'mine-entrance',
   name: '광산',
@@ -158,6 +164,9 @@ export const MINE_ENTRANCE = {
   width: 4.4,
   depth: 2.4,
 } as const;
+
+/** 업데이트 14 이전의 광산 입구 자리 (옮기기 전 자리 — 그 근처에 저장된 위치를 다루거나 테스트할 때만 쓴다) */
+export const LEGACY_MINE_ENTRANCE: Vec2 = { x: -22.2, z: -5.95 };
 
 /** 언덕 충돌체 (마을 충돌 목록에 들어간다) */
 export const MINE_ENTRANCE_COLLIDER: Collider = {

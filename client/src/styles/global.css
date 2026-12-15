@@ -1206,7 +1206,10 @@ button {
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   padding: 8px;
-  width: 280px;
+  /* 좁은 휴대폰에서도 화면 너비를 넘지 않게. 옆으로 밀어 넣는 건 EmotePalette 의 fitEmoteMenu */
+  width: min(280px, calc(100vw - 16px));
+  overflow-y: auto;
+  transform-origin: bottom right;
   animation: pop 0.15s ease-out;
 }
 

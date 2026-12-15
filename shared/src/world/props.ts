@@ -3,19 +3,25 @@
  * 같은 시드면 클라이언트와 서버가 똑같은 결과를 얻으므로, 서버도 나무 충돌 위치를 안다.
  */
 import { WORLD } from '../constants';
-import { createRng, distance, distanceToPolyline, type Vec2 } from '../math';
+import { createRng, distance, distanceToPolyline, worldToLocal, type Vec2 } from '../math';
+import { MINE_ENTRANCE } from './mine';
+import { ADVENTURE_GATE, adventureDoorstep } from './adventure';
 import {
   BRIDGE,
   BUILDINGS,
   CORE_DECOR,
   CORE_PATHS,
-  DECOR,
   GARDEN,
+  LEGACY_LAYOUT_DECOR,
+  OUTER_DECOR,
+  OUTER_PATHS,
   PATHS,
   PLACES,
   PLAZA,
   POND,
   RIVER,
+  ROUTE_DECOR,
+  ROUTE_PATHS,
   STEPPING_STONES,
   type Decor,
   type PathDef,
@@ -70,8 +76,20 @@ interface GroundLayout {
   river: readonly Vec2[];
   decor: readonly Decor[];
 }
-const CORE_GROUND: GroundLayout = { radius: WORLD.CORE_RADIUS, paths: CORE_PATHS, river: RIVER.corePoints, decor: CORE_DECOR };
-const FULL_GROUND: GroundLayout = { radius: WORLD.GRASS_RADIUS, paths: PATHS, river: RIVER.points, decor: DECOR };
+// 업데이트 14: 배치 계산은 업데이트 12 때의 길·소품 그대로 (옮긴 광산 표지판의 옛 자리 포함, 새 광산 길 제외)
+// → 나무·꽃 id 와 자리가 바뀌지 않는다. 새 길·광산 언덕·모험의 숲 아치에 걸리는 것만 clearRoutes 가 뺀다.
+const CORE_GROUND: GroundLayout = {
+  radius: WORLD.CORE_RADIUS,
+  paths: CORE_PATHS,
+  river: RIVER.corePoints,
+  decor: [...CORE_DECOR, ...LEGACY_LAYOUT_DECOR],
+};
+const FULL_GROUND: GroundLayout = {
+  radius: WORLD.GRASS_RADIUS,
+  paths: [...CORE_PATHS, ...OUTER_PATHS],
+  river: RIVER.points,
+  decor: [...CORE_DECOR, ...LEGACY_LAYOUT_DECOR, ...OUTER_DECOR],
+};
 
 /**
  * (x, z)에 반지름 `clear`짜리 물체를 놓을 수 있는지.
@@ -208,7 +226,32 @@ export function generateWorldProps(seed: number = WORLD.SCATTER_SEED): Generated
   // (안쪽 나무·꽃의 id·자리는 위에서 예전과 똑같이 정해졌다)
   addOuterLand(seed, props, flowers);
 
-  return { props, flowers: flowers.filter((f) => f.inField || !onOuterPath(f)) };
+  return {
+    props: props.filter((p) => !blocksRoute(p, PROP_COLLIDER_RADIUS[p.kind] * p.scale)),
+    flowers: flowers.filter((f) => f.inField || (!onOuterPath(f) && !blocksRoute(f, 0.15))),
+  };
+}
+
+/**
+ * 업데이트 14: 옮긴 광산 입구·모험의 숲 아치와 새 광산 길에 걸리는 나무·바위·덤불·장식 꽃 (빼고 그린다).
+ * 빼기만 하므로 남은 것들의 id·자리는 그대로다 (채집 기록이 이어진다).
+ */
+function blocksRoute(p: Vec2, radius: number): boolean {
+  for (const path of ROUTE_PATHS) {
+    if (distanceToPolyline(p, path.points, path.closed) < path.width / 2 + 0.3 + radius) return true;
+  }
+  for (const d of ROUTE_DECOR) {
+    if (distance(p, d) < 0.9 + radius) return true;
+  }
+  // 광산 언덕 (언덕 상자 + 둘레 여유) 과 굴 앞 마당
+  const m = worldToLocal(MINE_ENTRANCE.x, MINE_ENTRANCE.z, MINE_ENTRANCE.rotY, p.x, p.z);
+  const pad = 0.5 + radius;
+  if (Math.abs(m.x) < MINE_ENTRANCE.width / 2 + pad && Math.abs(m.z) < MINE_ENTRANCE.depth / 2 + pad) return true;
+  if (Math.abs(m.x) < 1.2 + radius && m.z > 0 && m.z < MINE_ENTRANCE.depth / 2 + 2 + radius) return true;
+  // 모험의 숲 아치: 기둥 둘레와, 아치에서 둘레길까지 걸어 나오는 앞마당
+  const front = adventureDoorstep(2.4);
+  if (distanceToPolyline(p, [ADVENTURE_GATE, front]) < ADVENTURE_GATE.width / 2 + 0.6 + radius) return true;
+  return false;
 }
 
 /** 예전부터 있던 길가 들꽃(채집 안 되는 장식 꽃) 중 새 길 위에 놓이게 된 것은 그리지 않는다 */

@@ -5,8 +5,8 @@ import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 
 /**
- * 마을의 모험의 숲 입구 (업데이트 8-3A): 섬 북쪽 숲 가장자리의 덩굴 감긴 나무 아치 + 표지판.
- * 위치·방향·기둥 자리는 shared(ADVENTURE_GATE)가 정한다 → 기둥 충돌체와 그림이 같은 자리. 정면(+z) = 광장 쪽.
+ * 마을의 모험의 숲 입구 (업데이트 8-3A): 덩굴 감긴 나무 아치 + 표지판. 업데이트 14부터 북서쪽 솔숲 둘레길 옆.
+ * 위치·방향·기둥 자리는 shared(ADVENTURE_GATE)가 정한다 → 기둥 충돌체와 그림이 같은 자리. 정면(+z) = 둘레길 쪽.
  */
 const POST_H = ADVENTURE_GATE.height - 0.3;
 

@@ -111,7 +111,10 @@ describe('마을의 광산 입구 (업데이트 3-A)', () => {
   it('길·건물 입구·내 집 입구·채집 장소·주민 집을 막지 않는다', () => {
     const c = MINE_ENTRANCE_COLLIDER;
     for (const p of PATHS) for (let t = 0; t < p.points.length; t++) expect(circleOverlapsCollider(p.points[t].x, p.points[t].z, p.width / 2, c)).toBe(false);
-    expect(Math.min(...PATHS.map((p) => distanceToPolyline(step, p.points, p.closed) - p.width / 2))).toBeGreaterThan(1);
+    // 업데이트 14: 광산 길(to-mine)이 굴 앞에서 끝난다 (집 길처럼). 다른 길과는 1m 넘게 떨어져 있다
+    const road = PATHS.find((p) => p.id === 'to-mine')!;
+    expect(Math.hypot(road.points.at(-1)!.x - step.x, road.points.at(-1)!.z - step.z)).toBeLessThan(0.01);
+    expect(Math.min(...PATHS.filter((p) => p !== road).map((p) => distanceToPolyline(step, p.points, p.closed) - p.width / 2))).toBeGreaterThan(1);
     for (const b of [...BUILDINGS, HOME_GATE]) {
       const d = doorstep(b);
       expect(circleOverlapsCollider(d.x, d.z, PLAYER_RADIUS + 0.5, c)).toBe(false);

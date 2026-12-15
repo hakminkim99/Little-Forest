@@ -196,18 +196,23 @@ export function adventureSpawnFor(occupied: readonly Vec2[]): { x: number; z: nu
 // ───────────── 마을 쪽 입구 (나무 아치) ─────────────
 
 /**
- * 마을 북쪽 숲 가장자리(숲속 산책로 바깥, 걸을 수 있는 반지름 안)의 나무 아치. 정면(+z)이 광장을 바라본다.
- * 자리는 길·건물·채집 장소·주민 산책 범위·광산 입구와 떨어지고, 산책로에서 걸어서 닿는 빈터 (테스트로 확인).
+ * 업데이트 14: 섬이 넓어져(업데이트 12) 아치를 섬 북서쪽 솔숲 언덕, 섬 둘레길 바로 안쪽으로 옮겼다.
+ * - 예전 자리(-14.25, -21)는 길이 없는 숲속이라 찾기 어려웠고, 평화로운 숲속 산책로 바로 옆이었다.
+ * - 지금은 둘레길을 걷다 보면 길가에서 바로 보이는 자리. 광산(서쪽)에서 둘레길로 조금만 북쪽으로 가면 닿는다.
+ * 각도 -135°(북서쪽), 섬 가운데에서 33.3m. 정면(+z)이 둘레길(섬 바깥쪽)을 바라보고, 뒤는 빽빽한 솔숲이다.
  * 아치 기둥 둘만 충돌체 — 아치 아래(기둥 사이)에 서서 E 로 들어간다.
  */
-const GATE_X = -14.25;
-const GATE_Z = -21;
+const GATE_ANGLE = (-135 * Math.PI) / 180;
+const GATE_RADIUS = 33.3;
+const GATE_X = Math.round(Math.cos(GATE_ANGLE) * GATE_RADIUS * 100) / 100;
+const GATE_Z = Math.round(Math.sin(GATE_ANGLE) * GATE_RADIUS * 100) / 100;
 export const ADVENTURE_GATE = {
   id: 'adventure-gate',
   name: ADVENTURE_NAME,
   x: GATE_X,
   z: GATE_Z,
-  rotY: Math.atan2(0 - GATE_X, 0 - GATE_Z),
+  /** 정면 = 섬 바깥쪽(둘레길) */
+  rotY: Math.atan2(GATE_X, GATE_Z),
   /** 두 기둥 사이 폭 */
   width: 2.4,
   /** 아치 높이 */
@@ -230,12 +235,15 @@ export function adventureGatePoint(): Vec2 {
   return { x: ADVENTURE_GATE.x, z: ADVENTURE_GATE.z };
 }
 
-/** 아치 앞 (나왔을 때 서는 자리, 마을 쪽) */
+/** 업데이트 14 이전의 아치 자리 (옮기기 전 자리 — 테스트용) */
+export const LEGACY_ADVENTURE_GATE: Vec2 = { x: -14.25, z: -21 };
+
+/** 아치 앞 (나왔을 때 서는 자리, 둘레길 쪽) */
 export function adventureDoorstep(gap = 1.2): Vec2 {
   return localToWorld(ADVENTURE_GATE.x, ADVENTURE_GATE.z, ADVENTURE_GATE.rotY, 0, gap);
 }
 
-/** (x, z)가 아치 앞 range 안인지 — 마을 쪽(정면, 아치 아래 포함)에 있을 때만 */
+/** (x, z)가 아치 앞 range 안인지 — 정면(둘레길 쪽, 아치 아래 포함)에 있을 때만 */
 export function isAtAdventureGate(x: number, z: number, range = ADVENTURE_DOOR_RANGE): boolean {
   const local = worldToLocal(ADVENTURE_GATE.x, ADVENTURE_GATE.z, ADVENTURE_GATE.rotY, x, z);
   if (local.z < -PLAYER_RADIUS) return false;
