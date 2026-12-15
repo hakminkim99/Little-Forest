@@ -228,19 +228,19 @@ describe('퀘스트 시작', () => {
 });
 
 describe('채집·보상·재접속', () => {
-  it('수락 뒤 실제로 딴 들꽃만 센다. 다른 사람이 딴 것은 내 진행도가 아니다. 5/5 → 보리에게 보상 20, 한 번만', async () => {
+  it('수락할 때 가방의 들꽃부터 세고, 그 뒤 실제로 딴 들꽃을 센다. 다른 사람이 딴 것은 내 진행도가 아니다. 5/5 → 보리에게 보상 20, 한 번만', async () => {
     const a = await newMember('들꽃이', 10);
     const b = await newMember('옆집', 0);
     const ja = await join(a.token);
     const jb = await join(b.token);
-    // 수락 전 채집은 세지 않는다
+    // 수락 전에 딴 들꽃은 가방에 있으니 수락할 때 1 부터 시작한다
     expect(await gatherAt(ja, wildflowers[0])).toMatchObject({ ok: true });
     standByVillager(ja, 'bori');
     expect(await ask(ja, MESSAGE.QUEST_START, { villagerId: 'bori' })).toMatchObject({ ok: true });
-    await until(() => lastQuest(ja).current?.progress.wildflower === 0);
+    await until(() => lastQuest(ja).current?.progress.wildflower === 1);
     // B 가 들꽃을 따도 A 는 그대로
     expect(await gatherAt(jb, wildflowers[1])).toMatchObject({ ok: true });
-    for (const spot of wildflowers.slice(2, 7)) expect(await gatherAt(ja, spot)).toMatchObject({ ok: true });
+    for (const spot of wildflowers.slice(2, 6)) expect(await gatherAt(ja, spot)).toMatchObject({ ok: true });
     await until(() => lastQuest(ja).current?.status === 'ready_to_claim');
     expect(lastQuest(ja).current?.progress).toEqual({ wildflower: 5 });
     expect(jb.quest).toHaveLength(1);

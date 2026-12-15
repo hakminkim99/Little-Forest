@@ -35,6 +35,7 @@ async function newPlayer(currency = 0, items: Record<string, number> = {}): Prom
 const currency = async (u: string) => (await pg.query<{ c: number }>('select currency as c from public.player_progress where user_id = $1', [u])).rows[0].c;
 const qty = async (u: string, item: string) =>
   (await pg.query<{ q: number }>('select quantity as q from public.inventory_items where user_id = $1 and item_id = $2', [u, item])).rows[0]?.q ?? 0;
+const emptyBag = (u: string) => pg.query('delete from public.inventory_items where user_id = $1', [u]);
 const owned = async (u: string, kind: string) =>
   (await pg.query<{ q: number }>('select quantity as q from public.owned_furniture where user_id = $1 and kind = $2', [u, kind])).rows[0]?.q ?? 0;
 const rows = async (u: string) =>
@@ -186,6 +187,7 @@ describe('업데이트 6-3B: 새 주민 퀘스트 (11~14)', () => {
   it('11번 과일·12번 꽃·13번 철 광석: 채집으로 세고, 다른 아이템은 세지 않는다', async () => {
     const a = await newPlayer();
     await finishUpTo(a, 10);
+    await emptyBag(a); // 이 테스트는 채집으로 세는 것만 본다 (앞 퀘스트에서 모은 재료는 가방 수로 시작하므로 비운다)
     await quests.start(a, villageId, 'mango');
     await gather(a, 'branch');
     for (let i = 0; i < 4; i++) await gather(a, 'apple');
@@ -194,6 +196,7 @@ describe('업데이트 6-3B: 새 주민 퀘스트 (11~14)', () => {
     expect(await quests.claim(a, villageId, 'mango')).toMatchObject({ ok: true, reward: 45 });
     expect((await quests.getState(a)).next).toBe('lulu_delivery_flowers');
 
+    await emptyBag(a);
     await quests.start(a, villageId, 'lulu');
     await gather(a, 'tulip');
     for (let i = 0; i < 3; i++) await gather(a, 'cosmos');
@@ -202,6 +205,7 @@ describe('업데이트 6-3B: 새 주민 퀘스트 (11~14)', () => {
     await gather(a, 'wildflower');
     expect(await quests.claim(a, villageId, 'lulu')).toMatchObject({ ok: true, reward: 45 });
 
+    await emptyBag(a);
     await quests.start(a, villageId, 'hodu');
     await gather(a, 'copper_ore');
     for (let i = 0; i < 2; i++) await gather(a, 'iron_ore');
@@ -285,17 +289,37 @@ describe('업데이트 2: 낚시·소원·광석 연동', () => {
 });
 
 describe('채집 연동', () => {
-  it('수락 전 채집·가방에 있던 들꽃은 세지 않고, 수락 뒤 성공한 채집만 센다. 다른 아이템은 세지 않는다', async () => {
-    const a = await newPlayer(0, { wildflower: 7 });
-    const before = await gather(a, 'wildflower');
-    expect(before.ok && before.quest).toBeUndefined();
+  it('수락할 때 가방에 있던 들꽃부터 센다: 2송이면 2 에서 시작하고, 그 뒤 채집으로 오른다. 들꽃은 가방에서 빠지지 않는다', async () => {
+    const a = await newPlayer(0, { wildflower: 2, mushroom: 4 });
     await quests.start(a, villageId, 'bori');
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { wildflower: 2 } });
     const r = await gather(a, 'wildflower');
-    expect(r).toMatchObject({ ok: true, quest: { current: { progress: { wildflower: 1 } } } });
+    expect(r).toMatchObject({ ok: true, quest: { current: { progress: { wildflower: 3 } } } });
     const other = await gather(a, 'mushroom');
     expect(other.ok && other.quest).toBeUndefined();
-    expect((await quests.getState(a)).current?.progress).toEqual({ wildflower: 1 });
-    expect(await qty(a, 'wildflower')).toBe(9);
+    expect((await quests.getState(a)).current?.progress).toEqual({ wildflower: 3 });
+    expect(await qty(a, 'wildflower')).toBe(3);
+  });
+
+  it('가방에 목표 이상 있으면 수락하자마자 보고 대기 (목표 수에서 멈춤). 보상을 받아도 들꽃은 그대로', async () => {
+    const a = await newPlayer(0, { wildflower: 7 });
+    const r = await quests.start(a, villageId, 'bori');
+    expect(r).toMatchObject({ ok: true, state: { current: { status: 'ready_to_claim', progress: { wildflower: 5 } } } });
+    expect((await quests.getState(a)).current?.completedAt).toEqual(expect.any(Number));
+    expect(await quests.claim(a, villageId, 'bori')).toMatchObject({ ok: true });
+    expect(await qty(a, 'wildflower')).toBe(7);
+  });
+
+  it('여러 목표는 각각 가방에서 센다 (2번: 버섯 3 다 채움, 나뭇가지 1). 판매 같은 다른 사건은 0 에서 시작', async () => {
+    const a = await newPlayer();
+    await finishUpTo(a, 1);
+    await pg.query(`insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'mushroom', 5), ($1, 'branch', 1)`, [a]);
+    await quests.start(a, villageId, 'naru');
+    expect((await quests.getState(a)).current).toMatchObject({ status: 'active', progress: { mushroom: 3, branch: 1 } });
+    const b = await newPlayer(0, { wildflower: 9, branch: 9 });
+    await finishUpTo(b, 2);
+    await quests.start(b, villageId, 'pogeun');
+    expect((await quests.getState(b)).current).toMatchObject({ status: 'active', progress: { sold: 0 } });
   });
 
   it('5개 모으면 완료 대기, 더 모아도 5 에서 멈춘다. 채집 실패(쿨타임)는 세지 않는다', async () => {
@@ -559,6 +583,7 @@ describe('보안 (RLS·권한)', () => {
     expect(r).toEqual([
       { name: 'lf_gather_tracked', ok: true, definer: true },
       { name: 'lf_grant_catch_tracked', ok: true, definer: true },
+      { name: 'lf_quest_bag_start', ok: false, definer: false },
       { name: 'lf_quest_claim', ok: true, definer: true },
       { name: 'lf_quest_get_state', ok: true, definer: true },
       { name: 'lf_quest_lock', ok: false, definer: false },
