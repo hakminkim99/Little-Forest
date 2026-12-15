@@ -5,6 +5,9 @@ import { resolveMinimapOn } from '@little-forest/shared';
 import { useProgressStore } from '../progress/progressStore';
 import { requestCameraReset } from '../game/camera/cameraFocus';
 import { useUiStore } from '../store/uiStore';
+import { openBoard, openGiftPanel } from '../friends/friendsActions';
+import { useBoardUnread } from '../friends/friendsStore';
+import { usePhotoStore } from '../photo/photoStore';
 
 interface GameMenuProps {
   onClose: () => void;
@@ -21,6 +24,7 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
   const [showSound, setShowSound] = useState(false);
   const showColliders = useUiStore((s) => s.showColliders);
   const toggleColliders = useUiStore((s) => s.toggleColliders);
+  const boardUnread = useBoardUnread(useProgressStore((s) => s.userId));
 
   return (
     <div className="menu-backdrop" onClick={onClose}>
@@ -29,6 +33,22 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
         <button type="button" className="menu-item primary" onClick={onClose} autoFocus>
           계속하기
         </button>
+        {/* 업데이트 18: 친구와 함께 */}
+        <div className="menu-friends" role="group" aria-label="친구와 함께">
+          <button type="button" className="menu-item menu-friend" onClick={() => openGiftPanel()}>
+            <span aria-hidden>🎁</span>
+            <span>선물하기</span>
+          </button>
+          <button type="button" className="menu-item menu-friend" onClick={() => openBoard()}>
+            <span aria-hidden>📌</span>
+            <span>게시판</span>
+            {boardUnread && <span className="menu-friend-new">새 쪽지</span>}
+          </button>
+          <button type="button" className="menu-item menu-friend" onClick={() => usePhotoStore.getState().open()}>
+            <span aria-hidden>📷</span>
+            <span>사진 찍기</span>
+          </button>
+        </div>
         <button
           type="button"
           className="menu-item"

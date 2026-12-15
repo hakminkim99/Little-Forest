@@ -4275,3 +4275,652 @@ div.quest-tracker {
 .hud.compact .boss-bar-num {
   display: none;
 }
+
+/* ───────────── 업데이트 18: 친구와 함께 (선물 · 마을 게시판 · 사진 찍기) ───────────── */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── 메뉴의 친구와 함께 3칸 ── */
+.menu-friends {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.menu-friend {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px;
+  font-size: 0.85rem;
+}
+.menu-friend > span:first-child {
+  font-size: 1.4rem;
+  line-height: 1.1;
+}
+.menu-friend-new {
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e0574f;
+  color: #fff;
+  font-size: 0.65rem;
+}
+
+/* ── 상호작용 버튼 위 🎁 선물 (가까운 친구가 있을 때) ── */
+.gift-quick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  min-height: 40px;
+  border: 2px solid #ffd2c2;
+  border-radius: 999px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--brown);
+  animation: pop 0.2s ease-out;
+}
+.gift-quick-label {
+  font-size: 0.85rem;
+}
+
+/* ── 선물하기 창 ── */
+.gift-panel {
+  width: min(480px, 100%);
+  max-height: min(680px, calc(100dvh - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gift-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gift-step {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--brown-soft);
+}
+.gift-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 0.85rem;
+  color: var(--brown-soft);
+  text-align: center;
+}
+.gift-friends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gift-chip {
+  padding: 7px 14px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 2px solid #f0dcc4;
+  background: #fff;
+  font-weight: 700;
+  color: var(--brown);
+  cursor: pointer;
+}
+.gift-chip.selected {
+  border-color: var(--mint);
+  background: #e6f7f0;
+}
+.gift-items {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gift-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 2px solid #f0dcc4;
+  background: #fff;
+  cursor: pointer;
+  color: var(--brown);
+}
+.gift-item.selected {
+  border-color: var(--peach);
+  background: #fff1ea;
+}
+.gift-item-emoji {
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+.gift-item-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gift-item-count {
+  font-size: 0.7rem;
+  color: var(--brown-soft);
+}
+.gift-bottom {
+  gap: 8px;
+}
+.gift-qty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gift-qty .small-button {
+  min-width: 36px;
+  min-height: 34px;
+  font-size: 1rem;
+  border: 2px solid #f0dcc4;
+  background: #fff;
+}
+.gift-qty b {
+  min-width: 1.6em;
+  text-align: center;
+  font-size: 1.1rem;
+}
+.gift-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gift-note input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 2px solid #f0dcc4;
+  font: inherit;
+  font-size: 16px; /* 휴대폰에서 입력할 때 화면이 확대되지 않게 */
+  color: var(--brown);
+  background: #fff;
+}
+.gift-note-count {
+  font-size: 0.72rem;
+  color: var(--brown-soft);
+  white-space: nowrap;
+}
+.gift-note-count.over {
+  color: #d1453b;
+  font-weight: 700;
+}
+.gift-send:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.gift-hint {
+  margin: 0;
+  font-size: 0.72rem;
+}
+
+/* ── 받은 선물 카드 ── */
+.gift-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(420px, 100%);
+  padding: 12px 40px 12px 14px;
+  pointer-events: auto;
+  border: 2px solid #ffd2c2;
+  animation: pop 0.25s ease-out;
+}
+.gift-card-emoji {
+  font-size: 2rem;
+  animation: gift-wiggle 1.2s ease-in-out infinite;
+}
+.gift-card-title {
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+.gift-card-note {
+  margin-top: 2px;
+  font-size: 0.9rem;
+  color: #a0523f;
+}
+.gift-card-hint {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--brown-soft);
+}
+@keyframes gift-wiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-10deg);
+  }
+  75% {
+    transform: rotate(10deg);
+  }
+}
+
+/* ── 마을 게시판 ── */
+.board-panel {
+  width: min(560px, 100%);
+  max-height: min(720px, calc(100dvh - 24px));
+}
+.board-new {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px;
+}
+.board-new-count {
+  font-size: 0.75rem;
+  opacity: 0.9;
+}
+.board-write {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.06);
+}
+.board-write textarea {
+  width: 100%;
+  resize: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+.board-write-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.board-write-row .small-button {
+  min-height: 36px;
+  border: 2px solid rgba(0, 0, 0, 0.08);
+  background: #fff;
+  color: var(--brown);
+  font-weight: 700;
+}
+.board-post-button {
+  background: var(--mint) !important;
+  color: #fff !important;
+  border-color: var(--mint) !important;
+}
+.board-colors {
+  display: flex;
+  gap: 6px;
+}
+.board-color {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+.board-color.selected {
+  border-color: var(--brown);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--brown-soft);
+}
+.board-wall {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 8px;
+  border-radius: 14px;
+  background: #d9b07a radial-gradient(rgba(120, 80, 40, 0.18) 1px, transparent 1.5px) 0 0 / 9px 9px;
+  box-shadow: inset 0 0 0 4px #c99d74;
+}
+.board-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.board-note {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 96px;
+  padding: 14px 10px 8px;
+  border-radius: 4px;
+  box-shadow: 0 3px 6px rgba(80, 50, 20, 0.25);
+}
+.board-pin {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.9rem;
+}
+.board-note-text {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.board-note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 0.7rem;
+}
+/* 이름·시간은 한 줄 전체, 하트·떼기는 그 아래 오른쪽 (좁은 휴대폰에서도 이름이 잘리지 않게) */
+.board-note-who {
+  flex: 1 1 100%;
+  opacity: 0.8;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-note-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.board-heart,
+.board-delete {
+  min-height: 30px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.6);
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.board-heart.on {
+  background: #fff;
+}
+.board-delete.confirm {
+  background: #e0574f;
+  color: #fff;
+}
+.board-heart:disabled,
+.board-delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── 사진 찍기 모드 ── */
+.hud.photo-hidden {
+  display: none;
+}
+.photo-mode {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+.photo-mode button {
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--brown);
+  font: inherit;
+}
+.photo-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  animation: photo-flash 0.26s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes photo-flash {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.photo-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.photo-hint {
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  opacity: 0.9;
+}
+.photo-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.photo-side {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.photo-round {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+.photo-round.photo-text {
+  font-size: 0.8rem;
+  padding: 0;
+  white-space: nowrap;
+}
+.photo-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.photo-error {
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  color: #b13c32;
+}
+.photo-filters {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+.photo-chip {
+  flex: none;
+  padding: 7px 12px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 0.8rem !important;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.photo-chip.selected {
+  border-color: var(--mint);
+  background: #e6f7f0;
+}
+.photo-chip.toggle {
+  background: var(--cream-glass);
+}
+.photo-chip.toggle.selected {
+  background: #e6f7f0;
+}
+.photo-controls {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.photo-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.photo-shutter {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 5px solid #fff;
+  background: var(--peach);
+  box-shadow: var(--shadow), inset 0 0 0 3px rgba(255, 255, 255, 0.6);
+  font-size: 1.8rem !important;
+}
+.photo-shutter:active {
+  transform: scale(0.94);
+}
+.photo-shutter:disabled {
+  opacity: 0.6;
+}
+.photo-poses {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  max-width: min(460px, 100%);
+  pointer-events: auto;
+}
+.photo-pose {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: none;
+  background: #fff;
+  font-size: 0.8rem !important;
+  font-weight: 700;
+}
+.photo-preview-backdrop {
+  pointer-events: auto;
+  z-index: 2;
+}
+.photo-preview {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  overflow-y: auto;
+  animation: pop 0.2s ease-out;
+}
+.photo-preview-img {
+  width: 100%;
+  max-height: 60dvh;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fff;
+  -webkit-touch-callout: default;
+}
+.photo-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.photo-preview-actions .menu-item {
+  flex: 1 1 120px;
+  padding: 10px 12px;
+}
+
+/* 휴대폰 세로: 사진 조작판을 한 줄씩 쌓는다 */
+@media (max-width: 600px) {
+  .photo-controls {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .photo-toggles {
+    justify-content: center;
+  }
+  .photo-hint {
+    font-size: 0.72rem;
+  }
+  .board-notes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .board-note {
+    min-height: 84px;
+  }
+}
+/* 가로로 눕힌 휴대폰 */
+@media (max-height: 480px) {
+  .photo-shutter {
+    width: 60px;
+    height: 60px;
+  }
+  .photo-filters {
+    padding: 4px;
+  }
+  .photo-chip {
+    min-height: 32px;
+    padding: 5px 10px;
+  }
+  .photo-controls {
+    flex-direction: row;
+  }
+  .gift-items {
+    max-height: 120px;
+  }
+  .board-panel,
+  .gift-panel {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+}

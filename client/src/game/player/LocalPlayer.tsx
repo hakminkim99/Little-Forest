@@ -1,3 +1,4 @@
+import { friendsPanelOpen } from '../../friends/friendsStore';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
@@ -189,7 +190,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     // 가구에 앉거나 누워 있는 동안에도 (일어나기는 E·상호작용 버튼으로)
     const seated = s.seat !== '';
     // 업데이트 8-3B: 기절(HP 0) 중에도 (서버도 입력을 버린다)
-    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted();
+    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || friendsPanelOpen() || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted();
     // 키보드 + 모바일 조이스틱 (PC 에서는 조이스틱이 없어 0). 같은 입력 흐름으로 서버에 보낸다
     const input = frozen ? { x: 0, forward: 0 } : combineMoves(keyboardInput.getMove(), touchInput.getMove());
     const yaw = cameraFocus.yaw;

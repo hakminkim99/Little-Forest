@@ -45,6 +45,8 @@ import {
   gameTimeAt,
   isNearKitchen,
   kitchenPotPoint,
+  NOTICE_BOARD,
+  BOARD_READ_RANGE,
   type GardenSeedId,
   type VillagerId,
 } from '@little-forest/shared';
@@ -64,10 +66,13 @@ import { isFurniturePending, markFurniturePending } from './furniturePending';
 import { petPoses } from '../pets/ownerPoses';
 import { monsterTargets } from '../monsters/monsterTargets';
 import { openKitchen } from '../../cooking/cookingActions';
+import { openBoard } from '../../friends/friendsActions';
 import { serverNow } from '../environment/gameClock';
 
 /** 업데이트 10: 모닥불 부엌 솥 */
 const KITCHEN_TARGET = 'kitchen:pot';
+/** 업데이트 18: 광장의 마을 게시판 */
+const BOARD_TARGET = 'board:village';
 
 /**
  * 상호작용할 수 있는 것들의 목록.
@@ -139,6 +144,24 @@ export const localFacing = { target: null as { x: number; z: number } | null };
 function remotePosition(sessionId: string): { x: number; z: number } | null {
   const latest = getVillageConnection()?.buffers.get(sessionId)?.latest;
   return latest ? { x: latest.x, z: latest.z } : null;
+}
+
+/**
+ * 업데이트 18: 선물할 수 있을 만큼 가까운 친구들 (같은 공간, 연결된 친구, 화면에 그려진 위치 기준 — 가까운 순).
+ * 실제로 건넬 수 있는지는 서버가 자기가 아는 위치로 다시 확인한다.
+ */
+export function nearbyFriends(range: number): { sessionId: string; name: string; dist: number }[] {
+  const { status, players, selfSpace } = useNetworkStore.getState();
+  if (status !== 'connected') return [];
+  const out: { sessionId: string; name: string; dist: number }[] = [];
+  for (const p of players) {
+    if (p.isSelf || !p.connected || p.space !== selfSpace) continue;
+    const pos = remotePosition(p.sessionId);
+    if (!pos) continue;
+    const dist = Math.hypot(localPose.x - pos.x, localPose.z - pos.z);
+    if (dist <= range) out.push({ sessionId: p.sessionId, name: p.name, dist });
+  }
+  return out.sort((a, b) => a.dist - b.dist);
 }
 
 /** 내가 지금 낚시 중인지 (서버가 정한 내 캐릭터 동작 + 입질 알림) */
@@ -298,6 +321,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
       }
     }
 
+    // 업데이트 18: 마을 게시판 앞 → 쪽지 보기
+    {
+      const d = Math.hypot(x - NOTICE_BOARD.x, z - NOTICE_BOARD.z);
+      if (d <= BOARD_READ_RANGE && d < bestDist) {
+        best = { id: BOARD_TARGET, actionLabel: '📌 게시판 보기' };
+        bestDist = d;
+      }
+    }
+
     // 주민 (가장 우선 — 말을 걸 수 있는 거리면)
     for (const v of VILLAGERS) {
       const pos = villagerShown.get(v.id);
@@ -443,6 +475,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(GATHER_PREFIX)) return gather(target.id.slice(GATHER_PREFIX.length));
   if (target.id.startsWith(WISH_PREFIX)) return throwCoin(target.id);
   if (target.id === KITCHEN_TARGET) return openKitchen();
+  if (target.id === BOARD_TARGET) return openBoard();
   if (target.id.startsWith(GARDEN_PREFIX)) {
     const [plotId, action] = target.id.slice(GARDEN_PREFIX.length).split(':');
     return gardenAction(plotId, action);

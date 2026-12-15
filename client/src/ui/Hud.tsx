@@ -30,6 +30,11 @@ import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
 import { CURRENCY } from '@little-forest/shared';
+import { GiftPanel, ReceivedGifts } from './GiftPanel';
+import { BoardPanel } from './BoardPanel';
+import { useBoardUnread } from '../friends/friendsStore';
+import { openGiftPanel } from '../friends/friendsActions';
+import { usePhotoStore } from '../photo/photoStore';
 
 interface HudProps {
   appearance: AvatarAppearance;
@@ -68,8 +73,11 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
 
   // Stage 5-6: 부탁 창이 열려 있으면 터치 기기에서 아래쪽 HUD 를 잠시 숨긴다 (창 뒤로 겹쳐 보이지 않게, 닫으면 바로 돌아온다)
   const questOpen = useQuestStore((st) => st.panel !== null);
+  // 업데이트 18: 마을 게시판에 새 쪽지가 있으면 ☰ 에 점 / 사진 모드 중에는 HUD 를 숨긴다 (꺼지지 않고 숨기만)
+  const boardUnread = useBoardUnread(useProgressStore((st) => st.userId));
+  const photo = usePhotoStore((st) => st.active);
   return (
-    <div className={`hud${touch ? ' touch' : ''}${compact ? ' compact' : ''}${questOpen ? ' quest-open' : ''}`}>
+    <div className={`hud${touch ? ' touch' : ''}${compact ? ' compact' : ''}${questOpen ? ' quest-open' : ''}${photo ? ' photo-hidden' : ''}`}>
       <div className="hud-top">
         <div className="hud-top-left">
           <div className="hud-card hud-title">
@@ -115,8 +123,18 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
               </span>
             )}
           </button>
-          <button type="button" className="hud-card icon-button" aria-label="메뉴 열기" onClick={() => setMenuOpen(true)}>
+          <button
+            type="button"
+            className="hud-card icon-button quest-button"
+            aria-label={boardUnread ? '메뉴 열기 — 마을 게시판에 새 쪽지가 있어요' : '메뉴 열기'}
+            onClick={() => setMenuOpen(true)}
+          >
             ☰
+            {boardUnread && (
+              <span className="quest-button-dot board-dot" aria-hidden>
+                ●
+              </span>
+            )}
           </button>
         </div>
           {/* 업데이트 8-1: 미니맵 (누르거나 M 으로 크게 보기) */}
@@ -137,6 +155,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
         <BossBar />
         <GuestVisitBanner />
         <InvitePopup />
+        {/* 업데이트 18: 받은 선물 카드 */}
+        <ReceivedGifts />
         <SocialToasts />
       </div>
       <MessageBubble />
@@ -188,6 +208,9 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <MinimapBigOverlay />
       <QuestPanel />
       <HomeGuestPanel />
+      {/* 업데이트 18: 선물하기 · 마을 게시판 */}
+      <GiftPanel />
+      <BoardPanel />
     </div>
   );
 }
@@ -197,8 +220,15 @@ function InteractButton() {
   const target = useUiStore((s) => s.interactTarget);
   // 키보드(PC)는 "E 키를 눌러 …", 터치 기기는 짧은 이름만
   const touch = useTouchControls();
+  // 업데이트 18: 가까운 친구가 대상이면 옆에 🎁 선물 버튼 (인사는 큰 버튼 그대로)
+  const friendSession = target?.id.startsWith('player:') ? target.id.slice('player:'.length) : null;
   return (
     <div className="interact-area">
+      {friendSession && (
+        <button type="button" className="hud-card gift-quick" onClick={() => openGiftPanel(friendSession)} aria-label="이 친구에게 선물하기">
+          🎁<span className="gift-quick-label">선물</span>
+        </button>
+      )}
       <button
         type="button"
         className={target ? 'interact-button active' : 'interact-button'}

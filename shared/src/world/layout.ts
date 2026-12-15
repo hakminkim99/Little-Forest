@@ -332,7 +332,7 @@ export const PATHS: readonly PathDef[] = [...CORE_PATHS, ...OUTER_PATHS, ...ROUT
 
 // ── 소품 (벤치, 가로등, 표지판 등) ─────────────────────────
 
-export type DecorKind = 'bench' | 'lamp' | 'signpost' | 'mailbox' | 'logSeat' | 'lighthouse';
+export type DecorKind = 'bench' | 'lamp' | 'signpost' | 'mailbox' | 'logSeat' | 'lighthouse' | 'noticeBoard';
 
 export interface Decor {
   id: string;
@@ -355,6 +355,7 @@ export const DECOR_COLLIDERS: Record<
   mailbox: { type: 'circle', r: 0.25 },
   logSeat: { type: 'box', hw: 0.9, hd: 0.35 },
   lighthouse: { type: 'circle', r: 1.25 },
+  noticeBoard: { type: 'box', hw: 0.8, hd: 0.18 },
 };
 
 function onPlazaRing(id: string, kind: DecorKind, deg: number, r: number): Decor {
@@ -439,4 +440,10 @@ export const ROUTE_DECOR: readonly Decor[] = [
   },
 ];
 
-export const DECOR: readonly Decor[] = [...CORE_DECOR, ...OUTER_DECOR, ...ROUTE_DECOR];
+/**
+ * 업데이트 18: 광장 동쪽 가장자리의 마을 게시판 (광장 가운데를 바라봄). 들어오는 길(-30°, 27°)과 가로등(-12°) 사이.
+ * 광장 안이라 나무·꽃 배치와는 상관없다.
+ */
+export const NOTICE_BOARD: Decor = onPlazaRing('notice-board', 'noticeBoard', 7, 6.05);
+
+export const DECOR: readonly Decor[] = [...CORE_DECOR, ...OUTER_DECOR, ...ROUTE_DECOR, NOTICE_BOARD];

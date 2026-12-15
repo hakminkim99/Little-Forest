@@ -28,6 +28,10 @@ import { closeQuestPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
 import { handleQuestJournalKey } from '../quest/questJournal';
 import { handleMinimapKey } from './minimap/minimapKeys';
+import { usePhotoStore } from '../photo/photoStore';
+import { useFriendsStore } from '../friends/friendsStore';
+import { closeBoard, closeGiftPanel } from '../friends/friendsActions';
+import { PhotoMode } from '../ui/PhotoMode';
 
 interface GameScreenProps {
   userId: string;
@@ -103,6 +107,23 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           if (action === 'dialogue') confirmDialogue();
           else if (action === 'fish') interactWithCurrentTarget(); // 낚시는 Space 로도 던지고 당길 수 있다
           else if (action === 'jump') tryLocalJump();
+          return;
+        }
+        // 업데이트 18: 사진 모드 — 숫자키 포즈(감정 표현)만, Esc 는 사진 모드 조작판이 받는다
+        if (usePhotoStore.getState().active) {
+          if (/^(Digit|Numpad)[1-7]$/.test(code)) {
+            const digit = digitKeyAction(code, false);
+            if (digit && 'emote' in digit) sendEmote(EMOTES[digit.emote]);
+          }
+          return;
+        }
+        // 업데이트 18: 선물·게시판 창이 열려 있으면 Esc 로 닫기만
+        const friends = useFriendsStore.getState();
+        if (friends.giftOpen || friends.boardOpen) {
+          if (code === 'Escape') {
+            if (friends.giftOpen) closeGiftPanel();
+            else closeBoard();
+          }
           return;
         }
         // Stage 5-4 퀘스트 창: E·Enter 로 첫 버튼(수락·보상·닫기), Esc 로 닫기
@@ -195,6 +216,8 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       ui.setMinimapOpen(false);
       closeShop();
       closeQuestPanel();
+      usePhotoStore.getState().close();
+      useFriendsStore.getState().reset();
       ui.setSceneReady(false);
     },
     [],
@@ -207,9 +230,16 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       </CanvasErrorBoundary>
       <ScreenFade />
       <Hud appearance={appearance} village={village} onEditCharacter={onEditCharacter} onLogout={onLogout} onExit={onExit} />
+      {/* 업데이트 18: 사진 찍기 모드 (켜져 있으면 HUD 는 숨는다) */}
+      <PhotoModeLayer fallbackName={village.name} />
       <LoadingOverlay onLeave={onExit} />
     </div>
   );
+}
+
+function PhotoModeLayer({ fallbackName }: { fallbackName: string }) {
+  const name = useProgressStore((s) => s.village?.name) ?? fallbackName;
+  return <PhotoMode villageName={name} />;
 }
 
 /** WebGL 을 쓸 수 없는 환경 등에서 하얀 화면 대신 안내를 보여준다 */

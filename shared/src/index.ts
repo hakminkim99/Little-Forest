@@ -42,3 +42,4 @@ export * from './data/dailyQuests';
 export * from './data/gameTime';
 export * from './data/cooking';
 export * from './data/collectionRewards';
+export * from './data/friends';

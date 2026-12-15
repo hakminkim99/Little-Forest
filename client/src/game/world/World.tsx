@@ -12,6 +12,7 @@ import { Shop } from './places/Shop';
 import { Garden } from './places/Garden';
 import { Nature } from './props/Nature';
 import { Decor } from './props/Decor';
+import { NoticeBoardNotes } from './props/NoticeBoardNotes';
 import { Butterflies } from './props/Butterflies';
 import { Fireflies } from './props/Fireflies';
 import { StaticMerge } from './StaticMerge';
@@ -46,6 +47,8 @@ export const World = memo(function World() {
         )}
         <Decor />
       </StaticMerge>
+      {/* 업데이트 18: 게시판에 붙은 쪽지 (쪽지 수에 따라 바뀐다) */}
+      <NoticeBoardNotes />
       <Garden />
       <Nature />
       <Butterflies />

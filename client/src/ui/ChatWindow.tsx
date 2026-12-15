@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useProgressStore } from '../progress/progressStore';
-import { CHAT_MAX_LENGTH, CHAT_MIN_INTERVAL_MS, SPECIES_INFO, chatLength, isSpecies, sanitizeChatText, type SocialEvent } from '@little-forest/shared';
+import { CHAT_MAX_LENGTH, CHAT_MIN_INTERVAL_MS, SPECIES_INFO, chatLength, giftLabel, isSpecies, withJosa, sanitizeChatText, type SocialEvent } from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { isVisibleLine, useSocialStore } from '../social/socialStore';
@@ -218,6 +218,11 @@ function ChatLine({ event }: { event: SocialEvent }) {
   else if (event.kind === 'greet') {
     const to = event.targetSessionId === selfSessionId ? '나' : `${event.targetName ?? '친구'} 님`;
     text = `👋 ${mine ? '내가' : `${event.name} 님이`} ${to}에게 인사했어요`;
+  } else if (event.kind === 'gift') {
+    // 업데이트 18: 선물 (쪽지 내용은 받은 사람에게만 간다)
+    const to = event.targetSessionId === selfSessionId ? '나' : `${event.targetName ?? '친구'} 님`;
+    const what = event.itemId ? withJosa(giftLabel(event.itemId, event.quantity ?? 1), '을/를') : '선물을';
+    text = `🎁 ${mine ? '내가' : `${event.name} 님이`} ${to}에게 ${what} 선물했어요`;
   }
   return <li className="chat-line system">{text}</li>;
 }

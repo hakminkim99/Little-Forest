@@ -16,6 +16,7 @@ import { smithRepo, type SmithRepo } from './db/smithRepo';
 import { consumableRepo, type ConsumableRepo } from './db/consumableRepo';
 import { cookingRepo, type CookingRepo } from './db/cookingRepo';
 import { collectionRepo, type CollectionRepo } from './db/collectionRepo';
+import { friendsRepo, type FriendsRepo } from './db/friendsRepo';
 import { questRepo, type QuestRepo } from './db/questRepo';
 import { dailyQuestRepo, type DailyQuestRepo } from './db/dailyQuestRepo';
 import { wishRepo, type WishRepo } from './db/wishRepo';
@@ -53,6 +54,8 @@ export interface Services {
   cooking: CookingRepo;
   /** 업데이트 10: 도감 보상·칭호 */
   collection: CollectionRepo;
+  /** 업데이트 18: 선물 · 마을 게시판 */
+  friends: FriendsRepo;
   verifyAccess: AccessVerifier;
   /** 로컬 개발 모드일 때만 */
   localAuth?: LocalAuth;
@@ -75,5 +78,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), friends: friendsRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }
