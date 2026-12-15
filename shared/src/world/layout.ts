@@ -16,8 +16,11 @@
  * 업데이트 12: 섬이 넓어져(반지름 30 → 42) 위 마을 바깥을 "섬 둘레길"(반지름 36.5)이 한 바퀴 돈다.
  *   북쪽 솔숲 언덕 · 동쪽 사과 과수원 · 남동쪽 징검다리와 바닷가 등대 · 서쪽 들꽃 언덕.
  *   예전 길·소품·강(CORE_*)은 그대로 두고, 새 것(OUTER_*)을 뒤에 붙인다 (props.ts 가 안쪽 나무를 예전과 똑같이 만들 수 있게).
+ * 업데이트 14: 광산 입구를 섬 서쪽(주민 마을에서 서쪽으로 뻗은 광산 길 끝), 모험의 숲 입구를 북서쪽 솔숲 둘레길 옆으로 옮겼다.
+ *   새 길·표지판은 ROUTE_* 에 따로 둔다 (나무 배치는 업데이트 12 그대로 두고, 새 길·입구에 걸리는 나무만 props.ts 가 뺀다).
  */
 import { facing, localToWorld, vec2, type Vec2 } from '../math';
+import { mineDoorstep } from './mine';
 
 // ── 장소 ─────────────────────────────────────────────
 
@@ -311,7 +314,21 @@ export const OUTER_PATHS: readonly PathDef[] = [
   { id: 'to-orchard', width: 1.5, points: [vec2(11, -3), vec2(15.5, -6), vec2(23.5, -11), vec2(24.5, -13), coastTrailPoint(-31)] },
 ];
 
-export const PATHS: readonly PathDef[] = [...CORE_PATHS, ...OUTER_PATHS];
+/**
+ * 업데이트 14: 광산 길 — 주민 마을 길에서 갈라져 주민의 집과 텃밭 사이를 지나 서쪽 광산 입구 앞까지.
+ * 끝 무렵에서 한 갈래가 북서쪽으로 섬 둘레길에 닿는다 (둘레길을 따라 북쪽으로 가면 모험의 숲 입구).
+ */
+const MINE_STEP = mineDoorstep();
+export const ROUTE_PATHS: readonly PathDef[] = [
+  {
+    id: 'to-mine',
+    width: 1.5,
+    points: [vec2(-9.72, -5.07), vec2(-13.6, -4.05), vec2(-18.3, -4.15), vec2(-22.6, -4.9), vec2(-25.6, -6), vec2(MINE_STEP.x, MINE_STEP.z)],
+  },
+  { id: 'mine-to-coast', width: 1.4, points: [vec2(-27.2, -5.66), vec2(-29.6, -9), coastTrailPoint(-162)] },
+];
+
+export const PATHS: readonly PathDef[] = [...CORE_PATHS, ...OUTER_PATHS, ...ROUTE_PATHS];
 
 // ── 소품 (벤치, 가로등, 표지판 등) ─────────────────────────
 
@@ -359,14 +376,20 @@ export const CORE_DECOR: readonly Decor[] = [
   { id: 'sign-forest', kind: 'signpost', x: 1.5, z: -13.2, rotY: 0, label: '↑ 숲속 산책로 — 나무 사이를 한 바퀴 천천히 걸어 보세요.' },
   { id: 'sign-flowers', kind: 'signpost', x: 4.6, z: 20.2, rotY: Math.PI, label: '꽃밭 — 나비가 놀라지 않게 살금살금 걸어 주세요.' },
   { id: 'sign-pond', kind: 'signpost', x: -6.9, z: 8.6, rotY: 0.6, label: '작은 연못 — 연잎 위에서 쉬어 갈 개구리를 기다리는 중이에요.' },
-  // 업데이트 3-C: 광산 입구 옆 표지판 (입구 정면에서 오른쪽 앞, 광장 쪽을 바라봄)
-  { id: 'sign-mine', kind: 'signpost', x: -19.74, z: -7.78, rotY: 1.309, label: '⛏️ 광산 — 반짝이는 바위를 캐 보세요. 깊이 들어갈수록 귀한 광석이 나와요.' },
   { id: 'sign-villagers', kind: 'signpost', x: -10.6, z: -3.6, rotY: 1.2, label: '주민 마을 — 텃밭의 채소는 주민이 정성껏 기르고 있어요.' },
   mailboxFor(houseSky),
   mailboxFor(housePeach),
   mailboxFor(villagerHouse),
   { id: 'forest-log-1', kind: 'logSeat', x: -2.5, z: -21, rotY: 0.4 },
   { id: 'forest-log-2', kind: 'logSeat', x: 3, z: -22.5, rotY: -0.3 },
+];
+
+/**
+ * 업데이트 14 이전 광산 표지판 자리. 지금은 그리지 않지만, 안쪽 땅 나무·꽃 배치(props.ts)가
+ * 예전과 똑같이(같은 id·같은 자리) 나오도록 배치 계산에만 넣는다.
+ */
+export const LEGACY_LAYOUT_DECOR: readonly Decor[] = [
+  { id: 'sign-mine-legacy', kind: 'signpost', x: -19.74, z: -7.78, rotY: 1.309 },
 ];
 
 /** 바깥(섬 가장자리) 쪽을 바라보는 소품 — 둘레길 바깥 r 에, 각도 deg 에 */
@@ -404,4 +427,16 @@ export const OUTER_DECOR: readonly Decor[] = [
   seaView('orchard-bench-0', 'bench', 17, 38.9),
 ];
 
-export const DECOR: readonly Decor[] = [...CORE_DECOR, ...OUTER_DECOR];
+/** 업데이트 14: 옮긴 광산 입구 앞 표지판 (광산 길 북쪽 길가, 길을 바라봄) */
+export const ROUTE_DECOR: readonly Decor[] = [
+  {
+    id: 'sign-mine',
+    kind: 'signpost',
+    x: -24,
+    z: -7.5,
+    rotY: 0,
+    label: '⛏️ 광산 — 반짝이는 바위를 캐 보세요. 깊이 들어갈수록 귀한 광석이 나와요. 둘레길을 따라 북쪽으로 조금 가면 모험의 숲 입구가 있어요.',
+  },
+];
+
+export const DECOR: readonly Decor[] = [...CORE_DECOR, ...OUTER_DECOR, ...ROUTE_DECOR];

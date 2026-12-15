@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { EMOTES, EMOTE_INFO, type Emote } from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useSocialStore } from '../social/socialStore';
+import { fitEmoteMenu } from './emoteMenuFit';
 
 /** 감정 표현 보내기 (단축키 1~7 과 버튼이 같이 씀) */
 export function sendEmote(emote: Emote): void {
@@ -17,10 +18,32 @@ export function sendEmote(emote: Emote): void {
 /** 오른쪽 아래 감정 표현 버튼. 누르면 7가지 표현이 펼쳐진다. */
 export function EmotePalette() {
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // 펼칠 때와 화면 크기·방향이 바뀔 때마다 메뉴가 화면 안에 다 보이게 자리를 다시 잡는다
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!open || !el) return;
+    const place = () => {
+      el.style.right = '';
+      el.style.maxHeight = '';
+      const r = el.getBoundingClientRect();
+      // 펼침 애니메이션(오른쪽 아래 모서리 기준 scale) 중에도 원래 크기로 계산한다
+      const width = el.offsetWidth;
+      const height = el.offsetHeight;
+      const fit = fitEmoteMenu({ left: r.right - width, right: r.right, top: r.bottom - height, height }, window.innerWidth);
+      if (fit.shiftX) el.style.right = `${-fit.shiftX}px`;
+      if (fit.maxHeight !== null) el.style.maxHeight = `${fit.maxHeight}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
+
   return (
     <div className="emote-palette">
       {open && (
-        <div className="hud-card emote-grid" role="menu" aria-label="감정 표현">
+        <div ref={menuRef} className="hud-card emote-grid" role="menu" aria-label="감정 표현">
           {EMOTES.map((emote, i) => (
             <button
               key={emote}

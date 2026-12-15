@@ -194,7 +194,7 @@ export const QUESTS: readonly QuestDef[] = [
     title: '반짝반짝 보물찾기',
     emoji: '💎',
     intro: ['광산에 반짝이는 돌이 있대!', '구리 다섯 개, 철 세 개! 보물 상자 만들 거야, 비밀이다?'],
-    inProgress: '광산 입구는 광장 서쪽에 있어! 주황 점이 구리, 베이지색 점이 철이야!',
+    inProgress: '광산은 주민 마을에서 서쪽으로 난 길 끝에 있어! 주황 점이 구리, 베이지색 점이 철이야!',
     readyLine: '와아, 반짝반짝해! 보물 상자 완성이다! 헤헷, 고마워!',
     afterClaim: '곰돌 아저씨가 금 얘기를 하던데? 꿀단지가 어쩌고… 가 봐!',
     objectives: [

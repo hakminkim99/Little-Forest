@@ -6,7 +6,7 @@ import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 
 /**
- * 업데이트 8-3C: 뚝딱의 야외 대장간 (광산 입구 남쪽, 텃밭 너머 서쪽 외곽). 왼쪽부터 간판 · 화덕 · 모루 · 작업대.
+ * 업데이트 8-3C: 뚝딱의 야외 대장간 (텃밭 너머 서쪽 외곽, 광산 길 남쪽). 왼쪽부터 간판 · 화덕 · 모루 · 작업대.
  * 자리·크기는 shared(SMITHY, SMITHY_PARTS)가 정한다 → 충돌체와 그림이 같은 자리. 정면(+z) = 광장 쪽.
  * 화덕은 은은하게 숨 쉬듯 빛나고 가끔 불똥이 튄다 (매 프레임 값은 ref 로 직접 바꾼다, React 상태 아님).
  */

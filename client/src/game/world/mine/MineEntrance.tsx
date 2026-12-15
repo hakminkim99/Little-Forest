@@ -6,7 +6,7 @@ import { StaticMerge } from '../StaticMerge';
 
 /**
  * 마을의 광산 입구 (업데이트 3-A): 바위 언덕에 난 어두운 굴 + 나무 기둥 문틀 + 굴에서 나오는 짧은 레일.
- * 위치·방향·언덕 크기는 shared(MINE_ENTRANCE)가 정한다 → 언덕 충돌체와 그림이 같은 자리. 정면(+z) = 광장 쪽.
+ * 위치·방향·언덕 크기는 shared(MINE_ENTRANCE)가 정한다 → 언덕 충돌체와 그림이 같은 자리. 정면(+z) = 광장 쪽. 업데이트 14부터 섬 서쪽 광산 길 끝.
  */
 const { depth: D } = MINE_ENTRANCE;
 const HOLE_W = 1.7;
