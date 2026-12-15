@@ -21,6 +21,8 @@ export interface PlayerSettings {
   musicOn?: boolean;
   /** 배경음악 크기 0..1 (없으면 DEFAULT_MUSIC_VOLUME) */
   musicVolume?: number;
+  /** 미니맵 보기 (업데이트 8-1). 없으면 켜짐 */
+  minimapOn?: boolean;
 }
 
 export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = { mutedUserIds: [], chatOpen: true, soundOn: true };
@@ -41,6 +43,11 @@ export function resolveMusicSettings(s: Partial<PlayerSettings>): { musicOn: boo
     musicOn: typeof s.musicOn === 'boolean' ? s.musicOn : s.soundOn === false ? false : DEFAULT_MUSIC_ON,
     musicVolume: s.musicVolume === undefined ? DEFAULT_MUSIC_VOLUME : clampMusicVolume(s.musicVolume),
   };
+}
+
+/** 미니맵을 보여 줄지 (저장한 적이 없으면 켜짐) */
+export function resolveMinimapOn(s: Partial<PlayerSettings>): boolean {
+  return s.minimapOn !== false;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -65,6 +72,11 @@ export function sanitizePlayerSettings(value: unknown): PlayerSettings | null {
   if (v.musicVolume !== undefined) {
     if (typeof v.musicVolume !== 'number' || !Number.isFinite(v.musicVolume)) return null;
     out.musicVolume = clampMusicVolume(v.musicVolume);
+  }
+  // 미니맵 (업데이트 8-1): 저장된 적이 있을 때만 남긴다
+  if (v.minimapOn !== undefined) {
+    if (typeof v.minimapOn !== 'boolean') return null;
+    out.minimapOn = v.minimapOn;
   }
   return out;
 }

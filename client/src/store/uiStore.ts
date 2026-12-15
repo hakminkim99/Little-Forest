@@ -31,6 +31,12 @@ interface UiState {
   /** Stage 5-3: 포근이의 도토리 상점 창 (서버가 열어도 된다고 답한 뒤에만 열린다) */
   shopOpen: boolean;
   setShopOpen: (open: boolean) => void;
+  /** 업데이트 8-3C: 뚝딱의 대장간 창 */
+  smithOpen: boolean;
+  setSmithOpen: (open: boolean) => void;
+  /** 업데이트 8-4: 텃밭 씨앗 고르기 창 (고르는 칸 id, 닫혀 있으면 null) */
+  seedPickerPlot: string | null;
+  setSeedPickerPlot: (plotId: string | null) => void;
 
   /** 가방 창 (가방·도감·장식물·설정) */
   bagOpen: boolean;
@@ -42,6 +48,10 @@ interface UiState {
   questJournalTab: JournalTab | null;
   openQuestJournal: (tab?: JournalTab) => void;
   closeQuestJournal: () => void;
+
+  /** 업데이트 8-1: 크게 본 미니맵 (M 키 / 미니맵 누르기) */
+  minimapOpen: boolean;
+  setMinimapOpen: (open: boolean) => void;
 
   /** 내 집 손님 관리 창 (초대·보낸 초대·놀러 온 손님) — 내 집 안에서만 */
   guestPanelOpen: boolean;
@@ -83,8 +93,15 @@ export const useUiStore = create<UiState>()((set) => ({
   openQuestJournal: (tab) => set({ questJournalOpen: true, questJournalTab: tab ?? null }),
   closeQuestJournal: () => set({ questJournalOpen: false, questJournalTab: null }),
 
+  minimapOpen: false,
+  setMinimapOpen: (minimapOpen) => set({ minimapOpen }),
+
   shopOpen: false,
   setShopOpen: (shopOpen) => set({ shopOpen }),
+  smithOpen: false,
+  setSmithOpen: (smithOpen) => set({ smithOpen }),
+  seedPickerPlot: null,
+  setSeedPickerPlot: (seedPickerPlot) => set({ seedPickerPlot }),
 
   guestPanelOpen: false,
   setGuestPanelOpen: (guestPanelOpen) => set((s) => (s.guestPanelOpen === guestPanelOpen ? s : { guestPanelOpen })),

@@ -9,6 +9,7 @@
  */
 import { localToWorld, worldToLocal, type Vec2 } from '../math';
 import type { Collider } from './colliders';
+import { isAdventureSpace } from './adventure';
 
 export const MINE_SPACE = 'mine';
 /** 광산에 들어왔을 때 들어간 사람에게만 보이는 안내 (업데이트 3-C) */
@@ -186,7 +187,14 @@ export function isAtMineEntrance(x: number, z: number, range = MINE_DOOR_RANGE):
   return Math.hypot(local.x, local.z - MINE_ENTRANCE.depth / 2) <= range;
 }
 
-/** 마을에서만 할 수 있는 일을 집·광산 안에서 하려 할 때의 안내 (what: '할 수', '거래할 수' 등) */
+/** 마을 밖 공간의 이름 (안내 문구용) — 광산·모험의 숲(업데이트 8-3A)·집 */
+function spacePlaceName(space: string): string {
+  if (isMineSpace(space)) return '광산';
+  if (isAdventureSpace(space)) return '모험의 숲';
+  return '집';
+}
+
+/** 마을에서만 할 수 있는 일을 집·광산·모험의 숲 안에서 하려 할 때의 안내 (what: '할 수', '거래할 수' 등) */
 export function villageOnlyReason(space: string, what = '할 수'): string {
-  return `${isMineSpace(space) ? '광산' : '집'} 안에서는 ${what} 없어요. 마을에 나가서 해 주세요.`;
+  return `${spacePlaceName(space)} 안에서는 ${what} 없어요. 마을에 나가서 해 주세요.`;
 }

@@ -53,6 +53,45 @@ export const palette = {
   // 업데이트 3-B: 광석 바위에 박힌 색 점
   ore: { stoneRock: '#a39a92', coalRock: '#2b2725', copperRock: '#e3874a', ironRock: '#d9c7a8', goldRock: '#f5cf45', diamondRock: '#7fe0f2' },
   oreCrack: '#2a221e',
+  // 업데이트 8-3A: 모험의 숲 (구역별 바닥·깊은 숲 잎·하늘)
+  advGround: { meadow: '#b9e192', forest: '#94c97c', deep: '#6f9f6a' },
+  advPath: '#dcc596',
+  advDeepLeaf: ['#4f8f6a', '#5a9a72', '#46805f'],
+  advSky: '#cfe9d9',
+  advFogMeadow: '#e3f2dc',
+  advFogDeep: '#6d8f78',
+  // 업데이트 8-3A: 몬스터 (귀엽게, 무섭지 않게)
+  monster: {
+    jelly: '#9be36b',
+    jellyDark: '#6fbf4a',
+    thornbean: '#6fbf5a',
+    thornbeanPod: '#a7dc78',
+    thorn: '#f3f0c8',
+    shroomCap: '#ff7b72',
+    shroomDot: '#fff6ea',
+    shroomStem: '#fbe8cf',
+    pebble: '#a8a39b',
+    pebbleDark: '#8c877f',
+    moss: '#7cbf6a',
+    eye: '#2b2622',
+    cheek: '#ffb0b8',
+    hpBack: '#3b3532',
+    hpFill: '#ff6f7d',
+  },
+
+  // 업데이트 8-3B: 전투 (HP 빨강~분홍, MP 파랑, 숫자 팝업)
+  combat: {
+    hp: '#ff7a8c',
+    hpLow: '#ff4d5e',
+    mp: '#6aa8ff',
+    damage: '#fff4c2',
+    hurt: '#ff5d6c',
+    coin: '#f2f4f7',
+    poof: '#ffffff',
+    // 업데이트 8-4: 먹었을 때 반짝 (💗 HP · 💙 MP)
+    heal: '#ff9fb8',
+    mana: '#8cc4ff',
+  },
 
   // 나무
   trunk: '#a9785a',
@@ -73,10 +112,15 @@ export const palette = {
   woodLight: '#ddb68c',
   woodDark: '#a57b57',
 
+  // 업데이트 8-3C: 뚝딱의 대장간
+  smithy: { stone: '#c8b8a6', stoneDark: '#a8978a', coal: '#3a302c', glow: '#ff9a4d', spark: '#ffd27a', anvil: '#5d5966', anvilTop: '#7a7684', leather: '#8a5a3b' },
+
   // 기타
   lampGlow: '#fff1b8',
   metal: '#6f6a7a',
   soil: '#b88a66',
+  /** 업데이트 8-4: 텃밭 열매 나무 (복숭아 분홍 · 레몬 노랑) */
+  gardenFruit: { peach: '#ffb3a7', peachBlush: '#ff8f8f', lemon: '#ffe45c', leaf: '#6fbf73' },
   focus: '#ffffff',
 } as const;
 

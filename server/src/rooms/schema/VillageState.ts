@@ -49,6 +49,22 @@ export const PlayerState = schema(
      * 사거나 가방에서 바꿀 때). 반려동물의 위치는 보내지 않는다 — 각 화면이 주인 위치를 보고 따라가게 그린다.
      */
     pet: t.string().default(''),
+    /**
+     * 업데이트 8-3B: 체력·마력. 서버만 바꾼다 (CombatSystem). hp 0 = 기절.
+     * DB 에 저장하지 않는다 — 다시 접속하면 가득 찬다 (기절해도 잃는 것이 없으니 재접속으로 피해도 괜찮다).
+     * 클라는 모험의 숲 안에서만 바·숫자를 보여 준다.
+     */
+    hp: t.uint16().default(100),
+    maxHp: t.uint16().default(100),
+    mp: t.uint16().default(40),
+    maxMp: t.uint16().default(40),
+    /**
+     * 업데이트 8-3C: 칼·갑옷 등급 (0 없음 · 1 나무 · 2 구리 · 3 철 · 4 금 · 5 다이아몬드). 서버만 바꾼다
+     * (입장할 때 DB 의 player_equipment, 대장간에서 만들 때). 다른 사람 화면에도 칼·갑옷 모습이 보인다.
+     * 능력치(공격력·최대 HP·방어력)는 combatStatsFor(weaponTier, armorTier) 로 서버가 계산한다.
+     */
+    weaponTier: t.uint8().default(0),
+    armorTier: t.uint8().default(0),
   },
   'PlayerState',
 );
@@ -101,6 +117,29 @@ export const GardenPlotState = schema(
 );
 export type GardenPlotState = SchemaType<typeof GardenPlotState>;
 
+/**
+ * 모험의 숲 몬스터 (업데이트 8-3A) — 서버가 움직이고 모두에게 똑같이 보인다. 몬스터는 모두 'adventure' 공간에 있다.
+ * 장소 데이터일 뿐이라 개인 정보가 없어 마을 모두가 같은 값을 받는다 (클라는 모험의 숲에 있을 때만 그린다).
+ */
+export const MonsterState = schema(
+  {
+    id: t.string(),
+    /** MonsterKind ('jelly' | 'thornbean' | 'shroomkin' | 'pebblem') */
+    kind: t.string(),
+    x: t.float32(),
+    z: t.float32(),
+    rotY: t.float32(),
+    hp: t.uint16(),
+    maxHp: t.uint16(),
+    /** 'idle' | 'wander' | 'chase' | 'attack' | 'hurt' | 'dead' */
+    state: t.string(),
+    /** 공격 몸짓 횟수. 바뀔 때마다 클라가 공격 몸짓을 한 번 그린다 (3-A 는 몸짓만, 데미지는 3-B) */
+    seq: t.uint32(),
+  },
+  'MonsterState',
+);
+export type MonsterState = SchemaType<typeof MonsterState>;
+
 export const VillageState = schema(
   {
     /**
@@ -125,6 +164,8 @@ export const VillageState = schema(
      * 마을 전체가 같은 값을 받는다 (공용 장소 id 뿐이라 개인 정보가 없다).
      */
     gatherDepleted: t.map('boolean'),
+    /** 업데이트 8-3A: 모험의 숲 몬스터 id → 몬스터 */
+    monsters: t.map(MonsterState),
   },
   'VillageState',
 );

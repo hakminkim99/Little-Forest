@@ -41,6 +41,26 @@ const ERRORS: Record<string, string> = {
   bad_request: '요청이 올바르지 않아요.',
 };
 
+/**
+ * 주민에게 부탁을 받거나 보고할 수 있는지 (연속 퀘스트·오늘의 부탁 공통).
+ * 마을(집 밖)에서, 앉거나 낚시 중이 아니고, 서버가 아는 그 주민 위치와 가까워야 한다. 안 되면 이유 글자.
+ */
+export function villagerRequestBlocked(
+  player: PlayerState,
+  villagerId: string,
+  villagerPosition: (id: string) => { x: number; z: number } | null,
+): string | null {
+  const def = getVillager(villagerId);
+  if (!def) return '그 주민을 찾을 수 없어요.';
+  if (player.space) return '마을에서 주민에게 직접 이야기해 주세요.';
+  if (player.furnitureAction) return '앉거나 누운 채로는 할 수 없어요.';
+  if (player.action === 'fishing' || player.action === 'fishBite') return '낚시를 마친 뒤에 해 주세요.';
+  const pos = villagerPosition(villagerId);
+  if (!pos) return '그 주민을 찾을 수 없어요.';
+  if (Math.hypot(player.x - pos.x, player.z - pos.z) > TALK_RANGE + 0.6) return `${def.name}에게 조금 더 가까이 가 주세요.`;
+  return null;
+}
+
 /** 퀘스트 상태를 이 연결에 보낸다 */
 export function sendQuestState(client: Client, state: QuestState): void {
   client.send(EVENT.QUEST_STATE, { state } satisfies QuestStateEvent);
@@ -62,15 +82,7 @@ export class QuestSystem {
   }
 
   private blocked(player: PlayerState, villagerId: string): string | null {
-    const def = getVillager(villagerId);
-    if (!def) return '그 주민을 찾을 수 없어요.';
-    if (player.space) return '마을에서 주민에게 직접 이야기해 주세요.';
-    if (player.furnitureAction) return '앉거나 누운 채로는 할 수 없어요.';
-    if (player.action === 'fishing' || player.action === 'fishBite') return '낚시를 마친 뒤에 해 주세요.';
-    const pos = this.host.villagerPosition(villagerId);
-    if (!pos) return '그 주민을 찾을 수 없어요.';
-    if (Math.hypot(player.x - pos.x, player.z - pos.z) > TALK_RANGE + 0.6) return `${def.name}에게 조금 더 가까이 가 주세요.`;
-    return null;
+    return villagerRequestBlocked(player, villagerId, this.host.villagerPosition);
   }
 
   async start(client: Client, player: PlayerState, villagerId: string): Promise<void> {

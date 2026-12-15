@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import {
+  COIN_SHOP_GREETING,
+  COIN_SHOP_ITEM_IDS,
+  COIN_SHOP_PRICES,
+  COIN_SHOP_SHORT_MESSAGE,
   CURRENCY,
   FURNITURE_PRICES,
   FURNITURE_STORAGE_MAX,
@@ -9,8 +13,10 @@ import {
   SELLABLE_ITEM_IDS,
   SELL_PRICES,
   SHOP_MAX_SELL,
+  SHOP_MAX_BUY,
   SHOP_NAME,
   getCollectible,
+  type CoinShopItemId,
   type HomeFurnitureKind,
   type SellableItemId,
 } from '@little-forest/shared';
@@ -18,15 +24,17 @@ import { HOME_FURNITURE_INFO } from '../game/homeEdit/homeEditModel';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
-import { buyPet, sendTrade } from '../shop/shopActions';
+import { buyPet, buyWithCoins, sendTrade } from '../shop/shopActions';
 import { useShopStore } from '../shop/shopStore';
 
-type Tab = 'sell' | 'buy' | 'pet';
+type Tab = 'sell' | 'buy' | 'pet' | 'coin';
 
 const SHOP_HINT: Record<Tab, string> = {
   sell: '모은 채집물을 도토리로 바꿔 줄게!',
   buy: '산 가구는 내 집 꾸미기의 보관함에 들어가요.',
   pet: '같은 친구는 한 번만 데려올 수 있어요. 데리고 다닐 친구는 가방에서 골라요.',
+  // 업데이트 8-4
+  coin: COIN_SHOP_GREETING,
 };
 
 /** 가구는 싼 것부터 */
@@ -66,6 +74,7 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
               ['sell', '채집물 판매'],
               ['buy', '가구 구매'],
               ['pet', '반려동물 🐾'],
+              ['coin', '잡화 🪙'],
             ] as const
           ).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
@@ -74,7 +83,15 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className="shop-list">
-          {tab === 'sell' ? <SellTab disabled={!online || !!pending} /> : tab === 'buy' ? <BuyTab disabled={!online || !!pending} /> : <PetTab disabled={!online || !!pending} />}
+          {tab === 'sell' ? (
+            <SellTab disabled={!online || !!pending} />
+          ) : tab === 'buy' ? (
+            <BuyTab disabled={!online || !!pending} />
+          ) : tab === 'pet' ? (
+            <PetTab disabled={!online || !!pending} />
+          ) : (
+            <CoinTab disabled={!online || !!pending} />
+          )}
         </div>
         <p className={`shop-notice${notice ? (notice.ok ? ' ok' : ' error') : ''}`} aria-live="polite">
           {pending ? '포근이가 거래를 확인하는 중이에요…' : (notice?.text ?? SHOP_HINT[tab])}
@@ -205,5 +222,57 @@ function PetTab({ disabled }: { disabled: boolean }) {
         );
       })}
     </ul>
+  );
+}
+
+/** 업데이트 8-4: 잡화 🪙 탭 — 은색 동전으로 복숭아·레몬·씨앗 사기 (수량 1~10). 동전이 모자라면 잠금 (최종 확인은 서버·DB) */
+function CoinTab({ disabled }: { disabled: boolean }) {
+  const coins = useProgressStore((s) => s.progress?.inventory.find((i) => i.itemId === 'silver_coin')?.quantity ?? 0);
+  return (
+    <>
+      <p className="admin-hint shop-coin-balance">🪙 가진 은색 동전 {coins}개 — 모험의 숲에서 몬스터를 잡으면 받을 수 있어요.</p>
+      <ul className="shop-rows">
+        {COIN_SHOP_ITEM_IDS.map((id) => (
+          <CoinRow key={id} itemId={id} coins={coins} disabled={disabled} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function CoinRow({ itemId, coins, disabled }: { itemId: CoinShopItemId; coins: number; disabled: boolean }) {
+  const have = useProgressStore((s) => s.progress?.inventory.find((i) => i.itemId === itemId)?.quantity ?? 0);
+  const busy = useShopStore((s) => s.pending?.productId === itemId);
+  const [qty, setQty] = useState(1);
+  const def = getCollectible(itemId);
+  const price = COIN_SHOP_PRICES[itemId];
+  const total = price * qty;
+  const poor = coins < total;
+  const set = (n: number) => setQty(Math.min(Math.max(n, 1), SHOP_MAX_BUY));
+  return (
+    <li className="bag-row shop-row">
+      <span className="bag-emoji" aria-hidden>
+        {def?.emoji ?? '❔'}
+      </span>
+      <div className="bag-row-main">
+        <span className="bag-name">{def?.name ?? itemId}</span>
+        <span className="bag-qty">
+          가진 것 {have}개 · 개당 🪙 {price}
+        </span>
+        {poor && <span className="pet-shop-poor">{COIN_SHOP_SHORT_MESSAGE}</span>}
+      </div>
+      <div className="shop-qty" aria-label={`${def?.name ?? itemId} 구매 수량`}>
+        <button type="button" onClick={() => set(qty - 1)} disabled={disabled || qty <= 1} aria-label="하나 줄이기">
+          −
+        </button>
+        <span className="shop-qty-value">{qty}</span>
+        <button type="button" onClick={() => set(qty + 1)} disabled={disabled || qty >= SHOP_MAX_BUY} aria-label="하나 늘리기">
+          +
+        </button>
+      </div>
+      <button type="button" className="small-button shop-action" disabled={disabled || poor} onClick={() => buyWithCoins(itemId, qty)}>
+        {busy ? '사는 중…' : poor ? '동전 부족' : `사기 🪙 ${total}`}
+      </button>
+    </li>
   );
 }

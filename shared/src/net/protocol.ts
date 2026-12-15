@@ -15,6 +15,10 @@ import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/home
 import type { ShopTradeType } from '../data/shop';
 import type { MyPets, PetKind, PetReaction } from '../data/pets';
 import type { QuestId, QuestState } from '../data/quests';
+import type { DailyState, DailyTemplateId } from '../data/dailyQuests';
+import type { CombatMove, SkillId } from '../data/combat';
+import type { MonsterKind } from '../data/monsters';
+import type { Equipment, EquipmentSlot, EquipmentTier } from '../data/equipment';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -167,6 +171,11 @@ export interface GatherMessage {
 export interface GardenMessage {
   plotId: string;
   action: 'plant' | 'water' | 'harvest';
+  /**
+   * 업데이트 8-4: 심을 씨앗 (plant 일 때만). 없으면 꽃씨 — 예전 클라와 호환.
+   * 서버가 GARDEN_CROPS 에 있는지 확인하고, 자랄 작물은 서버가 표에서 정한다.
+   */
+  seedId?: string;
 }
 
 /** S→C `activityResult` — 나에게만: 낚시·채집·텃밭 결과 (얻은 것은 DB 에 저장된 뒤에 온다) */
@@ -245,6 +254,9 @@ export const MESSAGE = {
   /** 업데이트 3-A: 광산에 들어가기 / 광산에서 마을로 나가기 (내용 없음 — 입구·출구 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
   ENTER_MINE: 'enterMine',
   EXIT_MINE: 'exitMine',
+  /** 업데이트 8-3A: 모험의 숲에 들어가기 / 마을로 나가기 (내용 없음 — 입구·출구 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
+  ENTER_ADVENTURE: 'enterAdventure',
+  EXIT_ADVENTURE: 'exitAdventure',
   /** 점프 요청 (내용 없음 — 높이·시간은 서버·공용 상수로 정한다) */
   JUMP: 'jump',
   /** 집에 들어가기 (EnterHouseMessage) */
@@ -312,6 +324,13 @@ export const MESSAGE = {
   /** Stage 5-4: 퀘스트 보상 받기 (QuestNpcMessage). 목표를 다 채웠는지는 DB 가 다시 확인한다 */
   QUEST_CLAIM: 'questClaim',
   /**
+   * 업데이트 8-2: 오늘의 부탁 받기 (QuestNpcMessage). 주민 id 만 — 오늘 그 주민의 부탁은 서버가 pickDailyBoard 로 정한다.
+   * 결과는 보낸 사람에게만 DAILY_RESULT (+ DAILY_STATE).
+   */
+  DAILY_START: 'dailyStart',
+  /** 업데이트 8-2: 오늘의 부탁 보고하기 (QuestNpcMessage). 목표·건네줄 아이템은 DB 가 다시 확인한다 */
+  DAILY_CLAIM: 'dailyClaim',
+  /**
    * 업데이트 6-1A: 포근이에게서 반려동물 사기 (PetBuyMessage). 요청 id·종류만 읽는다 — 가격·잔액은 DB 상품표로.
    * 결과는 보낸 사람에게만 SHOP_RESULT (type 'pet'), 바뀐 목록은 그 사람의 모든 창에 MY_PETS.
    */
@@ -323,7 +342,51 @@ export const MESSAGE = {
    * 서버가 공간·거리·쿨다운을 확인하고 반응을 골라 같은 공간 사람들에게 PET_REACTION 으로.
    */
   PET_INTERACT: 'petInteract',
+  /**
+   * 업데이트 8-3B: 기본 공격 ({} — 내용은 읽지 않는다). 모험의 숲 안에서만.
+   * 대상·데미지는 서버가 자기가 아는 내 위치·방향과 몬스터 위치로 정한다.
+   */
+  ATTACK: 'attack',
+  /** 업데이트 8-3B: 기술 쓰기 (SkillMessage). 지금은 회오리 베기('whirl') 하나. MP·쿨다운은 서버가 확인 */
+  SKILL: 'skill',
+  /** 업데이트 8-3C: 뚝딱의 대장간 열기 ({}). 서버가 거리·공간을 확인하고 SMITH_STATE 로 답한다 */
+  SMITH_OPEN: 'smithOpen',
+  /**
+   * 업데이트 8-3C: 칼·갑옷 만들기·업그레이드 (SmithCraftMessage). 재료·등급은 서버·DB 가 확인 (클라가 보낸 값은 의도만).
+   * 결과는 보낸 사람에게만 SMITH_RESULT, 바뀐 가방은 PLAYER_DATA, 등급은 PlayerState.weaponTier/armorTier.
+   */
+  SMITH_CRAFT: 'smithCraft',
+  /**
+   * 업데이트 8-4: 복숭아·레몬 먹기 (UseItemMessage). 모험의 숲 안에서만.
+   * 회복량·쿨다운·가득 찼는지는 서버가 확인하고, 1개 차감은 DB(lf_use_consumable)가 요청 id 로 한 번만.
+   * 결과는 보낸 사람에게만 USE_ITEM_RESULT, 바뀐 가방은 PLAYER_DATA, HP·MP 는 PlayerState.
+   */
+  USE_ITEM: 'useItem',
+  /**
+   * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
+   * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
+   */
+  COIN_SHOP_BUY: 'coinShopBuy',
 } as const;
+
+/** C→S 먹기 (의도만 — 회복량은 서버가 정한다) */
+export interface UseItemMessage {
+  /** 같은 요청을 두 번 보내도 한 번만 먹게 하는 요청 id (UUID) */
+  requestId: string;
+  itemId: string;
+}
+
+/** C→S 잡화 사기 */
+export interface CoinShopBuyMessage {
+  requestId: string;
+  itemId: string;
+  quantity: number;
+}
+
+/** C→S 기술 쓰기 (의도만) */
+export interface SkillMessage {
+  skillId: SkillId;
+}
 
 /** C→S 반려동물 쓰다듬기 (반응 종류는 보내도 읽지 않는다) */
 export interface PetInteractMessage {
@@ -594,13 +657,73 @@ export const EVENT = {
   QUEST_STATE: 'questState',
   /** Stage 5-4: 퀘스트 수락·보상 결과 (QuestResultEvent) — 요청한 사람에게만 */
   QUEST_RESULT: 'questResult',
+  /** 업데이트 8-2: 오늘의 부탁 게시판과 내 진행 (DailyStateEvent) — 나에게만. 입장·사건·받기·보고 뒤, 날짜가 바뀔 때 */
+  DAILY_STATE: 'dailyState',
+  /** 업데이트 8-2: 오늘의 부탁 받기·보고 결과 (DailyResultEvent) — 요청한 사람에게만 */
+  DAILY_RESULT: 'dailyResult',
   /** 업데이트 6-1A: 내 반려동물 목록·데리고 다니는 반려동물 (MyPetsEvent) — 나에게만. 입장할 때·사거나 바꿀 때 */
   MY_PETS: 'myPets',
   /** 업데이트 6-1A: 데리고 다닐 반려동물 고르기 실패 (PetResultEvent) — 요청한 사람에게만 */
   PET_RESULT: 'petResult',
   /** 업데이트 6-1C: 반려동물 반응 (PetReactionEvent) — 그 반려동물과 같은 공간에 있는 사람들에게 */
   PET_REACTION: 'petReaction',
+  /** 업데이트 8-3B: 누군가 공격·기술을 썼다 (CombatHitEvent) — 같은 공간(모험의 숲) 사람들에게. 빗나가도 온다 (휘두르는 모습) */
+  COMBAT_HIT: 'combatHit',
+  /** 업데이트 8-3B: 몬스터가 누군가를 때렸다 (PlayerHurtEvent) — 같은 공간 사람들에게 */
+  PLAYER_HURT: 'playerHurt',
+  /** 업데이트 8-3B: 몬스터를 잡아 받은 보상 (MonsterRewardEvent) — 받은 사람에게만. 바뀐 가방은 PLAYER_DATA 로 */
+  MONSTER_REWARD: 'monsterReward',
+  /** 업데이트 8-3B: 내가 기절했다/깨어났다 (FaintEvent) — 나에게만 */
+  FAINT: 'faint',
+  /** 업데이트 8-3C: 대장간 열기 결과 (SmithStateEvent) — 연 사람에게만 */
+  SMITH_STATE: 'smithState',
+  /** 업데이트 8-3C: 만들기 결과 (SmithResultEvent) — 보낸 사람에게만 */
+  SMITH_RESULT: 'smithResult',
+  /** 업데이트 8-4: 먹기 결과 (UseItemResultEvent) — 보낸 사람에게만 */
+  USE_ITEM_RESULT: 'useItemResult',
 } as const;
+
+/** S→C 먹기 결과. 회복량은 서버가 정한 값 (바뀐 HP·MP 는 PlayerState 로도 온다) */
+export type UseItemResultEvent =
+  | { ok: true; requestId: string; itemId: string; hp: number; mp: number; gainedHp: number; gainedMp: number; message: string }
+  | { ok: false; requestId: string; itemId: string; code: string; message: string };
+
+/** S→C 공격 결과. damage·killed 는 서버가 정한 값 */
+export interface CombatHitEvent {
+  /** 공격한 사람의 연결 id */
+  attacker: string;
+  move: CombatMove;
+  targets: { monsterId: string; damage: number; killed: boolean }[];
+}
+
+/** S→C 몬스터에게 맞음 */
+export interface PlayerHurtEvent {
+  sessionId: string;
+  monsterId: string;
+  damage: number;
+  /** 맞은 뒤 남은 HP (0 = 기절) */
+  hp: number;
+}
+
+/** S→C 몬스터 보상 (DB 가 지급한 뒤) */
+export interface MonsterRewardEvent {
+  monsterId: string;
+  kind: MonsterKind;
+  coins: number;
+  /** 은색 동전 포함, 실제로 들어간 아이템 */
+  items: { itemId: string; quantity: number }[];
+  /** 도감에 처음 오른 아이템 */
+  newEntries: string[];
+  message: string;
+}
+
+/** S→C 기절 (phase 'faint': reviveAt 에 깨어남) / 깨어남 (phase 'revive': 분수 옆으로 옮겨졌다) */
+export interface FaintEvent {
+  phase: 'faint' | 'revive';
+  /** 깨어날 서버 시각까지 남은 시간 (faint 일 때) */
+  reviveInMs: number;
+  message: string;
+}
 
 /** S→C 누군가 반려동물을 쓰다듬었다 (반응은 서버가 고른 것) */
 export interface PetReactionEvent {
@@ -632,6 +755,16 @@ export type QuestResultEvent =
   | { ok: true; action: 'start' | 'claim'; questId: QuestId; reward?: number; message: string }
   | { ok: false; action: 'start' | 'claim'; code: string; message: string };
 
+/** S→C 오늘의 부탁 (게시판 4명 + 각자의 내 진행) */
+export interface DailyStateEvent {
+  state: DailyState;
+}
+
+/** S→C 오늘의 부탁 받기·보고 결과. 보상은 DB 가 지급한 값 (바뀐 가방·도토리는 PLAYER_DATA 로) */
+export type DailyResultEvent =
+  | { ok: true; action: 'start' | 'claim'; villagerId: string; templateId: DailyTemplateId; reward?: { currency: number; coins: number }; message: string }
+  | { ok: false; action: 'start' | 'claim'; villagerId: string; code: string; message: string };
+
 /** S→C 상점 열기 결과. 열 수 없으면 ok:false + 이유 */
 export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | { ok: false; reason: string };
 
@@ -640,8 +773,8 @@ export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | {
  * 성공하면 바뀐 가방·도토리는 PLAYER_DATA 로 함께 오고, 구매면 새 보관함(storage)이 여기 담긴다.
  * duplicate = 같은 요청 id 가 이미 처리되어 있었음 (두 번째로 바뀐 것은 없음).
  */
-/** 거래 결과의 종류: 판매·가구 구매·반려동물 구매 */
-export type ShopResultType = ShopTradeType | 'pet';
+/** 거래 결과의 종류: 판매·가구 구매·반려동물 구매·잡화(은색 동전, 업데이트 8-4) 구매 */
+export type ShopResultType = ShopTradeType | 'pet' | 'coin';
 
 export type ShopResultEvent =
   | {
@@ -681,7 +814,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;
@@ -708,3 +841,19 @@ export interface MyHome {
  * (없으면 "모름" — 비어 있다는 뜻이 아니다).
  */
 export type MyHomeEvent = { ok: true; created: boolean; home: MyHome; storage?: HomeStorageItem[] } | { ok: false; reason: string };
+
+// ───────────── 업데이트 8-3C: 대장간 ─────────────
+
+export interface SmithCraftMessage {
+  /** 요청 id (uuid). 같은 id 는 DB 가 한 번만 처리한다 */
+  requestId: string;
+  slot: EquipmentSlot;
+  /** 만들려는 등급 (지금 등급 + 1 이어야 함) */
+  toTier: EquipmentTier;
+}
+
+export type SmithStateEvent = { ok: true; equipment: Equipment } | { ok: false; reason: string };
+
+export type SmithResultEvent =
+  | { ok: true; requestId: string; slot: EquipmentSlot; tier: EquipmentTier; equipment: Equipment; message: string }
+  | { ok: false; requestId: string; code: string; message: string };

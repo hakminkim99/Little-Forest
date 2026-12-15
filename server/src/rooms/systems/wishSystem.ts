@@ -40,6 +40,8 @@ export interface WishHost {
   end(sessionId: string): void;
   setAction(sessionId: string, player: PlayerState, action: PlayerAction | '', ms: number): void;
   sendProgress(userId: string, progress: PlayerProgress): void;
+  /** 업데이트 8-2: 퀘스트 사건(채집·판매·낚시·소원·사냥)이 저장된 뒤 — 오늘의 부탁 상태를 다시 보낼지 정한다 */
+  afterTrackedEvent?(userId: string): void;
   saveFailed(client: Client, message: string, e: unknown): void;
 }
 
@@ -91,6 +93,7 @@ export class WishSystem {
       } satisfies ActivityResultEvent);
       // 업데이트 2: 모모의 "분수에 소원 빌기" 진행도 (나에게만)
       if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+      host.afterTrackedEvent?.(player.userId);
     } catch (e) {
       host.saveFailed(client, '동전을 던지지 못했어요. 잠시 후 다시 해 주세요.', e);
     } finally {

@@ -1,10 +1,11 @@
 import { SHOP_KEEPER_ID, petProductId, questInteraction, type PetKind, type ShopTradeType } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
-import { questPrimary } from '../quest/questActions';
+import { openDailyPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
 import { useShopStore } from './shopStore';
+import { isSmithDialogueEnd, openSmithy } from '../smith/smithActions';
 
 /** 상점 열기를 서버가 이 시간 안에 답하지 않으면 다시 누를 수 있게 되돌린다 */
 const OPEN_TIMEOUT_MS = 6000;
@@ -25,6 +26,8 @@ export function isShopDialogueEnd(): boolean {
  * - 퀘스트 창이 열려 있으면 그 창의 첫 버튼 (Stage 5-4)
  * - 마지막 줄에서 이 주민과 할 퀘스트 일(부탁·진행 상황·보상)이 있으면 퀘스트 창으로 (Stage 5-4)
  * - 포근이 대화의 마지막 줄이면 상점을 연다 (Stage 5-3)
+ * - 뚝딱 대화의 마지막 줄이면 대장간을 연다 (업데이트 8-3C)
+ * - 그 밖에 오늘 이 주민의 부탁이 있으면 오늘의 부탁 창 (업데이트 8-2. 위의 것이 있으면 대화창의 따로 버튼으로)
  */
 export function confirmDialogue(): void {
   if (useQuestStore.getState().panel) {
@@ -42,6 +45,17 @@ export function confirmDialogue(): void {
   if (isShopDialogueEnd()) {
     activity.closeDialogue();
     openShop();
+    return;
+  }
+  // 업데이트 8-3C: 뚝딱 대화의 마지막 줄이면 대장간을 연다
+  if (isSmithDialogueEnd()) {
+    activity.closeDialogue();
+    openSmithy();
+    return;
+  }
+  // 업데이트 8-2: 오늘의 부탁
+  if (d.index + 1 >= d.lines.length && openDailyPanel(d.villagerId)) {
+    activity.closeDialogue();
     return;
   }
   activity.advanceDialogue();
@@ -72,7 +86,7 @@ export function closeShop(): void {
   useUiStore.getState().setShopOpen(false);
 }
 
-function newRequestId(): string {
+export function newRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // 오래된 브라우저: RFC 4122 v4 모양으로
   const b = new Uint8Array(16);
@@ -109,6 +123,22 @@ export function buyPet(kind: PetKind): boolean {
   const requestId = newRequestId();
   shop.beginTrade({ requestId, type: 'pet', productId: petProductId(kind), quantity: 1 });
   if (!getVillageConnection()?.petBuy({ requestId, kind })) {
+    shop.abortTrade('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
+    return false;
+  }
+  return true;
+}
+
+/**
+ * 업데이트 8-4: 잡화 🪙 — 은색 동전으로 복숭아·레몬·씨앗 사기. 요청 id·아이템·수량만 보낸다.
+ * 결과는 SHOP_RESULT(type 'coin'), 바뀐 가방은 PLAYER_DATA 로 온다.
+ */
+export function buyWithCoins(itemId: string, quantity: number): boolean {
+  const shop = useShopStore.getState();
+  if (shop.status !== 'open' || shop.pending) return false;
+  const requestId = newRequestId();
+  shop.beginTrade({ requestId, type: 'coin', productId: itemId, quantity });
+  if (!getVillageConnection()?.coinShopBuy({ requestId, itemId, quantity })) {
     shop.abortTrade('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
     return false;
   }

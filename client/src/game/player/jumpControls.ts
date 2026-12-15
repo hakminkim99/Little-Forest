@@ -20,7 +20,7 @@ export function currentSpaceContext(): SpaceKeyContext {
     dialogueOpen: Boolean(activity.dialogue) || Boolean(useQuestStore.getState().panel),
     fishingTarget: Boolean(ui.interactTarget?.id.startsWith('fish:')),
     fishingActive: activity.fishing !== 'idle',
-    uiBlocking: ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.shopOpen,
+    uiBlocking: ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen,
   };
 }
 
@@ -41,7 +41,7 @@ export function useJumpAllowed(): boolean {
   const dialogueOpen = talking || questOpen;
   const fishingActive = useActivityStore((s) => s.fishing !== 'idle');
   const fishingTarget = useUiStore((s) => Boolean(s.interactTarget?.id.startsWith('fish:')));
-  const uiBlocking = useUiStore((s) => s.menuOpen || s.adminOpen || s.bagOpen || s.questJournalOpen || s.shopOpen);
+  const uiBlocking = useUiStore((s) => s.menuOpen || s.adminOpen || s.bagOpen || s.questJournalOpen || s.minimapOpen || s.shopOpen || s.smithOpen);
   // 가구에 앉거나 누워 있는 동안에는 점프 버튼을 끈다
   const seated = useNetworkStore((s) => Boolean(s.players.find((p) => p.isSelf)?.furnitureAction));
   if (seated) return false;

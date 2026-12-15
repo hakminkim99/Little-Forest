@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from 'react';
+import { EQUIPMENT_TIERS, SLOT_EMOJI, SMITH_MAX_MESSAGE, SMITH_SHORT_MESSAGE, type EquipmentSlot } from '@little-forest/shared';
+import { useNetworkStore } from '../net/networkStore';
+import { useProgressStore } from '../progress/progressStore';
+import { useGear } from '../game/combat/combatStore';
+import { craftEquipment } from '../smith/smithActions';
+import { smithyCard } from '../smith/smithModel';
+import { useSmithStore } from '../smith/smithStore';
+
+const TABS: readonly [EquipmentSlot, string][] = [
+  ['weapon', '칼 🗡️'],
+  ['armor', '갑옷 🛡️'],
+];
+
+const HINT = '…필요한 걸 가져오면 만들어 주지. 아래 단계 장비는 녹여서 다시 쓴다. 흠.';
+
+/**
+ * 업데이트 8-3C 뚝딱의 대장간 창 (ShopPanel 모양).
+ * 지금 장비는 방 상태(서버 값), 재료 가진 수는 가방(서버 값). 버튼을 누르면 서버 답이 올 때까지 잠긴다.
+ */
+export function SmithyPanel({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<EquipmentSlot>('weapon');
+  const online = useNetworkStore((s) => s.status === 'connected');
+  const selfId = useNetworkStore((s) => s.selfSessionId);
+  const gear = useGear(selfId);
+  const inventory = useProgressStore((s) => s.progress?.inventory ?? null);
+  const pending = useSmithStore((s) => s.pending);
+  const notice = useSmithStore((s) => s.notice);
+  const sparkle = useSmithStore((s) => s.sparkle);
+  const have = (id: string) => inventory?.find((i) => i.itemId === id)?.quantity ?? 0;
+  const tier = tab === 'weapon' ? gear.weapon : gear.armor;
+  const card = smithyCard(tab, tier, have);
+  const disabled = !online || !!pending || inventory === null;
+
+  return (
+    <div className="menu-backdrop" onClick={onClose}>
+      <div className="hud-card admin-panel shop-panel smithy-panel" role="dialog" aria-modal="true" aria-label="대장간" onClick={(e) => e.stopPropagation()}>
+        <header className="admin-head">
+          <div className="shop-title">
+            <h2>🔨 대장간</h2>
+            <span className="shop-keeper">🦫 뚝딱</span>
+          </div>
+          <span className="bag-currency" title="은색 동전">
+            🪙 {inventory === null ? '–' : have('silver_coin').toLocaleString('ko-KR')}
+          </span>
+          <button type="button" className="message-close" onClick={onClose} aria-label="닫기">
+            ✕
+          </button>
+        </header>
+        {!online && <div className="gate-notice error">연결이 끊겨 있어요. 다시 연결되면 만들 수 있어요.</div>}
+        <div className="gate-tabs" role="tablist">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className={`smithy-current${sparkle?.slot === tab ? ' sparkle' : ''}`} key={sparkle?.slot === tab ? sparkle.at : 'still'}>
+          <span className="smithy-icon" style={{ background: EQUIPMENT_TIERS[tier].color }} aria-hidden>
+            {SLOT_EMOJI[tab]}
+          </span>
+          <div className="bag-row-main">
+            <span className="smithy-label">지금</span>
+            <span className="bag-name">{card.name}</span>
+            <span className="bag-qty">{card.statsText}</span>
+          </div>
+          {sparkle?.slot === tab && <Sparkles />}
+        </div>
+
+        {card.next ? (
+          <div className="smithy-next">
+            <div className="smithy-next-head">
+              <span className="smithy-icon small" style={{ background: EQUIPMENT_TIERS[card.next.toTier].color }} aria-hidden>
+                {SLOT_EMOJI[tab]}
+              </span>
+              <span className="bag-name">다음 단계 · {card.next.name}</span>
+            </div>
+            <ul className="smithy-stats">
+              {card.next.stats.map((s) => (
+                <li key={s.label}>
+                  {s.label} {s.from} → <b>{s.to}</b>
+                </li>
+              ))}
+            </ul>
+            <ul className="smithy-costs" aria-label="필요한 것">
+              {card.next.consumes && (
+                <li className="smithy-cost ok">
+                  <span aria-hidden>{SLOT_EMOJI[tab]}</span> {card.next.consumes} <span className="smithy-cost-note">(재료로 써요)</span>
+                </li>
+              )}
+              {card.next.costs.map((c) => (
+                <li key={c.itemId} className={`smithy-cost${c.enough ? ' ok' : ' short'}`}>
+                  <span aria-hidden>{c.emoji}</span> {c.name}
+                  <span className="smithy-cost-count">
+                    {inventory === null ? '?' : c.have} / {c.quantity}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="small-button shop-action smithy-action"
+              disabled={disabled || !card.next.canCraft}
+              onClick={() => craftEquipment(tab, card.next!.toTier)}
+            >
+              {pending?.slot === tab ? '뚝딱뚝딱…' : card.next.canCraft ? `🔨 ${card.next.action}` : `🔒 ${card.next.action}`}
+            </button>
+            {!card.next.canCraft && <p className="smithy-short">{SMITH_SHORT_MESSAGE}</p>}
+          </div>
+        ) : (
+          <div className="smithy-next smithy-max">{SMITH_MAX_MESSAGE}</div>
+        )}
+
+        <p className={`shop-notice${notice ? (notice.ok ? ' ok' : ' error') : ''}`} aria-live="polite">
+          {pending ? '뚝딱이 망치질하는 중이에요… 🔨' : (notice?.text ?? HINT)}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** 성공 반짝 (CSS 애니메이션, 1.2초 뒤 사라짐) */
+function Sparkles() {
+  const [on, setOn] = useState(true);
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    t.current = setTimeout(() => setOn(false), 1200);
+    return () => {
+      if (t.current) clearTimeout(t.current);
+    };
+  }, []);
+  if (!on) return null;
+  return (
+    <span className="smithy-sparkles" aria-hidden>
+      ✨<span>✨</span>
+      <span>✨</span>
+    </span>
+  );
+}

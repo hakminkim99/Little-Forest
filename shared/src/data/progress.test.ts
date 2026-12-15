@@ -7,6 +7,7 @@ import {
   MAX_PLACED_DECORATIONS,
   WELCOME_MESSAGE_MAX_LENGTH,
   checkDecorationSpot,
+  resolveMinimapOn,
   sanitizePlayerSettings,
   sanitizeVillageSettings,
 } from './progress';
@@ -35,6 +36,22 @@ describe('개인 설정 검사', () => {
     expect(sanitizePlayerSettings({ mutedUserIds: ['x'] })).toBeNull();
     expect(sanitizePlayerSettings({ chatOpen: 'yes' })).toBeNull();
     expect(sanitizePlayerSettings({ mutedUserIds: Array(MAX_MUTED_USERS + 1).fill(UID) })).toBeNull();
+  });
+});
+
+describe('미니맵 보기 설정 (업데이트 8-1)', () => {
+  it('저장한 적이 없으면 켜짐, 저장하면 그 값을 남긴다', () => {
+    expect(resolveMinimapOn({})).toBe(true);
+    expect(sanitizePlayerSettings({})).not.toHaveProperty('minimapOn');
+    const off = sanitizePlayerSettings({ minimapOn: false })!;
+    expect(off.minimapOn).toBe(false);
+    expect(resolveMinimapOn(off)).toBe(false);
+    expect(resolveMinimapOn(sanitizePlayerSettings({ minimapOn: true })!)).toBe(true);
+  });
+
+  it('true/false 가 아니면 거절', () => {
+    expect(sanitizePlayerSettings({ minimapOn: 'yes' })).toBeNull();
+    expect(sanitizePlayerSettings({ minimapOn: 1 })).toBeNull();
   });
 });
 

@@ -7,6 +7,11 @@
  */
 import { chopTargetOf, setChoppingTrees } from '../game/world/props/chopState';
 import { Client, type Room } from '@colyseus/sdk';
+import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
+import { clearCombatFx, receiveHit, receiveHurt, receiveReward } from '../game/combat/combatFx';
+import { useCombatStore } from '../game/combat/combatStore';
+import { receiveEatResult } from '../game/combat/eatResult';
+import { useSmithStore } from '../smith/smithStore';
 import {
   CLOSE_CODES,
   EVENT,
@@ -19,8 +24,19 @@ import {
   isPlayerAction,
   isSpecies,
   isVillagerId,
+  isMonsterKind,
+  MONSTER_STATES,
+  type MonsterStateName,
+  type CombatHitEvent,
+  type FaintEvent,
+  type MonsterRewardEvent,
+  type PlayerHurtEvent,
+  type SkillId,
+  getCollectible,
   type ActivityResultEvent,
   type QuestResultEvent,
+  type DailyResultEvent,
+  type DailyStateEvent,
   type QuestStateEvent,
   type ShopResultEvent,
   type MyPetsEvent,
@@ -58,6 +74,14 @@ import {
   type HomeVisitResultEvent,
   type VisitHomeEvent,
   type VillageInfoEvent,
+  toEquipmentTier,
+  type Equipment,
+  type SmithCraftMessage,
+  type UseItemMessage,
+  type UseItemResultEvent,
+  type CoinShopBuyMessage,
+  type SmithResultEvent,
+  type SmithStateEvent,
 } from '@little-forest/shared';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
@@ -102,6 +126,14 @@ interface PlayerView {
   furnitureSpot?: number;
   /** 업데이트 6-1B: 데리고 다니는 반려동물 ('' = 없음) */
   pet?: string;
+  /** 업데이트 8-3B: 체력·마력 (서버만 바꾼다) */
+  hp?: number;
+  maxHp?: number;
+  mp?: number;
+  maxMp?: number;
+  /** 업데이트 8-3C: 칼·갑옷 등급 (서버만 바꾼다) */
+  weaponTier?: number;
+  armorTier?: number;
 }
 interface VillagerStateView {
   id: string;
@@ -120,6 +152,17 @@ interface GardenPlotStateView {
   wateredAt: number;
   plantedAt: number;
 }
+interface MonsterStateView {
+  id: string;
+  kind: string;
+  x: number;
+  z: number;
+  rotY: number;
+  hp: number;
+  maxHp: number;
+  state: string;
+  seq: number;
+}
 type MapView<T> = Map<string, T> & { forEach(cb: (v: T, key: string) => void): void };
 interface VillageView {
   players: Map<string, PlayerView> & { forEach(cb: (p: PlayerView, key: string) => void): void };
@@ -127,6 +170,8 @@ interface VillageView {
   garden?: MapView<GardenPlotStateView>;
   /** 지금 사라져 있는 채집 장소 (spotId → true, 마을 공유) */
   gatherDepleted?: MapView<boolean>;
+  /** 업데이트 8-3A: 모험의 숲 몬스터 */
+  monsters?: MapView<MonsterStateView>;
   decorations?: Map<string, PlacedDecoration> & { forEach(cb: (d: PlacedDecoration, key: string) => void): void };
 }
 
@@ -166,6 +211,9 @@ export class VillageConnection {
   private freshJoin = false;
   private pendingSelf: SelfUpdate | null = null;
   private playersKey = '';
+  /** 업데이트 8-3B: 체력·마력이 바뀌었을 때만 store 갱신 */
+  private vitalsKey = '';
+  private gearKey = '';
   private decorationsKey = '';
   private villagersKey = '';
   private gardenKey = '';
@@ -312,6 +360,16 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.SHOP_OPEN, {});
   }
 
+  /** 업데이트 8-3C: 뚝딱의 대장간 열기 (서버가 거리·공간을 확인하고 SMITH_STATE 로 답한다) */
+  smithOpen(): boolean {
+    return this.sendIfConnected(MESSAGE.SMITH_OPEN, {});
+  }
+
+  /** 업데이트 8-3C: 장비 만들기·업그레이드 (요청 id·칸·등급만. 재료는 서버·DB 가 확인) */
+  smithCraft(msg: SmithCraftMessage): boolean {
+    return this.sendIfConnected(MESSAGE.SMITH_CRAFT, msg);
+  }
+
   /** Stage 5-4: 퀘스트 수락 (주민 id 만) */
   questStart(villagerId: string): boolean {
     return this.sendIfConnected(MESSAGE.QUEST_START, { villagerId });
@@ -320,6 +378,16 @@ export class VillageConnection {
   /** Stage 5-4: 퀘스트 보상 받기 (주민 id 만) */
   questClaim(villagerId: string): boolean {
     return this.sendIfConnected(MESSAGE.QUEST_CLAIM, { villagerId });
+  }
+
+  /** 업데이트 8-2: 오늘의 부탁 받기 (주민 id 만 — 어떤 부탁인지는 서버가 정한다) */
+  dailyStart(villagerId: string): boolean {
+    return this.sendIfConnected(MESSAGE.DAILY_START, { villagerId });
+  }
+
+  /** 업데이트 8-2: 오늘의 부탁 보고하기 (주민 id 만) */
+  dailyClaim(villagerId: string): boolean {
+    return this.sendIfConnected(MESSAGE.DAILY_CLAIM, { villagerId });
   }
 
   /** Stage 5-3: 거래 요청. 상품 id·종류·수량·요청 id 만 보낸다 (가격·잔액은 서버가 정한다) */
@@ -342,8 +410,19 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.PET_INTERACT, { targetSessionId } satisfies PetInteractMessage);
   }
 
-  garden(plotId: string, action: 'plant' | 'water' | 'harvest'): boolean {
-    return this.sendIfConnected(MESSAGE.GARDEN, { plotId, action });
+  /** 텃밭. 업데이트 8-4: 심을 때 씨앗을 고를 수 있다 (없으면 꽃씨 — 작물은 서버가 정한다) */
+  garden(plotId: string, action: 'plant' | 'water' | 'harvest', seedId?: string): boolean {
+    return this.sendIfConnected(MESSAGE.GARDEN, seedId ? { plotId, action, seedId } : { plotId, action });
+  }
+
+  /** 업데이트 8-4: 복숭아·레몬 먹기 (의도만 — 회복량·쿨다운·가득 찼는지는 서버가 정한다) */
+  useItem(msg: UseItemMessage): boolean {
+    return this.sendIfConnected(MESSAGE.USE_ITEM, msg);
+  }
+
+  /** 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (요청 id·아이템·수량만. 가격은 서버·DB) */
+  coinShopBuy(msg: CoinShopBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.COIN_SHOP_BUY, msg);
   }
 
   /** 집에 들어가기 요청 (문 앞인지·어떤 건물인지는 서버가 확인하고 SPACE_RESULT 로 답한다) */
@@ -371,6 +450,25 @@ export class VillageConnection {
 
   exitMine(): boolean {
     return this.sendIfConnected(MESSAGE.EXIT_MINE);
+  }
+
+  /** 업데이트 8-3A: 모험의 숲에 들어가기 / 마을로 나가기 요청 (입구·출구 앞인지는 서버가 확인한다) */
+  enterAdventure(): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_ADVENTURE);
+  }
+
+  exitAdventure(): boolean {
+    return this.sendIfConnected(MESSAGE.EXIT_ADVENTURE);
+  }
+
+  /** 업데이트 8-3B: 기본 공격 (의도만 — 대상·데미지·쿨다운은 서버가 정한다) */
+  attack(): boolean {
+    return this.sendIfConnected(MESSAGE.ATTACK);
+  }
+
+  /** 업데이트 8-3B: 기술 (MP·쿨다운은 서버가 확인) */
+  skill(skillId: SkillId): boolean {
+    return this.sendIfConnected(MESSAGE.SKILL, { skillId });
   }
 
   /** 가구의 몇 번 자리에 앉기·눕기 요청 (위치·방향·높이는 서버가 공용 가구 데이터로 정한다) */
@@ -474,12 +572,22 @@ export class VillageConnection {
     }
     this.buffers.clear();
     this.clearJumps();
+    clearMonsters();
+    clearCombatFx();
+    this.vitalsKey = '';
+    this.gearKey = '';
+    useCombatStore.getState().setVitals(null, {});
+    useCombatStore.getState().setGear({});
+    useCombatStore.getState().setFaint(null);
     this.stopPing();
     useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, selfSpace: '', pingMs: null });
     useSocialStore.getState().clear();
     useProgressStore.getState().reset();
     useActivityStore.getState().reset();
     useShopStore.getState().reset();
+    // 업데이트 8-3C: 대장간 창은 연결이 바뀌면 닫는다 (거리·장비를 새 연결에서 다시 확인)
+    useSmithStore.getState().close();
+    useUiStore.getState().setSmithOpen(false);
     usePetStore.getState().reset();
     usePetReactionStore.getState().reset();
     useQuestStore.getState().reset();
@@ -637,6 +745,12 @@ export class VillageConnection {
     room.onMessage(EVENT.QUEST_RESULT, (event: QuestResultEvent) => {
       useQuestStore.getState().receiveResult(event);
     });
+    room.onMessage(EVENT.DAILY_STATE, (event: DailyStateEvent) => {
+      useQuestStore.getState().receiveDaily(event.state);
+    });
+    room.onMessage(EVENT.DAILY_RESULT, (event: DailyResultEvent) => {
+      useQuestStore.getState().receiveDailyResult(event);
+    });
     room.onMessage(EVENT.SHOP_STATE, (event: ShopStateEvent) => {
       const r = useShopStore.getState().receiveState(event);
       if (r.ok) useUiStore.getState().setShopOpen(true);
@@ -646,6 +760,15 @@ export class VillageConnection {
       if (!useShopStore.getState().receiveResult(event)) return;
       // 산 가구는 집 꾸미기 보관함에도 바로 보이게 (서버가 보낸 최신 보관함 그대로)
       if (event.ok && event.storage) useHomeStore.setState({ storage: event.storage, storageMissing: false });
+    });
+    // 업데이트 8-3C: 대장간
+    room.onMessage(EVENT.SMITH_STATE, (event: SmithStateEvent) => {
+      const r = useSmithStore.getState().receiveState(event);
+      if (r.ok) useUiStore.getState().setSmithOpen(true);
+      else if (r.reason) useUiStore.getState().setMessage({ sourceId: 'villager:ttukttak', title: '🔨 대장간', text: r.reason });
+    });
+    room.onMessage(EVENT.SMITH_RESULT, (event: SmithResultEvent) => {
+      useSmithStore.getState().receiveResult(event);
     });
     // 업데이트 6-1A: 내 반려동물 (나에게만)
     room.onMessage(EVENT.MY_PETS, (event: MyPetsEvent) => {
@@ -663,6 +786,37 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.GATHER_STATE, (event: GatherStateEvent) => {
       useActivityStore.getState().receiveGatherState(event.serverNow);
+    });
+    // ── 업데이트 8-3B: 전투 (숫자·보상은 서버가 정한 값 그대로 그린다) ──
+    room.onMessage(EVENT.COMBAT_HIT, (event: CombatHitEvent) => {
+      receiveHit(event, room.sessionId, performance.now());
+    });
+    room.onMessage(EVENT.PLAYER_HURT, (event: PlayerHurtEvent) => {
+      receiveHurt(event, room.sessionId, performance.now());
+    });
+    room.onMessage(EVENT.MONSTER_REWARD, (event: MonsterRewardEvent) => {
+      receiveReward(event, performance.now());
+      const drops = event.items
+        .filter((i) => i.itemId !== 'silver_coin')
+        .map((i) => {
+          const def = getCollectible(i.itemId);
+          return def ? `${def.emoji} ${def.name} +${i.quantity}` : '';
+        })
+        .filter(Boolean);
+      useSocialStore.getState().toast([event.message, ...drops].join(' · '));
+    });
+    // 업데이트 8-4: 먹기 결과 (HP·MP 는 방 상태로도 온다)
+    room.onMessage(EVENT.USE_ITEM_RESULT, (event: UseItemResultEvent) => {
+      receiveEatResult(event);
+    });
+    room.onMessage(EVENT.FAINT, (event: FaintEvent) => {
+      const combat = useCombatStore.getState();
+      if (event.phase === 'faint') {
+        combat.setFaint(performance.now() + event.reviveInMs);
+      } else {
+        combat.setFaint(null);
+        useSocialStore.getState().toast(event.message);
+      }
     });
     // 집 입장·퇴장 결과 (화면 전환이 기다리고 있다)
     room.onMessage(EVENT.SPACE_RESULT, (event: SpaceResultEvent) => {
@@ -714,6 +868,71 @@ export class VillageConnection {
     if (key !== this.villagersKey) {
       this.villagersKey = key;
       useActivityStore.getState().setVillagers(views);
+    }
+  }
+
+  /** 업데이트 8-3A: 몬스터 — 위치·체력·상태는 매 프레임 쓰는 값이라 모듈 변수(monsterTargets)로 */
+  /** 업데이트 8-3B: 체력·마력 (바뀌었을 때만 store 로) */
+  private readVitals(state: VillageView, selfId: string): void {
+    let self: { hp: number; maxHp: number; mp: number; maxMp: number } | null = null;
+    const others: Record<string, { hp: number; maxHp: number }> = {};
+    const parts: string[] = [];
+    state.players.forEach((p, sessionId) => {
+      const hp = p.hp ?? 0;
+      const maxHp = p.maxHp ?? 0;
+      if (maxHp <= 0) return;
+      if (sessionId === selfId) {
+        self = { hp, maxHp, mp: p.mp ?? 0, maxMp: p.maxMp ?? 0 };
+        parts.push(`s${hp}/${maxHp}/${p.mp}/${p.maxMp}`);
+      } else {
+        others[sessionId] = { hp, maxHp };
+        parts.push(`${sessionId}:${hp}/${maxHp}`);
+      }
+    });
+    const key = parts.join(',');
+    if (key !== this.vitalsKey) {
+      this.vitalsKey = key;
+      useCombatStore.getState().setVitals(self, others);
+    }
+    // 업데이트 8-3C: 장비 등급 (나 포함, 바뀌었을 때만)
+    const gear: Record<string, Equipment> = {};
+    const gearParts: string[] = [];
+    state.players.forEach((p, sessionId) => {
+      const weapon = toEquipmentTier(p.weaponTier);
+      const armor = toEquipmentTier(p.armorTier);
+      if (weapon === 0 && armor === 0) return;
+      gear[sessionId] = { weapon, armor };
+      gearParts.push(`${sessionId}:${weapon}/${armor}`);
+    });
+    const gearKey = gearParts.join(',');
+    if (gearKey !== this.gearKey) {
+      this.gearKey = gearKey;
+      useCombatStore.getState().setGear(gear);
+    }
+  }
+
+  private readMonsters(state: VillageView): void {
+    if (!state.monsters) return;
+    const seen = new Set<string>();
+    state.monsters.forEach((m) => {
+      if (!isMonsterKind(m.kind)) return;
+      seen.add(m.id);
+      monsterTargets.set(m.id, {
+        kind: m.kind,
+        x: m.x,
+        z: m.z,
+        rotY: m.rotY,
+        hp: m.hp,
+        maxHp: m.maxHp,
+        state: (MONSTER_STATES as readonly string[]).includes(m.state) ? (m.state as MonsterStateName) : 'idle',
+        seq: m.seq,
+      });
+    });
+    for (const id of [...monsterTargets.keys()]) {
+      if (!seen.has(id)) {
+        monsterTargets.delete(id);
+        monsterShown.delete(id);
+      }
     }
   }
 
@@ -791,7 +1010,7 @@ export class VillageConnection {
     const now = performance.now();
     this.jitter.push(now);
     const list: NetPlayer[] = [];
-    // 업데이트 8: 도끼질하는 사람이 베고 있는 나무 (화면에서 그 나무를 흔든다)
+    // 업데이트 7+: 도끼질하는 사람이 베고 있는 나무 (화면에서 그 나무를 흔든다)
     const chopping: string[] = [];
 
     state.players.forEach((p, sessionId) => {
@@ -865,7 +1084,9 @@ export class VillageConnection {
     }
 
     setChoppingTrees(chopping);
+    this.readVitals(state, room.sessionId);
     this.readVillagers(state);
+    this.readMonsters(state);
     this.readGarden(state);
     this.readGatherDepleted(state);
 

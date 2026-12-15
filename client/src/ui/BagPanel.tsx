@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  EQUIPMENT_TIERS,
   COLLECTIBLES,
   CURRENCY,
   DECORATIONS,
@@ -7,7 +8,10 @@ import {
   checkDecorationSpot,
   getCollectible,
   getDecoration,
+  isAdventureSpace,
+  isConsumableId,
 } from '@little-forest/shared';
+import { tryEat } from '../game/combat/combatActions';
 import { localPose } from '../game/interaction/interactables';
 import { getVillageConnection } from '../net/villageConnection';
 import { useNetworkStore } from '../net/networkStore';
@@ -15,6 +19,8 @@ import { useProgressStore } from '../progress/progressStore';
 import { useSocialStore } from '../social/socialStore';
 import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
 import { splitBagSections } from './bagSections';
+import { useGear } from '../game/combat/combatStore';
+import { equipmentSummary } from '../smith/smithModel';
 import { setActivePet } from '../pets/petActions';
 import { usePetStore } from '../pets/petStore';
 
@@ -38,9 +44,15 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
       <div className="hud-card admin-panel bag-panel" role="dialog" aria-modal="true" aria-label="가방" onClick={(e) => e.stopPropagation()}>
         <header className="admin-head">
           <h2>🎒 가방</h2>
+          {/* 업데이트 8-3B: 도토리·은색 동전 두 줄 */}
+          <div className="bag-money">
           <span className="bag-currency" title={CURRENCY.name}>
             {CURRENCY.emoji} {progress ? progress.currency.toLocaleString('ko-KR') : '–'} {CURRENCY.name}
           </span>
+          <span className="bag-currency" title="은색 동전">
+            🪙 {progress ? (progress.inventory.find((i) => i.itemId === 'silver_coin')?.quantity ?? 0).toLocaleString('ko-KR') : '–'} 은색 동전
+          </span>
+          </div>
           <button type="button" className="message-close" onClick={onClose} aria-label="닫기">
             ✕
           </button>
@@ -91,11 +103,18 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
 
 function BagTab() {
   const inventory = useProgressStore((s) => s.progress?.inventory ?? []);
-  if (inventory.length === 0) return <p className="admin-empty">가방이 비어 있어요. 꽃을 따거나 연못에서 낚시해 보세요!</p>;
+  if (inventory.length === 0)
+    return (
+      <>
+        <EquipmentSection />
+        <p className="admin-empty">가방이 비어 있어요. 꽃을 따거나 연못에서 낚시해 보세요!</p>
+      </>
+    );
   // 업데이트 3-C: 광석은 아래 '⛏️ 광석' 구역에 따로 모은다 (없으면 구역을 그리지 않음)
   const { items, ores } = splitBagSections(inventory);
   return (
     <>
+      <EquipmentSection />
       {items.length > 0 && <BagGrid items={items} />}
       {ores.length > 0 && (
         <section className="bag-section" aria-label="광석">
@@ -107,11 +126,45 @@ function BagTab() {
   );
 }
 
+/** 업데이트 8-3C: 가방 맨 위 '장비' 구역 — 지금 칼·갑옷과 능력치 (방 상태의 서버 값) */
+function EquipmentSection() {
+  const selfId = useNetworkStore((s) => s.selfSessionId);
+  const gear = useGear(selfId);
+  const sum = equipmentSummary(gear);
+  return (
+    <section className="bag-equipment" aria-label="장비">
+      <h3 className="bag-equipment-title">⚔️ 장비</h3>
+      <div className="bag-equipment-rows">
+        <span className="bag-equipment-item">
+          <span className="smithy-icon small" style={{ background: EQUIPMENT_TIERS[gear.weapon].color }} aria-hidden>
+            🗡️
+          </span>
+          {sum.weapon}
+        </span>
+        <span className="bag-equipment-item">
+          <span className="smithy-icon small" style={{ background: EQUIPMENT_TIERS[gear.armor].color }} aria-hidden>
+            🛡️
+          </span>
+          {sum.armor}
+        </span>
+      </div>
+      <span className="bag-equipment-stats">
+        공격력 {sum.attack} · 최대 HP {sum.maxHp} · 방어력 {sum.defense}
+        {gear.weapon === 0 && gear.armor === 0 && ' — 광산 남쪽 대장간의 뚝딱에게 장비를 만들어 달라고 해 보세요'}
+      </span>
+    </section>
+  );
+}
+
 function BagGrid({ items }: { items: readonly { itemId: string; quantity: number }[] }) {
+  // 업데이트 8-4: 모험의 숲에서는 복숭아·레몬에 "먹기" 버튼
+  const inForest = useNetworkStore((s) => isAdventureSpace(s.selfSpace));
+  const online = useNetworkStore((s) => s.status === 'connected');
   return (
     <ul className="bag-grid">
       {items.map((it) => {
         const def = getCollectible(it.itemId);
+        const id = it.itemId;
         return (
           <li key={it.itemId} className="bag-slot" title={def?.description}>
             <span className="bag-emoji" aria-hidden>
@@ -119,6 +172,11 @@ function BagGrid({ items }: { items: readonly { itemId: string; quantity: number
             </span>
             <span className="bag-name">{def?.name ?? it.itemId}</span>
             <span className="bag-qty">×{it.quantity}</span>
+            {inForest && isConsumableId(id) && (
+              <button type="button" className="bag-eat" disabled={!online} onClick={() => tryEat(id, { fromBag: true })}>
+                먹기
+              </button>
+            )}
           </li>
         );
       })}

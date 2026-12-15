@@ -1,5 +1,5 @@
 import { Component, useEffect, type ReactNode } from 'react';
-import { EMOTES, decideSpaceAction, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
+import { EMOTES, decideSpaceAction, isAdventureSpace, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { focusChat } from '../ui/ChatWindow';
 import { sendEmote } from '../ui/EmotePalette';
@@ -7,7 +7,10 @@ import { GameCanvas } from './GameCanvas';
 import { Hud } from '../ui/Hud';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 import { ScreenFade } from '../ui/ScreenFade';
-import { attachKeyboard, onKeyPress } from '../input/keyboardInput';
+import { attachKeyboard, onKeyPress, setCombatKeyHandler } from '../input/keyboardInput';
+import { combatKey, digitKeyAction } from './combat/combatInput';
+import { tryCombat, tryEat } from './combat/combatActions';
+import { useNetworkStore } from '../net/networkStore';
 import { useUiStore } from '../store/uiStore';
 import { interactWithCurrentTarget } from './interaction/interactables';
 import { acquireVillageConnection, releaseVillageConnection } from '../net/villageConnection';
@@ -20,9 +23,11 @@ import { applyMusicSettings, setMusicPhase, startMusic, stopMusic } from '../sou
 import { useTimeModeStore } from '../settings/timeModeStore';
 import { escapeGuestPanel } from '../net/homeInviteSync';
 import { closeShop, confirmDialogue } from '../shop/shopActions';
+import { closeSmithy } from '../smith/smithActions';
 import { closeQuestPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
 import { handleQuestJournalKey } from '../quest/questJournal';
+import { handleMinimapKey } from './minimap/minimapKeys';
 
 interface GameScreenProps {
   userId: string;
@@ -76,6 +81,17 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
     };
   }, []);
 
+  // 업데이트 8-3B: 모험의 숲에서 J = 공격, Shift = 회오리 베기 (누르는 순간 한 번, 창이 열려 있으면 tryCombat 이 무시)
+  useEffect(() => {
+    setCombatKeyHandler((code, info) => {
+      const move = combatKey(code, { inAdventure: isAdventureSpace(useNetworkStore.getState().selfSpace), ...info });
+      if (!move) return false;
+      tryCombat(move);
+      return true;
+    });
+    return () => setCombatKeyHandler(null);
+  }, []);
+
   useEffect(
     () =>
       onKeyPress((code) => {
@@ -111,9 +127,21 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           if (code === 'Escape') closeShop();
           return;
         }
+        // 업데이트 8-3C 대장간: 열려 있으면 Esc 로 닫기만
+        if (ui.smithOpen) {
+          if (code === 'Escape') closeSmithy();
+          return;
+        }
+        // 업데이트 8-4 텃밭 씨앗 고르기: 열려 있으면 Esc 로 닫기만
+        if (ui.seedPickerPlot) {
+          if (code === 'Escape') ui.setSeedPickerPlot(null);
+          return;
+        }
         // 업데이트 6-2 퀘스트 일지: 열려 있으면 Q·Esc 로 닫기만, 닫혀 있으면 Q 로 열기
         // (다른 창·대화·가구 편집 중에는 열지 않는다. 편집 중 Q 는 keyboardInput 의 가로채기가 먼저 받아 회전만 한다)
         if (handleQuestJournalKey(code)) return;
+        // 업데이트 8-1 미니맵: 크게 보는 중이면 M·Esc 로 닫기만, 아니면 M 으로 크게 보기
+        if (handleMinimapKey(code)) return;
         // 가방: B 로 열고 닫기, 열려 있으면 Esc 로 닫기
         if (ui.bagOpen) {
           if (code === 'Escape' || code === 'KeyB') ui.setBagOpen(false);
@@ -134,8 +162,10 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
         } else if (code === 'KeyE' && !ui.menuOpen) {
           interactWithCurrentTarget();
         } else if (/^(Digit|Numpad)[1-7]$/.test(code) && !ui.menuOpen) {
-          // 감정 표현 (오른쪽 아래 😊 버튼과 같은 순서)
-          sendEmote(EMOTES[Number(code.slice(-1)) - 1]);
+          // 업데이트 8-4: 모험의 숲에서는 1 = 복숭아, 2 = 레몬. 그 밖(그리고 숲의 3~7)은 감정 표현 (😊 버튼과 같은 순서)
+          const digit = digitKeyAction(code, isAdventureSpace(useNetworkStore.getState().selfSpace));
+          if (digit && 'eat' in digit) tryEat(digit.eat);
+          else if (digit) sendEmote(EMOTES[digit.emote]);
         } else if ((code === 'Enter' || code === 'NumpadEnter') && !ui.menuOpen) {
           focusChat();
         } else if (code === 'KeyC' && import.meta.env.DEV) {
@@ -154,8 +184,10 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       ui.setMessage(null);
       ui.setInteractTarget(null);
       ui.setAdminOpen(false);
+      ui.setSeedPickerPlot(null);
       ui.setBagOpen(false);
       ui.closeQuestJournal();
+      ui.setMinimapOpen(false);
       closeShop();
       closeQuestPanel();
       ui.setSceneReady(false);

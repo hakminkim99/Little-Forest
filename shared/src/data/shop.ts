@@ -59,6 +59,26 @@ export const FURNITURE_PRICES: Record<HomeFurnitureKind, number> = {
   bed: 120,
 };
 
+/**
+ * 업데이트 8-4: 포근이 잡화점 — 은색 동전 🪙(가방 아이템 silver_coin)으로 사는 물건 (개당 동전).
+ * 도토리 가격표(SELL_PRICES·FURNITURE_PRICES)와 섞지 않는다. DB 의 public.coin_shop_products
+ * (supabase/migrations/20261226000000_peach_lemon.sql)와 정확히 같아야 한다 (테스트로 확인).
+ */
+export const COIN_SHOP_PRICES = {
+  peach: 3,
+  lemon: 3,
+  peach_seed: 2,
+  lemon_seed: 2,
+} as const satisfies Partial<Record<CollectibleId, number>>;
+export type CoinShopItemId = keyof typeof COIN_SHOP_PRICES;
+export const COIN_SHOP_ITEM_IDS = Object.keys(COIN_SHOP_PRICES) as CoinShopItemId[];
+export const COIN_SHOP_GREETING = '모험 가는구나? 복숭아랑 레몬 챙겨 가~ 🍑🍋';
+export const COIN_SHOP_SHORT_MESSAGE = '은색 동전이 조금 모자라요';
+
+export function isCoinShopItemId(v: unknown): v is CoinShopItemId {
+  return typeof v === 'string' && Object.hasOwn(COIN_SHOP_PRICES, v);
+}
+
 /** 포근이와 이만큼 가까워야 상점을 열고 거래할 수 있다 (말 걸기와 같은 거리, 서버가 판단) */
 export const SHOP_RANGE = TALK_RANGE + 0.6;
 

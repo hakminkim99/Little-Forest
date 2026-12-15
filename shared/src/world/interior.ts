@@ -23,6 +23,7 @@ import type { MovementBounds, MovementOptions } from '../movement/stepMovement';
 import { isCircleBlocked, type Collider } from './colliders';
 import { BUILDINGS, doorstep, type Building } from './layout';
 import { MINE, isMineSpace } from './mine';
+import { ADVENTURE, isAdventureSpace } from './adventure';
 
 /** 마을 공간 id */
 export const VILLAGE_SPACE = '';
@@ -419,6 +420,8 @@ export const CHARACTER_CLEARANCE = SPAWN_CLEARANCE;
 export function movementOptionsFor(space: string): MovementOptions {
   // 업데이트 3-A: 광산 동굴 (벽 + 바위 기둥 + 동굴 범위)
   if (isMineSpace(space)) return { colliders: MINE.colliders, bounds: MINE.bounds };
+  // 업데이트 8-3A: 모험의 숲 (울타리 + 나무·바위 + 숲 범위)
+  if (isAdventureSpace(space)) return { colliders: ADVENTURE.colliders, bounds: ADVENTURE.bounds };
   const interior = getHouseInterior(space);
   // 마을은 옵션 없이 = 기존 이동 규칙 그대로
   return interior ? { colliders: interior.colliders, bounds: interior.bounds } : {};

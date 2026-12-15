@@ -23,6 +23,11 @@ import { useCurrentInterior } from './space/useCurrentInterior';
 import { HomeGate } from './world/places/HomeGate';
 import { MineCave } from './world/mine/MineCave';
 import { MineEntrance } from './world/mine/MineEntrance';
+import { AdventureForest } from './world/adventure/AdventureForest';
+import { AdventureGate } from './world/adventure/AdventureGate';
+import { Smithy } from './world/places/Smithy';
+import { Monsters } from './monsters/Monsters';
+import { CombatEffects } from './combat/CombatEffects';
 import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
 
 /**
@@ -33,7 +38,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const showColliders = useUiStore((s) => s.showColliders);
   // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
-  const { interior, indoors, mine } = useCurrentInterior();
+  const { interior, indoors, mine, adventure } = useCurrentInterior();
   const editingId = useHiddenFurnitureId();
   const hiddenFurnitureId = interior && isHomeSpace(interior.id) ? editingId : null;
 
@@ -45,7 +50,11 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping }}
       onCreated={({ gl }) => gl.setClearColor(palette.skyHorizon)}
     >
-      {indoors ? <color attach="background" args={[mine ? palette.mineHole : INTERIOR_BACKDROP]} /> : <fog attach="fog" args={[palette.fog, 70, 170]} />}
+      {indoors ? (
+        <color attach="background" args={[mine ? palette.mineHole : adventure ? palette.advSky : INTERIOR_BACKDROP]} />
+      ) : (
+        <fog attach="fog" args={[palette.fog, 70, 170]} />
+      )}
       <group visible={!indoors}>
         <SkyDome />
         {/* 업데이트 7-A: 밤하늘 (낮에는 숨어 있음) */}
@@ -55,6 +64,10 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
         <World />
         <HomeGate />
         <MineEntrance />
+        {/* 업데이트 8-3A: 모험의 숲 입구 아치 */}
+        <AdventureGate />
+        {/* 업데이트 8-3C: 뚝딱의 야외 대장간 */}
+        <Smithy />
       </group>
       {/* 업데이트 7-A: 아침·낮·밤 (조명·하늘·안개·밤 불빛을 시간대에 맞춤) */}
       <DayNightDriver />
@@ -71,6 +84,11 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       )}
       {/* 업데이트 3-A: 광산 동굴 (광산 안에 있을 때만) */}
       {mine && <MineCave />}
+      {/* 업데이트 8-3A: 모험의 숲과 몬스터 (숲 안에 있을 때만) */}
+      {adventure && <AdventureForest />}
+      {adventure && <Monsters />}
+      {/* 업데이트 8-3B: 데미지 숫자·🪙·"퐁!" 팝업 */}
+      {adventure && <CombatEffects />}
       {/* 개인 집 4-4단계: 꾸미기 미리 보기 (내 집 안에서 편집 중일 때만) */}
       {interior && isHomeSpace(interior.id) && <HomeEditPreview interior={interior} />}
       {/* 순서 중요: 캐릭터가 먼저 움직이고 카메라가 같은 프레임에 따라간다 */}

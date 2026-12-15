@@ -1111,6 +1111,46 @@ describe('텃밭', () => {
     await leaveAll(o);
     await pg.exec('delete from public.garden_plots');
   });
+  it('업데이트 8-4: 복숭아 씨앗을 골라 심고 물 두 번 → 거두면 복숭아. 모르는 씨앗·없는 씨앗은 거절', async () => {
+    const tree = GARDEN_PLOTS[2];
+    const near = standableNear(tree.x, tree.z, 1.2, GARDEN_REACH - 0.1);
+    const m = await newMember('과수원지기');
+    const j = await join(m.token);
+    await pg.query(`insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'peach_seed', 1), ($1, 'apple', 2)`, [m.userId]);
+    await teleport(j, near.x, near.z);
+    const send = (msg: Record<string, unknown>) => {
+      const n = j.results.length + j.rejected.length;
+      j.room.send(MESSAGE.GARDEN, { plotId: tree.id, ...msg });
+      return until(() => j.results.length + j.rejected.length > n);
+    };
+    // 텃밭 작물이 아닌 것(사과)·없는 씨앗(레몬 씨앗)은 심을 수 없다
+    await send({ action: 'plant', seedId: 'apple' });
+    expect(j.rejected.at(-1)?.reason).toContain('심을 수 없는');
+    await send({ action: 'plant', seedId: 'lemon_seed' });
+    expect(j.results.at(-1)).toMatchObject({ ok: false });
+    expect(j.results.at(-1)!.message).toContain('씨앗이 가방에 없어요');
+    expect(j.room.state.garden.has(tree.id)).toBe(false);
+
+    await send({ action: 'plant', seedId: 'peach_seed' });
+    expect(j.results.at(-1)).toMatchObject({ ok: true });
+    expect(j.results.at(-1)!.message).toContain('복숭아 씨앗을 심었어요');
+    await until(() => j.room.state.garden.get(tree.id)?.flowerId === 'peach');
+    expect(await dbQty(m.userId, 'peach_seed')).toBe(0);
+    await send({ action: 'water' });
+    await sleep(GROW_MS + 100);
+    await send({ action: 'water' });
+    expect(j.results.at(-1)!.message).toContain('열매');
+    await sleep(GROW_MS + 100);
+    await send({ action: 'harvest' });
+    const h = j.results.at(-1)!;
+    expect(h).toMatchObject({ ok: true });
+    expect(h.message).toContain('복숭아');
+    expect(h.reward?.items[0]).toMatchObject({ itemId: 'peach' });
+    expect(await dbQty(m.userId, 'peach')).toBeGreaterThanOrEqual(2);
+    expect(await dbQty(m.userId, 'sunflower')).toBe(0);
+    await leaveAll(j);
+    await pg.exec('delete from public.garden_plots');
+  });
 });
 
 describe('보안 (RLS)', () => {

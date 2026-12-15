@@ -10,7 +10,8 @@ import { useQuestStore } from './questStore';
  * 퀘스트 목록은 QUESTS 에서 읽으므로 퀘스트가 늘어나도 이 파일을 고칠 필요가 없다.
  */
 
-export type JournalTab = 'available' | 'inProgress' | 'completed';
+/** 업데이트 8-2: 'daily' = 오늘의 부탁 */
+export type JournalTab = 'available' | 'inProgress' | 'completed' | 'daily';
 
 export interface QuestJournal {
   /** 서버에서 퀘스트 상태를 받았는지 */
@@ -55,7 +56,7 @@ export function giverPlaceName(villagerId: string): string {
 /** Q 로 퀘스트 일지를 열어도 되는지 (다른 창·대화·가구 편집 중에는 열지 않는다) */
 export function canOpenQuestJournal(): boolean {
   const ui = useUiStore.getState();
-  if (ui.menuOpen || ui.adminOpen || ui.shopOpen || ui.bagOpen || ui.guestPanelOpen) return false;
+  if (ui.menuOpen || ui.adminOpen || ui.shopOpen || ui.smithOpen || ui.bagOpen || ui.guestPanelOpen) return false;
   if (useActivityStore.getState().dialogue) return false;
   if (useQuestStore.getState().panel) return false;
   if (useHomeEditStore.getState().target) return false;

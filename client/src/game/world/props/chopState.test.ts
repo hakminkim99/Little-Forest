@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHOP_ACTION_MS, CHOP_SWINGS, GATHER_SPOTS } from '@little-forest/shared';
 import { CHOP_HIT_AT, CHOP_SWING_MS, chopHitState, chopTargetOf, setChoppingTrees, useChoppingStore } from './chopState';
 
-describe('나무 베기 연출 (업데이트 8)', () => {
+describe('나무 베기 연출 (업데이트 7+)', () => {
   it('베는 시간 동안 도끼가 CHOP_SWINGS 번 닿고, 닿은 직후에만 흔들린다', () => {
     expect(CHOP_ACTION_MS).toBe(4000);
     expect(CHOP_SWINGS).toBe(4);

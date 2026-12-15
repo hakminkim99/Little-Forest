@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { getAvatarColor, type AvatarColor, type Species } from '@little-forest/shared';
 import type { AnimalKind, AvatarModelProps } from '../types';
 import { createEmptyRig, useAvatarAnimation, type AvatarRig } from '../useAvatarAnimation';
+import { Armor, SwordInHand, SwordOnBack } from '../Equipment';
 
 /**
  * 기본 도형으로 만든 동물 캐릭터 (임시 모델).
@@ -33,6 +34,8 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
   const rig = useRef<AvatarRig>(createEmptyRig()).current;
   useAvatarAnimation(rig, motionRef, appearance.species);
   const Parts = SPECIES_PARTS[appearance.species];
+  // 업데이트 8-3C: 장비 (플레이어만). 칼은 모험의 숲에서 손에, 마을에서는 등에
+  const gear = appearance.gear;
 
   return (
     <group ref={(g) => void (rig.root = g)}>
@@ -69,6 +72,7 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
             </mesh>
             {/* 오른손에 드는 도구 (활동할 때만 보임: 낚싯대·물뿌리개) */}
             {side > 0 && <HeldTools rig={rig} />}
+            {side > 0 && gear?.inHand && <SwordInHand tier={gear.weapon} />}
           </group>
         ))}
         <group ref={(g) => void (rig.tail = g)} position={[0, -0.1, -0.3]}>
@@ -76,6 +80,8 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
         </group>
         {/* 몸에 붙는 종별 부품 (호랑이 줄무늬·캥거루 주머니 등). 꼬리와 달리 흔들리지 않는다 */}
         {Parts.Body && <Parts.Body color={color} rig={rig} />}
+        {gear && <Armor tier={gear.armor} />}
+        {gear && !gear.inHand && <SwordOnBack tier={gear.weapon} />}
       </group>
 
       {/* 머리 */}
@@ -527,12 +533,12 @@ const RaccoonParts: SpeciesParts = {
 // ── 업데이트 6-3A 새 주민 종 ─────────────────────────────
 
 /** 주민 전용 종 (플레이어 색 목록이 없다) */
-const VILLAGER_ONLY_KINDS = new Set<AnimalKind>(['fox', 'squirrel', 'raccoon', 'tiger', 'elephant', 'kangaroo', 'monkey']);
+const VILLAGER_ONLY_KINDS = new Set<AnimalKind>(['fox', 'squirrel', 'raccoon', 'tiger', 'elephant', 'kangaroo', 'monkey', 'beaver']);
 function isVillagerOnlyKind(kind: AnimalKind): kind is Exclude<AnimalKind, Species> {
   return VILLAGER_ONLY_KINDS.has(kind);
 }
 /** 발을 포인트 색(짙은 색)으로 칠하는 종 */
-const DARK_FEET = new Set<AnimalKind>(['bear', 'fox', 'squirrel', 'raccoon', 'kangaroo', 'monkey']);
+const DARK_FEET = new Set<AnimalKind>(['bear', 'fox', 'squirrel', 'raccoon', 'kangaroo', 'monkey', 'beaver']);
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
@@ -826,6 +832,96 @@ const MonkeyParts: SpeciesParts = {
   Tail: (props) => <MonkeyTail {...props} />,
 };
 
+// ── 업데이트 8-3C: 대장장이 비버 뚝딱 ─────────────────────────
+
+const BEAVER_TEETH = '#fffaf0';
+const APRON = '#6b4a35';
+const GOGGLE = '#9fd4e8';
+
+/** 넓적한 비늘 무늬 꼬리: 납작한 상자 + 격자 줄 */
+function BeaverTail({ color }: PartsProps) {
+  return (
+    <group position={[0, -0.14, -0.12]} rotation-x={0.32}>
+      <mesh position-z={-0.2} castShadow>
+        <boxGeometry args={[0.26, 0.05, 0.38]} />
+        <Soft color={color.accent} roughness={0.75} />
+      </mesh>
+      {[-0.06, 0.03, 0.12].map((z, i) => (
+        <mesh key={`h${i}`} position={[0, 0.027, -0.2 + z - 0.03]}>
+          <boxGeometry args={[0.24, 0.006, 0.012]} />
+          <Soft color={color.main} />
+        </mesh>
+      ))}
+      {[-0.07, 0, 0.07].map((x, i) => (
+        <mesh key={`v${i}`} position={[x, 0.027, -0.2]}>
+          <boxGeometry args={[0.012, 0.006, 0.34]} />
+          <Soft color={color.main} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+const BeaverParts: SpeciesParts = {
+  tagHeight: 2.0,
+  Head: ({ color, rig }) => (
+    <group>
+      <Muzzle color={color.belly} size={0.12} noseColor={color.accent} noseScale={1.2} />
+      {/* 큰 앞니 두 개 */}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.022, -0.215, 0.44]}>
+          <boxGeometry args={[0.038, 0.06, 0.018]} />
+          <Soft color={BEAVER_TEETH} roughness={0.3} />
+        </mesh>
+      ))}
+      {/* 작고 동그란 귀 */}
+      {[-1, 1].map((side) => (
+        <group key={side} ref={(g) => void (side < 0 ? (rig.earL = g) : (rig.earR = g))} position={[side * 0.34, 0.27, -0.02]}>
+          <mesh scale={[1, 1, 0.65]} castShadow>
+            <sphereGeometry args={[0.09, 16, 12]} />
+            <Soft color={color.main} />
+          </mesh>
+          <mesh position-z={0.04} scale={[1, 1, 0.35]}>
+            <sphereGeometry args={[0.05, 12, 8]} />
+            <Soft color={color.belly} />
+          </mesh>
+        </group>
+      ))}
+      {/* 이마 위 작은 고글 (끈 + 동그란 렌즈 두 개) */}
+      <mesh position={[0, 0.26, 0]} rotation-x={-0.35} scale={[1.09, 1, 1.01]}>
+        <torusGeometry args={[0.43, 0.018, 6, 32]} />
+        <Soft color={APRON} />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <group key={side} position={[side * 0.11, 0.33, 0.33]} rotation-x={-0.5}>
+          <mesh>
+            <torusGeometry args={[0.055, 0.016, 8, 16]} />
+            <Soft color="#b88a5a" roughness={0.4} />
+          </mesh>
+          <mesh scale={[1, 1, 0.3]}>
+            <sphereGeometry args={[0.05, 12, 8]} />
+            <meshStandardMaterial color={GOGGLE} roughness={0.1} transparent opacity={0.85} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  ),
+  Tail: (props) => <BeaverTail {...props} />,
+  // 가죽 앞치마 (배를 덮는 판 + 목끈)
+  Body: () => (
+    <group>
+      <mesh position={[0, -0.04, 0.27]} scale={[1, 1.2, 0.35]}>
+        <sphereGeometry args={[0.24, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.75]} />
+        <Soft color={APRON} roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.22, 0.12]} rotation-x={-0.5}>
+        <torusGeometry args={[0.15, 0.015, 6, 20, Math.PI]} />
+        <Soft color={APRON} roughness={0.85} />
+      </mesh>
+    </group>
+  ),
+};
+
 export const SPECIES_PARTS: Record<AnimalKind, SpeciesParts> = {
   rabbit: RabbitParts,
   bear: BearParts,
@@ -837,6 +933,7 @@ export const SPECIES_PARTS: Record<AnimalKind, SpeciesParts> = {
   elephant: ElephantParts,
   kangaroo: KangarooParts,
   monkey: MonkeyParts,
+  beaver: BeaverParts,
 };
 
 export const NAME_TAG_HEIGHT: Record<AnimalKind, number> = {
@@ -850,4 +947,5 @@ export const NAME_TAG_HEIGHT: Record<AnimalKind, number> = {
   elephant: ElephantParts.tagHeight,
   kangaroo: KangarooParts.tagHeight,
   monkey: MonkeyParts.tagHeight,
+  beaver: BeaverParts.tagHeight,
 };

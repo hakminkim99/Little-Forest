@@ -1,6 +1,7 @@
 /**
  * Stage 5-3 DB 작업: 포근이의 도토리 상점 (채집물 판매 · 가구 구매).
  * supabase/migrations/20261215000000_acorn_shop.sql 의 lf_shop_* 함수 호출 (service_role 전용).
+ * 업데이트 8-4: 은색 동전 잡화(lf_coin_shop_buy, 20261226000000_peach_lemon.sql).
  * Stage 5-4 부터는 20261216000000_npc_quests.sql 의 *_tracked (거래 + 퀘스트 기록을 한 트랜잭션) 를 부른다.
  * 가격은 넘기지 않는다 — DB 가 상품표(shop_products)에서 읽어 계산한다.
  * userId 는 게임 서버가 인증한 사용자 id 만 넣는다.
@@ -21,7 +22,7 @@ export interface ShopTradeRecord {
 
 export type ShopTradeResult =
   /** quest: 이 거래로 퀘스트 진행도가 바뀌었으면 새 상태 (Stage 5-4) */
-  | { ok: true; trade: ShopTradeRecord; progress: PlayerProgress; storage?: HomeStorageItem[]; quest?: QuestState; pets?: MyPets }
+  | { ok: true; trade: ShopTradeRecord; progress: PlayerProgress; storage?: HomeStorageItem[]; quest?: QuestState; pets?: MyPets; newEntries?: string[] }
   | { ok: false; code: string };
 
 interface Raw {
@@ -32,6 +33,7 @@ interface Raw {
   storage?: unknown;
   quest?: QuestState;
   pets?: unknown;
+  newEntries?: unknown;
 }
 
 function parse(r: Raw): ShopTradeResult {
@@ -43,6 +45,7 @@ function parse(r: Raw): ShopTradeResult {
     ...(r.storage !== undefined ? { storage: parseHomeStorage(r.storage) } : {}),
     ...(r.quest ? { quest: r.quest } : {}),
     ...(r.pets !== undefined ? { pets: parseMyPets(r.pets) } : {}),
+    ...(Array.isArray(r.newEntries) ? { newEntries: r.newEntries.filter((e): e is string => typeof e === 'string') } : {}),
   };
 }
 
@@ -62,6 +65,12 @@ export function shopRepo(db: Db) {
      */
     buyPet: async (userId: string, villageId: string, requestId: string, kind: PetKind): Promise<ShopTradeResult> =>
       parse(await db.rpc<Raw>('lf_shop_buy_pet', { p_user: userId, p_village: villageId, p_request: requestId, p_kind: kind })),
+    /**
+     * 업데이트 8-4: 포근이 잡화점 — 은색 동전으로 복숭아·레몬·씨앗 사기 (lf_coin_shop_buy). 가격은 DB 의 coin_shop_products.
+     * 퀘스트 기록은 하지 않는다 (가구 구매 퀘스트와 섞이지 않게).
+     */
+    coinBuy: async (userId: string, villageId: string, requestId: string, itemId: string, quantity: number): Promise<ShopTradeResult> =>
+      parse(await db.rpc<Raw>('lf_coin_shop_buy', { p_user: userId, p_village: villageId, p_request: requestId, p_item: itemId, p_quantity: quantity })),
   };
 }
 

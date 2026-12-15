@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { SoundTimeSettings } from './SoundSettings';
+import { resolveMinimapOn } from '@little-forest/shared';
+import { useProgressStore } from '../progress/progressStore';
 import { requestCameraReset } from '../game/camera/cameraFocus';
 import { useUiStore } from '../store/uiStore';
 
@@ -44,6 +46,7 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             <SoundTimeSettings />
           </div>
         )}
+        <MinimapToggle />
         <button type="button" className="menu-item" onClick={() => setShowHelp((v) => !v)} aria-expanded={showHelp}>
           조작 방법 {showHelp ? '▲' : '▼'}
         </button>
@@ -55,7 +58,8 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
               <kbd>S</kbd>
               <kbd>D</kbd> 또는 방향키 — 걷기 (카메라가 보는 방향 기준)
             </li>
-            <li>마우스 드래그 — 시점 돌리기</li>
+            <li>마우스 오른쪽 드래그 — 시점 돌리기 (휴대폰은 손가락 드래그)</li>
+            <li>모험의 숲: 왼쪽 클릭·J — 공격, Shift — 회오리 베기, 1 — 복숭아, 2 — 레몬</li>
             <li>마우스 휠 — 확대·축소</li>
             <li>
               <kbd>E</kbd> — 가까운 것과 상호작용 (주민과 이야기, 낚시, 꽃·열매 따기, 꽃밭 가꾸기, 친구에게 인사, 표지판)
@@ -73,6 +77,9 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
               <kbd>B</kbd> — 가방 (가방·도감·장식물·반려동물·설정)
             </li>
             <li>친구 목록의 🔈 — 그 친구의 채팅 숨기기 (음소거)</li>
+            <li>
+              <kbd>M</kbd> 또는 오른쪽 위 미니맵 누르기 — 큰 지도 (나는 초록 점)
+            </li>
             <li>
               <kbd>Esc</kbd> — 메뉴 열기·닫기 (소리·배경음악·시간대 설정도 여기에)
             </li>
@@ -114,5 +121,17 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
         )}
       </div>
     </div>
+  );
+}
+
+/** 업데이트 8-1: 미니맵 보기 켜기·끄기 (계정에 저장) */
+function MinimapToggle() {
+  const on = useProgressStore((s) => resolveMinimapOn(s.settings));
+  const update = useProgressStore((s) => s.updateSettings);
+  return (
+    <label className="check-row menu-check">
+      <input type="checkbox" checked={on} onChange={(e) => update((s) => ({ ...s, minimapOn: e.target.checked }))} />
+      🗺️ 미니맵 보기
+    </label>
   );
 }

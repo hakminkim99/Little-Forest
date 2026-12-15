@@ -35,6 +35,14 @@ import {
   ROOM_NAME,
   SERVER_TICK_HZ,
   SPAWN_POINTS,
+  SKILL_IDS,
+  NO_EQUIPMENT,
+  type Equipment,
+  type EquipmentTier,
+  type SmithResultEvent,
+  type UseItemResultEvent,
+  type SmithStateEvent,
+  fountainRevivePoint,
   DECORATION_REMOVE_RANGE,
   MAX_PLACED_DECORATIONS,
   POSITION_SAVE_INTERVAL_MS,
@@ -57,6 +65,8 @@ import {
   getHouseInterior,
   isMineSpace,
   MINE_SPACE,
+  ADVENTURE_SPACE,
+  isAdventureSpace,
   villageOnlyReason,
   isDecorationId,
   isVillagePosition,
@@ -79,6 +89,7 @@ import {
   type SaveStatusEvent,
   type SocialEvent,
   type QuestResultEvent,
+  type DailyResultEvent,
   type ShopResultEvent,
   type ShopStateEvent,
   type SpaceResultEvent,
@@ -111,6 +122,7 @@ import type { HomeRepo } from '../db/homeRepo';
 import type { ShopRepo } from '../db/shopRepo';
 import type { WishRepo } from '../db/wishRepo';
 import type { QuestRepo } from '../db/questRepo';
+import type { DailyQuestRepo } from '../db/dailyQuestRepo';
 import type { PetRepo } from '../db/petRepo';
 import type { PlacedDecorationRow, PlayerRepo } from '../db/playerRepo';
 import { DecorationState, PlayerState, VillageState } from './schema/VillageState';
@@ -120,10 +132,18 @@ import { Activities, DEFAULT_TIMING, type ActivityTiming } from './systems/activ
 import { PositionSaver } from './systems/positionSaver';
 import { ShopSystem } from './systems/shopSystem';
 import { QuestSystem } from './systems/questSystem';
+import { DailyQuestSystem } from './systems/dailyQuestSystem';
 import { PetSystem } from './systems/petSystem';
 import { HouseSystem } from './systems/houseSystem';
 import { FurnitureSystem, isSeated } from './systems/furnitureSystem';
 import { VillagerSystem } from './systems/villagerSystem';
+import { MonsterSystem } from './systems/monsterSystem';
+import { CombatSystem } from './systems/combatSystem';
+import type { MonsterRepo } from '../db/monsterRepo';
+import type { SmithRepo } from '../db/smithRepo';
+import { SmithSystem } from './systems/smithSystem';
+import type { ConsumableRepo } from '../db/consumableRepo';
+import { ConsumableSystem } from './systems/consumableSystem';
 import { ChatRateLimiter, SocialHistory } from './systems/socialSystem';
 import { HomeInviteSystem, type HomeInvite } from './systems/homeInviteSystem';
 import { HomeVisitSystem, type HomeVisit } from './systems/homeVisitSystem';
@@ -159,8 +179,14 @@ const ShopTradeSchema = z.object({
   productId: z.string().min(1).max(40),
   quantity: z.number().int().min(1).max(99),
 });
-const GardenSchema = z.object({ plotId: z.string().min(1).max(12), action: z.enum(['plant', 'water', 'harvest']) });
+const GardenSchema = z.object({ plotId: z.string().min(1).max(12), action: z.enum(['plant', 'water', 'harvest']), seedId: z.string().min(1).max(40).optional() });
+// 업데이트 8-4: 먹기·잡화 (아이템 id 가 표에 있는지·회복량·가격은 시스템·DB 가 정한다)
+const UseItemSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
+const CoinShopBuySchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40), quantity: z.number().int().min(1).max(10) });
 const EmptySchema = z.object({}).passthrough();
+const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
+// 업데이트 8-3C: 장비 만들기 (지금 등급 + 1 인지·재료는 시스템·DB 가 확인)
+const SmithCraftSchema = z.object({ requestId: z.string().uuid(), slot: z.enum(['weapon', 'armor']), toTier: z.number().int().min(1).max(5) });
 /** 내 개인 집 요청 사이 최소 간격 (같은 사용자) */
 const HOME_REQUEST_COOLDOWN_MS = 2000;
 const EnterHouseSchema = z.object({ buildingId: z.string().min(1).max(40) });
@@ -265,8 +291,16 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static wishRepo: WishRepo | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 */
   static questRepo: QuestRepo | null = null;
+  /** 업데이트 8-2: 오늘의 부탁 */
+  static dailyQuestRepo: DailyQuestRepo | null = null;
   /** 업데이트 6-1A: 내 반려동물 */
   static petRepo: PetRepo | null = null;
+  /** 업데이트 8-3B: 몬스터 보상 (없으면 보상 없이 싸우기만) */
+  static monsterRepo: MonsterRepo | null = null;
+  /** 업데이트 8-3C: 뚝딱의 대장간 (없으면 장비 없이 맨손) */
+  static smithRepo: SmithRepo | null = null;
+  /** 업데이트 8-4: 복숭아·레몬 먹기 (없으면 먹을 수 없다) */
+  static consumableRepo: ConsumableRepo | null = null;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
   static timing: ActivityTiming = DEFAULT_TIMING;
 
@@ -322,11 +356,18 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 장식물 작업을 한 줄로 세운다 (같은 자리에 동시에 놓기 등 방지) */
   private decorationQueue: Promise<void> = Promise.resolve();
   private villagers!: VillagerSystem;
+  /** 업데이트 8-3A: 모험의 숲 몬스터 */
+  private monsters!: MonsterSystem;
+  private combat!: CombatSystem;
   private activities!: Activities;
   /** Stage 5-3: 포근이의 도토리 상점 (shopRepo 가 없으면 null — 상점을 열 수 없다) */
   private shop: ShopSystem | null = null;
+  private smith: SmithSystem | null = null;
+  private consumables: ConsumableSystem | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
   private quests: QuestSystem | null = null;
+  /** 업데이트 8-2: 오늘의 부탁 (dailyQuestRepo 가 없으면 null) */
+  private daily: DailyQuestSystem | null = null;
   private pets: PetSystem | null = null;
   /** 내 개인 집 요청: 처리 중인 사용자 (같은 요청이 겹쳐 DB 를 여러 번 부르지 않게) + 마지막 요청 시각 */
   private homeRequestsInFlight = new Set<string>();
@@ -426,6 +467,38 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       }
       void this.shop.trade(client, player, msg).catch((e) => console.error('[shopTrade]', e));
     }),
+    // ── 업데이트 8-3C: 대장간 ──
+    [MESSAGE.SMITH_OPEN]: validate(EmptySchema, (client: Client) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.smith) return client.send(EVENT.SMITH_STATE, { ok: false, reason: '지금은 대장간을 열 수 없어요.' } satisfies SmithStateEvent);
+      this.smith.open(client, player);
+    }),
+    [MESSAGE.SMITH_CRAFT]: validate(SmithCraftSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.smith) {
+        return client.send(EVENT.SMITH_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 장비를 만들 수 없어요.' } satisfies SmithResultEvent);
+      }
+      void this.smith.craft(client, player, { requestId: msg.requestId, slot: msg.slot, toTier: msg.toTier as EquipmentTier }).catch((e) => console.error('[smithCraft]', e));
+    }),
+    // ── 업데이트 8-4: 포근이 잡화점 (은색 동전) · 복숭아·레몬 먹기 ──
+    [MESSAGE.COIN_SHOP_BUY]: validate(CoinShopBuySchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.shop) {
+        return client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 거래할 수 없어요.' } satisfies ShopResultEvent);
+      }
+      void this.shop.buyWithCoins(client, player, msg).catch((e) => console.error('[coinShopBuy]', e));
+    }),
+    [MESSAGE.USE_ITEM]: validate(UseItemSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.consumables) {
+        return client.send(EVENT.USE_ITEM_RESULT, { ok: false, requestId: msg.requestId, itemId: msg.itemId, code: 'unavailable', message: '지금은 먹을 수 없어요.' } satisfies UseItemResultEvent);
+      }
+      void this.consumables.use(client, player, msg).catch((e) => console.error('[useItem]', e));
+    }),
     // ── 업데이트 6-1A: 반려동물 ──
     [MESSAGE.PET_BUY]: validate(PetBuySchema, (client: Client, msg) => {
       const player = this.activePlayer(client);
@@ -456,6 +529,18 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!this.quests) return client.send(EVENT.QUEST_RESULT, { ok: false, action: 'claim', code: 'unavailable', message: '지금은 보상을 받을 수 없어요.' } satisfies QuestResultEvent);
       void this.quests.claim(client, player, villagerId).catch((e) => console.error('[questClaim]', e));
     }),
+    [MESSAGE.DAILY_START]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.daily) return client.send(EVENT.DAILY_RESULT, { ok: false, action: 'start', villagerId, code: 'unavailable', message: '지금은 오늘의 부탁을 받을 수 없어요.' } satisfies DailyResultEvent);
+      void this.daily.start(client, player, villagerId).catch((e) => console.error('[dailyStart]', e));
+    }),
+    [MESSAGE.DAILY_CLAIM]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.daily) return client.send(EVENT.DAILY_RESULT, { ok: false, action: 'claim', villagerId, code: 'unavailable', message: '지금은 보상을 받을 수 없어요.' } satisfies DailyResultEvent);
+      void this.daily.claim(client, player, villagerId).catch((e) => console.error('[dailyClaim]', e));
+    }),
     [MESSAGE.FISH_CAST]: validate(EmptySchema, (client: Client) => {
       const player = this.villagePlayer(client, 'fish');
       if (player) this.activities.castLine(client, player);
@@ -477,9 +562,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       const player = this.villagePlayer(client, 'wish');
       if (player) void this.activities.wish.throwCoin(client, player).catch((e) => console.error('[wish]', e));
     }),
-    [MESSAGE.GARDEN]: validate(GardenSchema, (client: Client, { plotId, action }) => {
+    [MESSAGE.GARDEN]: validate(GardenSchema, (client: Client, { plotId, action, seedId }) => {
       const player = this.villagePlayer(client, 'garden');
-      if (player) void this.activities.garden(client, player, plotId, action).catch((e) => console.error('[garden]', e));
+      if (player) void this.activities.garden(client, player, plotId, action, seedId).catch((e) => console.error('[garden]', e));
     }),
     // ── 집 입장·퇴장 (서버가 위치·건물 종류·상태를 확인하고 공간을 바꾼다) ──
     [MESSAGE.ENTER_HOUSE]: validate(EnterHouseSchema, (client: Client, { buildingId }) => {
@@ -494,6 +579,22 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     }),
     [MESSAGE.EXIT_MINE]: validate(EmptySchema, (client: Client) => {
       this.handleMine(client, 'exit');
+    }),
+    // ── 업데이트 8-3A: 모험의 숲 들어가기·나가기 (광산과 같은 방식) ──
+    // ── 업데이트 8-3B: 공격·기술 (의도만. 대상·데미지·쿨다운·MP 는 CombatSystem 이 서버 값으로) ──
+    [MESSAGE.ATTACK]: validate(EmptySchema, (client: Client) => {
+      const player = this.activePlayer(client);
+      if (player) this.combat.use(client, player, 'attack');
+    }),
+    [MESSAGE.SKILL]: validate(SkillSchema, (client: Client, { skillId }) => {
+      const player = this.activePlayer(client);
+      if (player) this.combat.use(client, player, skillId);
+    }),
+    [MESSAGE.ENTER_ADVENTURE]: validate(EmptySchema, (client: Client) => {
+      this.handleAdventure(client, 'enter');
+    }),
+    [MESSAGE.EXIT_ADVENTURE]: validate(EmptySchema, (client: Client) => {
+      this.handleAdventure(client, 'exit');
     }),
     // ── 업데이트 4단계: 가구 앉기·눕기·일어나기 (자리·위치·방향은 서버가 공용 가구 데이터로 정한다) ──
     [MESSAGE.USE_FURNITURE]: validate(UseFurnitureSchema, (client: Client, { furnitureId, spot }) => {
@@ -555,6 +656,32 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 동물 주민과 텃밭
     this.villagers = new VillagerSystem(this.state.villagers);
     this.villagers.init(Date.now());
+    // 업데이트 8-3A: 모험의 숲 몬스터 (숲에 아무도 없으면 멈춰 있다)
+    this.monsters = new MonsterSystem(this.state.monsters);
+    this.monsters.init(Date.now());
+    // 업데이트 8-3B: 전투 (몬스터가 때리는 순간은 MonsterSystem 이 알려 준다)
+    this.combat = new CombatSystem({
+      villageId: this.villageId,
+      repo: VillageRoom.monsterRepo,
+      monsters: this.monsters,
+      now: () => Date.now(),
+      random: Math.random,
+      players: () => this.state.players.entries(),
+      sendToSpace: (space, type, payload) => {
+        for (const c of this.clients) if (this.state.players.get(c.sessionId)?.space === space) c.send(type, payload);
+      },
+      sendToSession: (sessionId, type, payload) => this.sendToSession(sessionId, type, payload),
+      sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+      sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+      afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
+      revive: (sessionId, player) => this.reviveAtFountain(sessionId, player),
+      fainted: (sessionId, player) => {
+        this.movement.resetQueue(sessionId);
+        if (player.emote) this.setEmote(sessionId, '');
+      },
+      setTimeout: (fn, ms) => this.clock.setTimeout(fn, ms),
+    });
+    this.monsters.onAttack = (monsterId, sessionId) => this.combat.monsterAttack(monsterId, sessionId);
     if (!VillageRoom.activityRepo) throw new Error('activityRepo 가 설정되지 않았어요.');
     this.activities = new Activities({
       villageId: this.villageId,
@@ -568,6 +695,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       random: Math.random,
       sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
       sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+      afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
     });
     if (VillageRoom.questRepo) {
       this.quests = new QuestSystem({
@@ -577,6 +705,19 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
       });
     }
+    if (VillageRoom.dailyQuestRepo) {
+      this.daily = new DailyQuestSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.dailyQuestRepo,
+        now: () => Date.now(),
+        villagerPosition: (id) => this.villagers.position(id),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        userIds: () => [...this.state.players.values()].filter((p) => p.connected).map((p) => p.userId),
+      });
+      // 한국 시간 자정이 지나면 접속자 모두에게 새 게시판
+      this.clock.setInterval(() => this.daily?.tick(), 60_000);
+    }
     if (VillageRoom.shopRepo) {
       this.shop = new ShopSystem({
         villageId: this.villageId,
@@ -585,6 +726,29 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         villagerPosition: (id) => this.villagers.position(id),
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
         sendPets: (userId, pets) => this.pets?.publish(userId, pets),
+        afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
+      });
+    }
+    if (VillageRoom.smithRepo) {
+      this.smith = new SmithSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.smithRepo,
+        villagerPosition: (id) => this.villagers.position(id),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        applyEquipment: (userId, eq) => {
+          this.state.players.forEach((p) => {
+            if (p.userId === userId) this.combat.applyEquipment(p, eq.weapon, eq.armor);
+          });
+        },
+      });
+    }
+    if (VillageRoom.consumableRepo) {
+      this.consumables = new ConsumableSystem({
+        repo: VillageRoom.consumableRepo,
+        now: () => Date.now(),
+        isFainted: (sessionId) => this.combat.isFainted(sessionId),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        setAction: (sessionId, player, action, ms) => this.activities.setAction(sessionId, player, action, ms),
       });
     }
     if (VillageRoom.petRepo) {
@@ -620,6 +784,12 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.setFixedTimestep((ctx) => {
       this.state.players.forEach((player, sessionId) => {
         if (!player.connected) return;
+        // 업데이트 8-3B: 기절(HP 0) 중에는 움직이지 않는다 (보낸 입력은 버린다)
+        if (player.hp <= 0) {
+          this.movement.resetQueue(sessionId);
+          player.moving = false;
+          return;
+        }
         // 마을과 집 안은 벽·이동 범위가 다르다 (클라 예측 이동도 같은 규칙을 쓴다)
         this.movement.step(sessionId, player, ctx.dt, movementOptionsFor(player.space));
         // 걷기 시작하면 앉기·춤추기 같은 몸 동작은 끝난다
@@ -628,6 +798,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         this.activities.onTick(sessionId, player, this.clients.find((c) => c.sessionId === sessionId));
       });
       this.villagers.step(ctx.dt, Date.now());
+      this.monsters.step(ctx.dt, Date.now(), this.connectedIn(ADVENTURE_SPACE));
+      this.combat.step();
       // 채집 장소: 다시 나타날 시각이 지난 곳을 되돌린다 (장소마다 타이머를 만들지 않는다)
       this.activities.stepWorld();
     }, SERVER_TICK_HZ);
@@ -638,6 +810,14 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     const { userId } = client.auth;
     // 캐릭터·위치·진행 상황은 DB 가 기준 (클라가 보낸 값을 쓰지 않음). 처음이면 DB 가 새로 만든다
     let entered;
+    // 업데이트 8-3C: 내 장비 (못 읽으면 맨손으로 들어온다 — 장비는 DB 에 그대로 있다)
+    const smithRepo = VillageRoom.smithRepo;
+    const equipmentLoad: Promise<Equipment> = smithRepo
+      ? smithRepo.equipment(userId).catch((e) => {
+          console.error(`[village ${this.villageId}] 장비 불러오기 실패:`, e);
+          return NO_EQUIPMENT;
+        })
+      : Promise.resolve(NO_EQUIPMENT);
     try {
       entered = await this.repo.enterVillage(userId, this.villageId, STARTER_KIT);
     } catch (e) {
@@ -649,12 +829,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       throw new ServerError(ErrorCode.APPLICATION_ERROR, message);
     }
     const { character } = entered;
+    // 아래(이어받기 ~ 플레이어 추가)는 한 동기 구간이어야 하므로 장비는 여기서 미리 기다린다
+    const equipment = await equipmentLoad;
 
     // 같은 사용자가 이미 방에 있으면(다른 창, 재접속 대기 중) 그 캐릭터를 넘겨받는다 — 방의 위치가 DB 보다 최신
     // 넘겨받으면 집 안에 있던 상태도 그대로 (들어가기 전 마을 위치는 userId 기준으로 보관 중)
     const takenOver = this.takeOverExisting(userId);
-    // 광산(업데이트 3-A)도 집처럼 이어받는다
-    const space = takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space)) ? takenOver.space : '';
+    // 광산(업데이트 3-A)·모험의 숲(업데이트 8-3A)도 집처럼 이어받는다
+    const space =
+      takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space) || isAdventureSpace(takenOver.space)) ? takenOver.space : '';
     // 새로 들어올 때는 저장된 "마을" 위치에서만 시작한다 (마을 밖 좌표 = 실내 좌표 등은 쓰지 않음)
     const saved = entered.position && isVillagePosition(entered.position.x, entered.position.z) ? entered.position : null;
     let start = takenOver && (space || isVillagePosition(takenOver.x, takenOver.z)) ? takenOver : saved ?? this.freeSpawnPoint();
@@ -678,6 +861,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       jumpSeq: 0,
       space,
     });
+    player.weaponTier = equipment.weapon;
+    player.armorTier = equipment.armor;
+    this.combat.initPlayer(player);
     this.state.players.set(client.sessionId, player);
     this.movement.add(client.sessionId);
     // 이 사람에게 보낼 플레이어 목록 (개인 집 안의 다른 사람은 넣지 않는다). 첫 전체 상태도 이 view 로 걸러진다
@@ -695,6 +881,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.activities.sendGatherState(client);
     // Stage 5-4: 내 퀘스트 진행 (DB 에서 읽은 최신 값, 나에게만)
     if (this.quests) void this.quests.sendState(client, userId);
+    // 업데이트 8-2: 오늘의 부탁 게시판과 내 진행 (나에게만)
+    if (this.daily) void this.daily.sendState(userId);
     // 업데이트 6-1A: 내 반려동물 (나에게만)
     if (this.pets) void this.pets.sendState(client, userId);
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });
@@ -827,6 +1015,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.lastPetAt.delete(sessionId);
     this.jumps.remove(sessionId);
     this.activities.removeSession(sessionId);
+    this.combat.removeSession(sessionId);
+    this.consumables?.removeSession(sessionId);
     console.log(`[village ${this.villageId}] 퇴장: ${player.name} — ${this.state.players.size}명`);
   }
 
@@ -855,6 +1045,25 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 이 공간(집)에 있는 다른 사람들의 위치 */
   private playersIn(space: string, except?: PlayerState): { x: number; z: number }[] {
     return [...this.state.players.values()].filter((p) => p !== except && p.space === space).map((p) => ({ x: p.x, z: p.z }));
+  }
+
+  /** 이 공간에 있는 연결된 사람들의 위치 (몬스터가 쫓을 대상 — 업데이트 8-3A). 기절한 사람은 빼고 (8-3B) */
+  private connectedIn(space: string): { x: number; z: number; id: string }[] {
+    const out: { x: number; z: number; id: string }[] = [];
+    this.state.players.forEach((p, sessionId) => {
+      if (p.connected && p.space === space && p.hp > 0) out.push({ x: p.x, z: p.z, id: sessionId });
+    });
+    return out;
+  }
+
+  /** 업데이트 8-3B: 기절에서 깨어남 → 마을 분수 옆 빈자리로 (출구 확인 없이). 보이는 목록·예측 이동을 새로 맞춘다 */
+  private reviveAtFountain(sessionId: string, player: PlayerState) {
+    const pose = fountainRevivePoint(this.playersIn(VILLAGE_SPACE, player));
+    if (!this.houses.reviveToVillage(player, pose, Date.now())) return;
+    this.movement.resetQueue(sessionId);
+    this.refreshViews();
+    this.sendToSession(sessionId, EVENT.SPACE_RESULT, { ok: true, space: VILLAGE_SPACE } satisfies SpaceResultEvent);
+    console.log(`[village ${this.villageId}] ${player.name}: 기절했다가 분수 옆에서 깨어남`);
   }
 
   /** 마을 전용 활동(낚시·채집·텃밭·주민 대화)용: 집 안이면 거절 알림을 보내고 null */
@@ -1091,6 +1300,29 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.refreshViews();
     client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
     console.log(`[village ${this.villageId}] ${player.name}: ${result.space ? '광산에 들어감' : '광산에서 마을로 나옴'}`);
+  }
+
+  /** 모험의 숲 들어가기·나가기 (업데이트 8-3A). 광산과 같은 정리 */
+  private handleAdventure(client: Client, kind: 'enter' | 'exit') {
+    const player = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    // 업데이트 8-3B: 기절 중에는 드나들 수 없다 (곧 분수 옆에서 깨어난다)
+    const result: { ok: true; space: string } | { ok: false; reason: string } =
+      player && player.hp <= 0
+        ? { ok: false, reason: '어질어질… 잠깐 쉬었다가 움직여요. 💫' }
+        : kind === 'enter'
+        ? this.houses.enterAdventure(player, now, this.jumps.isAirborne(client.sessionId, now), this.playersIn(ADVENTURE_SPACE, player))
+        : this.houses.exitAdventure(player, now);
+    if (!result.ok || !player) {
+      const reason = result.ok ? '플레이어를 찾을 수 없어요.' : result.reason;
+      client.send(EVENT.SPACE_RESULT, { ok: false, space: player?.space ?? '', reason } satisfies SpaceResultEvent);
+      return;
+    }
+    this.movement.resetQueue(client.sessionId);
+    if (player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(client.sessionId, '');
+    this.refreshViews();
+    client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
+    console.log(`[village ${this.villageId}] ${player.name}: ${result.space ? '모험의 숲에 들어감' : '모험의 숲에서 마을로 나옴'}`);
   }
 
   /**
@@ -1753,6 +1985,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
    */
   private handleJump(client: Client) {
     const player = this.state.players.get(client.sessionId);
+    // 업데이트 8-3B: 기절 중에는 뛰지 않는다
+    if (player && player.hp <= 0) return this.reject(client, { action: 'jump', reason: '' });
     const result = this.jumps.tryJump(client.sessionId, player, Date.now());
     if (result === 'ok') {
       // 앉기·춤 같은 몸 동작은 걷기 시작할 때처럼 풀린다

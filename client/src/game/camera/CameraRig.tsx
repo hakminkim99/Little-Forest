@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { findPlaceAt, getHouseInterior, isMineSpace } from '@little-forest/shared';
+import { ADVENTURE_NAME, ADVENTURE_ZONES, adventureZoneAt, findPlaceAt, getHouseInterior, isAdventureSpace, isMineSpace } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { interiorPlaceName } from '../../net/guestHomeStore';
 import { cameraFocus } from './cameraFocus';
 import { unobstructedDistance } from './occlusion';
+import { pointerRole } from '../combat/combatInput';
+import { tryCombat } from '../combat/combatActions';
 
 const PITCH_MIN = 0.25; // 너무 낮으면 땅을 스침
 const PITCH_MAX = 1.2;
@@ -27,12 +29,17 @@ const INDOOR_PORTRAIT_DISTANCE = 10;
 const VILLAGE_LIMITS = { pitchMin: PITCH_MIN, pitchMax: PITCH_MAX, distMin: DIST_MIN, distMax: DIST_MAX };
 /** 광산 안에서 화면 위에 보이는 장소 이름 */
 const MINE_PLACE_NAME = '⛏️ 광산';
+/** 업데이트 8-3A: 모험의 숲 안 장소 이름 (구역까지) */
+function adventurePlaceName(x: number, z: number): string {
+  const zone = ADVENTURE_ZONES.find((zn) => zn.id === adventureZoneAt(x, z));
+  return `⚔️ ${ADVENTURE_NAME}${zone ? ` · ${zone.name}` : ''}`;
+}
 const INDOOR_LIMITS = { pitchMin: 0.5, pitchMax: 1.25, distMin: 3.5, distMax: 11.5 };
 
 /**
  * 3인칭 추적 카메라.
  * - 캐릭터 뒤 약간 높은 곳에서 부드럽게 따라간다
- * - 마우스(터치) 드래그로 회전, 휠로 확대·축소
+ * - 마우스 오른쪽 버튼 드래그(터치는 한 손가락 드래그)로 회전, 휠로 확대·축소 (업데이트 8-3B: 왼쪽 클릭은 모험의 숲 공격)
  * - 건물·나무가 카메라와 캐릭터 사이를 가리면 카메라를 앞으로 당긴다
  */
 export function CameraRig() {
@@ -54,6 +61,8 @@ export function CameraRig() {
   const smoothFocus = useRef(cameraFocus.position.clone());
   /** 지금 카메라 모드 (집 안인지). 바뀌는 순간 각 모드의 시점으로 바로 옮긴다 */
   const indoorMode = useRef(false);
+  /** 업데이트 8-3A: 마지막으로 본 공간 (모험의 숲에 들어온 순간을 알기 위해) */
+  const lastSpace = useRef<string | null>(null);
   const limits = useRef(VILLAGE_LIMITS);
   /** 집에 들어가기 직전 마을 시점 — 나올 때 그대로 되돌린다 */
   const savedVillageView = useRef<{ yaw: number; pitch: number; distance: number } | null>(null);
@@ -76,6 +85,13 @@ export function CameraRig() {
     let lastY = 0;
 
     const down = (e: PointerEvent) => {
+      // 업데이트 8-3B: 마우스는 오른쪽 버튼만 카메라, 왼쪽은 모험의 숲에서 공격 한 번 (터치·펜은 그대로 카메라)
+      const role = pointerRole({ pointerType: e.pointerType, button: e.button, inAdventure: isAdventureSpace(useNetworkStore.getState().selfSpace) });
+      if (role === 'attack') {
+        tryCombat('attack');
+        return;
+      }
+      if (role !== 'camera') return;
       if (dragging !== null) return;
       dragging = e.pointerId;
       lastX = e.clientX;
@@ -137,6 +153,15 @@ export function CameraRig() {
     const indoor = interior !== null || inMine;
     let snap = cameraFocus.snapRequested;
     cameraFocus.snapRequested = false;
+    // 업데이트 8-3A: 모험의 숲에 막 들어오면 캐릭터 등 뒤에서 숲 안쪽을 바라보게 (시점 범위는 마을과 같다)
+    if (selfSpace !== lastSpace.current) {
+      const entered = lastSpace.current !== null && isAdventureSpace(selfSpace);
+      lastSpace.current = selfSpace;
+      if (entered) {
+        v.goalYaw = (cameraFocus.follow?.rotation.y ?? Math.PI) + Math.PI;
+        snap = true;
+      }
+    }
     if (indoor !== indoorMode.current) {
       indoorMode.current = indoor;
       limits.current = indoor ? INDOOR_LIMITS : VILLAGE_LIMITS;
@@ -210,7 +235,13 @@ export function CameraRig() {
     if (clock.elapsedTime - lastPlaceCheck.current > 0.25) {
       lastPlaceCheck.current = clock.elapsedTime;
       setPlaceName(
-        interior ? interiorPlaceName(interior.id, interior.building.name) : inMine ? MINE_PLACE_NAME : (findPlaceAt(focus.x, focus.z)?.name ?? null),
+        interior
+          ? interiorPlaceName(interior.id, interior.building.name)
+          : inMine
+            ? MINE_PLACE_NAME
+            : isAdventureSpace(selfSpace)
+              ? adventurePlaceName(focus.x, focus.z)
+              : (findPlaceAt(focus.x, focus.z)?.name ?? null),
       );
     }
 
