@@ -59,7 +59,7 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
               <kbd>D</kbd> 또는 방향키 — 걷기 (카메라가 보는 방향 기준)
             </li>
             <li>마우스 오른쪽 드래그 — 시점 돌리기 (휴대폰은 손가락 드래그)</li>
-            <li>모험의 숲: 왼쪽 클릭·J — 공격, Shift — 회오리 베기</li>
+            <li>모험의 숲: 왼쪽 클릭·J — 공격, Shift — 회오리 베기, 1 — 복숭아, 2 — 레몬</li>
             <li>마우스 휠 — 확대·축소</li>
             <li>
               <kbd>E</kbd> — 가까운 것과 상호작용 (주민과 이야기, 낚시, 꽃·열매 따기, 꽃밭 가꾸기, 친구에게 인사, 표지판)
