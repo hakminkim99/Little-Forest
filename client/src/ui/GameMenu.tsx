@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { SoundTimeSettings } from './SoundSettings';
+import { VersionLine } from './VersionLine';
 import { resolveMinimapOn } from '@little-forest/shared';
 import { useProgressStore } from '../progress/progressStore';
 import { requestCameraReset } from '../game/camera/cameraFocus';
@@ -119,6 +120,7 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             🛠 충돌 영역 {showColliders ? '숨기기' : '보기'} <kbd>C</kbd>
           </button>
         )}
+        <VersionLine />
       </div>
     </div>
   );
