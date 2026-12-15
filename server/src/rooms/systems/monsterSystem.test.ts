@@ -173,11 +173,32 @@ describe('MonsterSystem (업데이트 8-3A)', () => {
     expect(sys.targets().find((t) => t.id === jellySpawn.id)!.hp).toBe(0);
     const attacks: string[] = [];
     sys.onAttack = (id) => attacks.push(id);
-    run(19, () => [p]);
+    // 더 자주 나오게: random 0 → 12초 뒤
+    run(11, () => [p]);
     expect(m.state).toBe('dead');
     expect(attacks).not.toContain(jellySpawn.id);
     run(1.5, () => [p]);
     expect(m.state).not.toBe('dead');
     expect(m.hp).toBe(MONSTERS.jelly.hp);
+  });
+
+  it('강한 몬스터: 다시 나타나기까지 1분 넘게 걸리고, 큰 몸만큼 조금 먼 곳에서도 공격한다', () => {
+    const { map, sys, clock, run } = setup(() => 0);
+    const giant = MONSTER_SPAWNS.find((s) => s.kind === 'mossgiant')!;
+    const g = map.get(giant.id)!;
+    const far = { x: giant.x + 30, z: giant.z, id: 'sess-far' };
+    expect(sys.hit(giant.id, 9999, 'sess-a', clock.t)).toEqual({ killed: true, kind: 'mossgiant' });
+    run(50, () => [far]);
+    expect(g.state).toBe('dead');
+    run(11, () => [far]);
+    expect(g.state).not.toBe('dead');
+    expect(g.hp).toBe(MONSTERS.mossgiant.hp);
+
+    // 공격 거리 1.75: 1.6 떨어진 곳에 서 있어도 공격 몸짓을 한다
+    const attacks: string[] = [];
+    sys.onAttack = (id, prey) => attacks.push(`${id}:${prey}`);
+    const near = { x: g.x + 1.6, z: g.z, id: 'sess-near' };
+    run(3, () => [near]);
+    expect(attacks).toContain(`${giant.id}:sess-near`);
   });
 });

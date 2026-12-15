@@ -15,7 +15,7 @@ import {
   ADVENTURE_ENTER_MESSAGE,
   ADVENTURE_GATE,
   ADVENTURE_GATE_COLLIDERS,
-  ADVENTURE_MONSTER_HOMES,
+  ADVENTURE_ALL_MONSTER_HOMES,
   ADVENTURE_ORIGIN,
   ADVENTURE_PROPS,
   ADVENTURE_PROP_GAP,
@@ -84,7 +84,7 @@ describe('모험의 숲 공간 (업데이트 8-3A)', () => {
   it('나무·바위 사이는 늘 캐릭터가 지나갈 만큼 벌어져 있고, 몬스터 자리와 겹치지 않는다', () => {
     for (const p of ADVENTURE_PROPS) {
       for (const o of ADVENTURE_PROPS) if (o !== p) expect(Math.hypot(o.x - p.x, o.z - p.z)).toBeGreaterThanOrEqual(o.r + p.r + ADVENTURE_PROP_GAP - 1e-6);
-      for (const h of ADVENTURE_MONSTER_HOMES) expect(Math.hypot(h.x - p.x, h.z - p.z)).toBeGreaterThan(p.r + 1);
+      for (const h of ADVENTURE_ALL_MONSTER_HOMES) expect(Math.hypot(h.x - p.x, h.z - p.z)).toBeGreaterThan(p.r + 1);
     }
   });
 
@@ -101,7 +101,7 @@ describe('모험의 숲 공간 (업데이트 8-3A)', () => {
   it('들어온 자리에서 깊은 숲 끝과 모든 몬스터 자리까지 걸어서 갈 수 있다', () => {
     const cells = walkableFrom({ x: ADVENTURE.spawn.x, z: ADVENTURE.spawn.z }, blocked, insideField);
     expect(Math.min(...cells.map((c) => c.z))).toBeLessThan(b.minZ + 2);
-    for (const h of ADVENTURE_MONSTER_HOMES) {
+    for (const h of ADVENTURE_ALL_MONSTER_HOMES) {
       const x = ADVENTURE_ORIGIN.x + h.x;
       const z = ADVENTURE_ORIGIN.z + h.z;
       expect(cells.some((c) => Math.hypot(c.x - x, c.z - z) < 0.8), `${h.x},${h.z}`).toBe(true);

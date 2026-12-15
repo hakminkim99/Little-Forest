@@ -17,7 +17,6 @@ import {
   ADVENTURE,
   MONSTERS,
   MONSTER_ATTACK_COOLDOWN_MS,
-  MONSTER_ATTACK_RANGE,
   MONSTER_AGGRO_RANGE,
   MONSTER_HURT_MS,
   MONSTER_LEASH_RANGE,
@@ -26,6 +25,7 @@ import {
   MONSTER_TICK_MS,
   MONSTER_WANDER_RADIUS,
   circleOverlapsCollider,
+  monsterAttackRange,
   rollMonsterRespawnMs,
   stepMovement,
   type CombatTarget,
@@ -39,8 +39,8 @@ import { MonsterState } from '../schema/VillageState';
 
 /** 도착으로 보는 거리 */
 const ARRIVE_DISTANCE = 0.15;
-/** 쫓아갈 때 플레이어와 이만큼 떨어져 멈춘다 (공격 거리 안쪽) */
-const CHASE_STOP = MONSTER_ATTACK_RANGE * 0.8;
+/** 쫓아갈 때 플레이어와 (공격 거리 × 이 값)만큼 떨어져 멈춘다 (공격 거리 안쪽) */
+const CHASE_STOP_RATIO = 0.8;
 /** 쫓던 플레이어를 놓치는 거리 (AGGRO 보다 조금 넓게: 경계에서 왔다 갔다 하지 않게) */
 const LOSE_RANGE = MONSTER_AGGRO_RANGE + 2;
 /** 돌아갈 때 초당 회복 비율 (최대 체력 대비) */
@@ -148,7 +148,7 @@ export class MonsterSystem {
     m.hp = Math.max(0, m.hp - Math.max(0, Math.round(damage)));
     if (m.hp === 0) {
       m.state = 'dead';
-      b.respawnAt = now + rollMonsterRespawnMs(this.random);
+      b.respawnAt = now + rollMonsterRespawnMs(this.random, b.def.id);
       b.returning = false;
       b.target = null;
       b.aggroId = null;
@@ -206,7 +206,8 @@ export class MonsterSystem {
       const d = Math.hypot(prey.x - m.x, prey.z - m.z);
       m.rotY = Math.atan2(prey.x - m.x, prey.z - m.z);
       b.target = null;
-      if (d <= MONSTER_ATTACK_RANGE) {
+      const reach = monsterAttackRange(b.def);
+      if (d <= reach) {
         if (m.state !== 'attack') {
           // 맞고 바로 반격하지 않게 첫 몸짓까지는 살짝 뜸을 둔다
           m.state = 'attack';
@@ -221,7 +222,7 @@ export class MonsterSystem {
         return;
       }
       this.setState(m, 'chase');
-      this.moveToward(m, b.def, prey, t, b.def.speed, CHASE_STOP);
+      this.moveToward(m, b.def, prey, t, b.def.speed, reach * CHASE_STOP_RATIO);
       return;
     }
 

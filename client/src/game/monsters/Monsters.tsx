@@ -28,8 +28,10 @@ export const Monsters = memo(function Monsters() {
 const FOLLOW_RATE = 8;
 const TURN_RATE = 9;
 /** 머리 위 체력바 높이 (종류별 키) */
-const BAR_Y = { jelly: 0.95, thornbean: 1.3, shroomkin: 1.25, pebblem: 1.4 } as const;
+const BAR_Y = { jelly: 0.95, thornbean: 1.3, shroomkin: 1.25, pebblem: 1.4, acornknight: 1.75, mossgiant: 2.35 } as const;
 const BAR_W = 0.7;
+/** 강한 몬스터는 체력바가 더 넓고 금색 */
+const BAR_W_STRONG = 1.1;
 
 function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
   const group = useRef<THREE.Group>(null);
@@ -40,6 +42,8 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
   /** 업데이트 8-3B: 번쩍일 재질 (처음 그릴 때 한 번 모은다) */
   const glow = useRef<THREE.MeshStandardMaterial[] | null>(null);
   const body = useRef<THREE.Group>(null);
+
+  const barW = MONSTERS[spawn.kind].strong ? BAR_W_STRONG : BAR_W;
 
   useFrame(({ clock, camera }, rawDt) => {
     const g = group.current;
@@ -110,7 +114,7 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
         const ratio = target.maxHp > 0 ? Math.max(0, Math.min(1, target.hp / target.maxHp)) : 0;
         if (fill.current) {
           fill.current.scale.x = Math.max(0.001, ratio);
-          fill.current.position.x = (-BAR_W / 2) * (1 - ratio);
+          fill.current.position.x = (-barW / 2) * (1 - ratio);
         }
       }
     }
@@ -125,12 +129,12 @@ function Monster({ spawn, seed }: { spawn: MonsterSpawn; seed: number }) {
       <group position-y={BAR_Y[spawn.kind]}>
         <group ref={bar} visible={false}>
           <mesh renderOrder={10}>
-            <planeGeometry args={[BAR_W + 0.06, 0.13]} />
+            <planeGeometry args={[barW + 0.06, def.strong ? 0.16 : 0.13]} />
             <meshBasicMaterial color={palette.monster.hpBack} transparent opacity={0.8} depthTest={false} />
           </mesh>
           <mesh ref={fill} position-z={0.001} renderOrder={11}>
-            <planeGeometry args={[BAR_W, 0.08]} />
-            <meshBasicMaterial color={palette.monster.hpFill} depthTest={false} />
+            <planeGeometry args={[barW, def.strong ? 0.1 : 0.08]} />
+            <meshBasicMaterial color={def.strong ? palette.monster.hpFillStrong : palette.monster.hpFill} depthTest={false} />
           </mesh>
         </group>
       </group>
