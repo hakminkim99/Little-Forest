@@ -15,6 +15,7 @@ import { monsterRepo, type MonsterRepo } from './db/monsterRepo';
 import { smithRepo, type SmithRepo } from './db/smithRepo';
 import { consumableRepo, type ConsumableRepo } from './db/consumableRepo';
 import { questRepo, type QuestRepo } from './db/questRepo';
+import { dailyQuestRepo, type DailyQuestRepo } from './db/dailyQuestRepo';
 import { wishRepo, type WishRepo } from './db/wishRepo';
 import { playerRepo, type PlayerRepo } from './db/playerRepo';
 import { villageRepo, type VillageRepo } from './db/villageRepo';
@@ -36,6 +37,8 @@ export interface Services {
   wishes: WishRepo;
   /** Stage 5-4: 주민 연속 퀘스트 */
   quests: QuestRepo;
+  /** 업데이트 8-2: 오늘의 부탁 */
+  dailyQuests: DailyQuestRepo;
   /** 업데이트 6-1A: 내 반려동물 */
   pets: PetRepo;
   /** 업데이트 8-3B: 몬스터 보상 */
@@ -66,5 +69,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }

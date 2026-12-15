@@ -135,6 +135,8 @@ export interface ActivityHost {
   random(): number;
   sendToUser(userId: string, type: string, payload: unknown): void;
   sendProgress(userId: string, progress: PlayerProgress): void;
+  /** 업데이트 8-2: 퀘스트 사건(채집·판매·낚시·소원·사냥)이 저장된 뒤 — 오늘의 부탁 상태를 다시 보낼지 정한다 */
+  afterTrackedEvent?(userId: string): void;
 }
 
 interface FishingSession {
@@ -199,6 +201,7 @@ export class Activities {
       end: (sessionId) => this.end(sessionId),
       setAction: (sessionId, player, action, ms) => this.setAction(sessionId, player, action, ms),
       sendProgress: (userId, progress) => host.sendProgress(userId, progress),
+      afterTrackedEvent: (userId) => host.afterTrackedEvent?.(userId),
       saveFailed: (client, message, e) => this.saveFailed(client, message, e),
     });
   }
@@ -358,6 +361,7 @@ export class Activities {
       } satisfies ActivityResultEvent);
       // 업데이트 2: 여울의 "연못의 비밀 친구" 진행도 (나에게만)
       if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+      this.host.afterTrackedEvent?.(player.userId);
     } catch (e) {
       this.saveFailed(client, '잡은 물고기를 저장하지 못했어요. 다시 낚아 주세요.', e);
     } finally {
@@ -501,6 +505,7 @@ export class Activities {
       this.host.sendProgress(player.userId, r.progress);
       // Stage 5-4: 이 채집으로 퀘스트 진행도가 바뀌었으면 (같은 트랜잭션에서 저장됨) 나에게만
       if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+      this.host.afterTrackedEvent?.(player.userId);
       client.send(EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
         ok: true,
@@ -558,6 +563,7 @@ export class Activities {
       // 접속해 있으면 가방·퀘스트를 맞춘다 (나가 있으면 다음 입장 때 DB 에서 받는다)
       this.host.sendProgress(u.userId, r.progress);
       this.host.sendToUser(u.userId, EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+      this.host.afterTrackedEvent?.(u.userId);
       this.host.sendToUser(u.userId, EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
         ok: true,

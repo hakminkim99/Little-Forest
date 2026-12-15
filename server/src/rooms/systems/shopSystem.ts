@@ -60,6 +60,8 @@ export interface ShopHost {
   /** 주민의 지금 위치 (서버가 움직이는 값) */
   villagerPosition: (id: string) => { x: number; z: number } | null;
   sendProgress: (userId: string, progress: PlayerProgress) => void;
+  /** 업데이트 8-2: 퀘스트 사건(채집·판매·낚시·소원·사냥)이 저장된 뒤 — 오늘의 부탁 상태를 다시 보낼지 정한다 */
+  afterTrackedEvent?: (userId: string) => void;
   /** 업데이트 6-1A: 반려동물을 산 뒤 바뀐 내 반려동물 목록 (그 사람의 모든 창에) */
   sendPets?: (userId: string, pets: MyPets) => void;
 }
@@ -146,6 +148,7 @@ export class ShopSystem {
     this.host.sendProgress(userId, r.progress);
     // Stage 5-4: 이 거래로 퀘스트 진행도가 바뀌었으면 (거래와 같은 트랜잭션에서 저장됨) 나에게만
     if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+    if (msg.type === 'sell') this.host.afterTrackedEvent?.(userId);
     client.send(EVENT.SHOP_RESULT, {
       ok: true,
       requestId: t.requestId,

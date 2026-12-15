@@ -1,7 +1,21 @@
-import { useState, type MouseEvent } from 'react';
-import { CURRENCY, SHOP_KEEPER_ID, fillQuestName, getQuest, getVillager, questInteraction, type PlayerQuest, type QuestDef } from '@little-forest/shared';
+import { useEffect, useState, type MouseEvent } from 'react';
+import {
+  CURRENCY,
+  SHOP_KEEPER_ID,
+  dailyLines,
+  fillQuestName,
+  getCollectible,
+  getDailyTemplate,
+  getQuest,
+  getVillager,
+  questInteraction,
+  type PlayerQuest,
+  type QuestDef,
+} from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
 import { acceptQuest, claimQuest, closeQuestPanel, nextQuestFromSameVillager } from '../quest/questActions';
+import { dailyInteraction, dailyObjectiveRows, dailyTrackerText, formatResetCountdown, type DailyObjectiveRow } from '../quest/dailyJournal';
+import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
 import { useUiStore } from '../store/uiStore';
 import { openShop } from '../shop/shopActions';
@@ -37,6 +51,11 @@ export function ObjectiveList({ quest, current }: { quest: QuestDef; current: Pl
 }
 
 export function QuestPanel() {
+  const daily = useQuestStore((s) => s.panel?.daily === true);
+  return daily ? <DailyQuestPanel /> : <ChainQuestPanel />;
+}
+
+function ChainQuestPanel() {
   const panel = useQuestStore((s) => s.panel);
   const state = useQuestStore((s) => s.state);
   const pending = useQuestStore((s) => s.pending);
@@ -176,4 +195,125 @@ export function QuestTracker() {
       </button>
     </div>
   );
+}
+
+/** 업데이트 8-2: 오늘의 부탁 목표 줄 (건네주기는 가방에 있는 수) */
+export function DailyObjectiveList({ rows }: { rows: DailyObjectiveRow[] }) {
+  return (
+    <ul className="quest-objectives">
+      {rows.map((o) => (
+        <li key={o.id} className={o.done ? 'done' : undefined}>
+          <span aria-hidden>{o.emoji}</span> {o.label}{' '}
+          <strong>
+            {o.count} / {o.target}
+          </strong>
+          {o.deliver && <span className="quest-deliver-note"> (가방)</span>}
+          {o.done && <span aria-label="완료"> ✅</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 업데이트 8-2: 오늘의 부탁 창 — 부탁 → 수락 / 진행 중 / 보고하기 / 고마워 */
+function DailyQuestPanel() {
+  const panel = useQuestStore((s) => s.panel);
+  const daily = useQuestStore((s) => s.daily);
+  const pending = useQuestStore((s) => s.pending);
+  const notice = useQuestStore((s) => s.notice);
+  const inventory = useProgressStore((s) => s.progress?.inventory);
+  const online = useNetworkStore((s) => s.status === 'connected');
+  const myName = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.name ?? '');
+  if (!panel) return null;
+  // thanks 가 아니면 서버 상태·가방으로 지금 할 일을 정한다 (창을 연 채로 물건을 모아도 바로 "보고하기")
+  const kind = panel.mode === 'thanks' ? 'thanks' : (dailyInteraction(daily, panel.villagerId, inventory)?.kind ?? null);
+  const entry = daily?.board.find((e) => e.villagerId === panel.villagerId) ?? null;
+  const template = getDailyTemplate(panel.mode === 'thanks' ? (panel.templateId ?? '') : (entry?.templateId ?? ''));
+  if (!template || !kind) return null;
+  const def = getVillager(panel.villagerId);
+  const said = dailyLines(template, panel.villagerId);
+  const busy = pending !== null || !online;
+  let lines: string[];
+  if (kind === 'offer') lines = said.intro;
+  else if (kind === 'claim') lines = [said.readyLine];
+  else if (kind === 'thanks' || kind === 'done') lines = [said.thanks];
+  else lines = [said.inProgress];
+  lines = lines.map((l) => fillQuestName(l, myName));
+  const showDetails = kind !== 'thanks' && kind !== 'done';
+  const delivers = template.objectives.filter((o) => o.event === 'deliver');
+  const coin = getCollectible('silver_coin');
+
+  return (
+    <div className="dialogue-wrap">
+      <div className={`hud-card dialogue-box quest-box dialogue-${def?.species ?? 'rabbit'}`} role="dialog" aria-label={`${def?.name ?? '주민'}의 오늘의 부탁`}>
+        <div className="dialogue-portrait" aria-hidden>
+          {def?.emoji ?? '🐾'}
+        </div>
+        <div className="dialogue-body">
+          <div className="dialogue-name">
+            {def?.name ?? '주민'}
+            <span className="quest-title-chip daily">
+              📋 오늘의 부탁 · {template.title}
+              {kind === 'thanks' || kind === 'done' ? ' · 완료' : kind === 'claim' ? ' · 보고하기' : kind === 'progress' ? ' · 진행 중' : ''}
+            </span>
+          </div>
+          {lines.map((l, i) => (
+            <p key={i} className="dialogue-text">
+              {l}
+            </p>
+          ))}
+          {showDetails && <DailyObjectiveList rows={dailyObjectiveRows(template, entry, inventory)} />}
+          {showDetails && delivers.length > 0 && <p className="quest-reward">보고할 때 가방에서 건네줘요.</p>}
+          {showDetails && (
+            <p className="quest-reward">
+              보상: {CURRENCY.emoji} 도토리 {template.rewardCurrency}개 · {coin?.emoji ?? '🪙'} 은색 동전 {template.rewardCoins}개
+            </p>
+          )}
+          <p className={`quest-notice${notice ? (notice.ok ? ' ok' : ' error') : ''}`} aria-live="polite">
+            {pending ? '확인하는 중이에요…' : (notice?.text ?? '')}
+          </p>
+          <div className="dialogue-actions">
+            <button type="button" className="small-button" onClick={closeQuestPanel} onMouseDown={noFocus}>
+              닫기 <kbd>Esc</kbd>
+            </button>
+            {kind === 'offer' && (
+              <button type="button" className="dialogue-next" disabled={busy} onClick={acceptQuest} onMouseDown={noFocus}>
+                {pending === 'start' ? '받는 중…' : '📋 부탁 받기'} <kbd>E</kbd>
+              </button>
+            )}
+            {kind === 'claim' && (
+              <button type="button" className="dialogue-next" disabled={busy} onClick={claimQuest} onMouseDown={noFocus}>
+                {pending === 'claim' ? '보고하는 중…' : '🎁 보고하기'} <kbd>E</kbd>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 업데이트 8-2: 왼쪽 위 "📋 오늘의 부탁 1/4 · 다음 부탁까지 3시간 12분" (누르면 퀘스트 창 '오늘의 부탁' 탭) */
+export function DailyTracker() {
+  const daily = useQuestStore((s) => s.daily);
+  const openJournal = useUiStore((s) => s.openQuestJournal);
+  const now = useMinuteClock();
+  const text = dailyTrackerText(daily);
+  if (!daily || !text) return null;
+  return (
+    <button type="button" className="hud-card quest-tracker quest-hint daily-tracker" aria-label={`${text}. 눌러서 오늘의 부탁 보기`} onClick={() => openJournal('daily')}>
+      {text}
+      <span className="daily-tracker-reset">다음 부탁까지 {formatResetCountdown(daily.resetAt - now)}</span>
+    </button>
+  );
+}
+
+/** 1분마다 바뀌는 지금 시각 (카운트다운 글자용 — 매 프레임 상태를 바꾸지 않는다) */
+export function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
 }

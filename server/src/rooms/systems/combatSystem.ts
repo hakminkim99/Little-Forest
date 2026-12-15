@@ -71,6 +71,8 @@ export interface CombatHost {
   sendToSession(sessionId: string, type: string, payload: unknown): void;
   sendToUser(userId: string, type: string, payload: unknown): void;
   sendProgress(userId: string, progress: PlayerProgress): void;
+  /** 업데이트 8-2: 퀘스트 사건(채집·판매·낚시·소원·사냥)이 저장된 뒤 — 오늘의 부탁 상태를 다시 보낼지 정한다 */
+  afterTrackedEvent?(userId: string): void;
   /** 기절에서 깨어남: 마을 분수 옆으로 옮기기 (방이 위치·보이는 목록을 정리한다) */
   revive(sessionId: string, player: PlayerState): void;
   /** 기절한 순간: 하던 일·이동 정리 */
@@ -241,6 +243,7 @@ export class CombatSystem {
           message: monsterGoneMessage(kind, reward.coins),
         } satisfies MonsterRewardEvent);
         if (r.quest) host.sendToUser(userId, EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+        host.afterTrackedEvent?.(userId);
       } catch (e) {
         console.error('[combat] 보상 저장 실패', e);
         if (retry) host.setTimeout(() => this.enqueue(userId, () => run(false)), REWARD_RETRY_MS);

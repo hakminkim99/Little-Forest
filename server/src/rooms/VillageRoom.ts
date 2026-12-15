@@ -89,6 +89,7 @@ import {
   type SaveStatusEvent,
   type SocialEvent,
   type QuestResultEvent,
+  type DailyResultEvent,
   type ShopResultEvent,
   type ShopStateEvent,
   type SpaceResultEvent,
@@ -121,6 +122,7 @@ import type { HomeRepo } from '../db/homeRepo';
 import type { ShopRepo } from '../db/shopRepo';
 import type { WishRepo } from '../db/wishRepo';
 import type { QuestRepo } from '../db/questRepo';
+import type { DailyQuestRepo } from '../db/dailyQuestRepo';
 import type { PetRepo } from '../db/petRepo';
 import type { PlacedDecorationRow, PlayerRepo } from '../db/playerRepo';
 import { DecorationState, PlayerState, VillageState } from './schema/VillageState';
@@ -130,6 +132,7 @@ import { Activities, DEFAULT_TIMING, type ActivityTiming } from './systems/activ
 import { PositionSaver } from './systems/positionSaver';
 import { ShopSystem } from './systems/shopSystem';
 import { QuestSystem } from './systems/questSystem';
+import { DailyQuestSystem } from './systems/dailyQuestSystem';
 import { PetSystem } from './systems/petSystem';
 import { HouseSystem } from './systems/houseSystem';
 import { FurnitureSystem, isSeated } from './systems/furnitureSystem';
@@ -288,6 +291,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static wishRepo: WishRepo | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 */
   static questRepo: QuestRepo | null = null;
+  /** 업데이트 8-2: 오늘의 부탁 */
+  static dailyQuestRepo: DailyQuestRepo | null = null;
   /** 업데이트 6-1A: 내 반려동물 */
   static petRepo: PetRepo | null = null;
   /** 업데이트 8-3B: 몬스터 보상 (없으면 보상 없이 싸우기만) */
@@ -361,6 +366,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private consumables: ConsumableSystem | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
   private quests: QuestSystem | null = null;
+  /** 업데이트 8-2: 오늘의 부탁 (dailyQuestRepo 가 없으면 null) */
+  private daily: DailyQuestSystem | null = null;
   private pets: PetSystem | null = null;
   /** 내 개인 집 요청: 처리 중인 사용자 (같은 요청이 겹쳐 DB 를 여러 번 부르지 않게) + 마지막 요청 시각 */
   private homeRequestsInFlight = new Set<string>();
@@ -522,6 +529,18 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!this.quests) return client.send(EVENT.QUEST_RESULT, { ok: false, action: 'claim', code: 'unavailable', message: '지금은 보상을 받을 수 없어요.' } satisfies QuestResultEvent);
       void this.quests.claim(client, player, villagerId).catch((e) => console.error('[questClaim]', e));
     }),
+    [MESSAGE.DAILY_START]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.daily) return client.send(EVENT.DAILY_RESULT, { ok: false, action: 'start', villagerId, code: 'unavailable', message: '지금은 오늘의 부탁을 받을 수 없어요.' } satisfies DailyResultEvent);
+      void this.daily.start(client, player, villagerId).catch((e) => console.error('[dailyStart]', e));
+    }),
+    [MESSAGE.DAILY_CLAIM]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.daily) return client.send(EVENT.DAILY_RESULT, { ok: false, action: 'claim', villagerId, code: 'unavailable', message: '지금은 보상을 받을 수 없어요.' } satisfies DailyResultEvent);
+      void this.daily.claim(client, player, villagerId).catch((e) => console.error('[dailyClaim]', e));
+    }),
     [MESSAGE.FISH_CAST]: validate(EmptySchema, (client: Client) => {
       const player = this.villagePlayer(client, 'fish');
       if (player) this.activities.castLine(client, player);
@@ -654,6 +673,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       sendToSession: (sessionId, type, payload) => this.sendToSession(sessionId, type, payload),
       sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
       sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+      afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
       revive: (sessionId, player) => this.reviveAtFountain(sessionId, player),
       fainted: (sessionId, player) => {
         this.movement.resetQueue(sessionId);
@@ -675,6 +695,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       random: Math.random,
       sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
       sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+      afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
     });
     if (VillageRoom.questRepo) {
       this.quests = new QuestSystem({
@@ -684,6 +705,19 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
       });
     }
+    if (VillageRoom.dailyQuestRepo) {
+      this.daily = new DailyQuestSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.dailyQuestRepo,
+        now: () => Date.now(),
+        villagerPosition: (id) => this.villagers.position(id),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        userIds: () => [...this.state.players.values()].filter((p) => p.connected).map((p) => p.userId),
+      });
+      // 한국 시간 자정이 지나면 접속자 모두에게 새 게시판
+      this.clock.setInterval(() => this.daily?.tick(), 60_000);
+    }
     if (VillageRoom.shopRepo) {
       this.shop = new ShopSystem({
         villageId: this.villageId,
@@ -692,6 +726,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         villagerPosition: (id) => this.villagers.position(id),
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
         sendPets: (userId, pets) => this.pets?.publish(userId, pets),
+        afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
       });
     }
     if (VillageRoom.smithRepo) {
@@ -846,6 +881,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.activities.sendGatherState(client);
     // Stage 5-4: 내 퀘스트 진행 (DB 에서 읽은 최신 값, 나에게만)
     if (this.quests) void this.quests.sendState(client, userId);
+    // 업데이트 8-2: 오늘의 부탁 게시판과 내 진행 (나에게만)
+    if (this.daily) void this.daily.sendState(userId);
     // 업데이트 6-1A: 내 반려동물 (나에게만)
     if (this.pets) void this.pets.sendState(client, userId);
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });

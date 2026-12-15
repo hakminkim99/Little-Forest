@@ -45,6 +45,7 @@ export function createGameServer(env: ServerEnv, services: Services) {
   VillageRoom.shopRepo = services.shops;
   VillageRoom.wishRepo = services.wishes;
   VillageRoom.questRepo = services.quests;
+  VillageRoom.dailyQuestRepo = services.dailyQuests;
   VillageRoom.petRepo = services.pets;
   VillageRoom.monsterRepo = services.monsters;
   VillageRoom.smithRepo = services.smiths;

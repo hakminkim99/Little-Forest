@@ -10,7 +10,8 @@ import { useQuestStore } from './questStore';
  * 퀘스트 목록은 QUESTS 에서 읽으므로 퀘스트가 늘어나도 이 파일을 고칠 필요가 없다.
  */
 
-export type JournalTab = 'available' | 'inProgress' | 'completed';
+/** 업데이트 8-2: 'daily' = 오늘의 부탁 */
+export type JournalTab = 'available' | 'inProgress' | 'completed' | 'daily';
 
 export interface QuestJournal {
   /** 서버에서 퀘스트 상태를 받았는지 */

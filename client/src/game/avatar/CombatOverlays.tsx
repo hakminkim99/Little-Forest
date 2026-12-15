@@ -48,7 +48,7 @@ export function HpBar({ height, ratio }: { height: number; ratio: number }) {
   );
 }
 
-function drawEmoji(emoji: string): THREE.CanvasTexture {
+export function drawEmoji(emoji: string): THREE.CanvasTexture {
   const size = 96;
   const canvas = document.createElement('canvas');
   canvas.width = size;

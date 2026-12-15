@@ -5,6 +5,9 @@ import { useNetworkStore } from '../net/networkStore';
 import { interactWithCurrentTarget } from '../game/interaction/interactables';
 import { confirmDialogue } from '../shop/shopActions';
 import { useQuestStore } from '../quest/questStore';
+import { useProgressStore } from '../progress/progressStore';
+import { dailyInteraction } from '../quest/dailyJournal';
+import { openDailyPanel } from '../quest/questActions';
 
 /**
  * 8단계 힐링 활동 화면: 주민 대화창, 낚시 안내, 얻은 아이템 알림.
@@ -24,6 +27,8 @@ function DialogueBox() {
   const dialogue = useActivityStore((s) => s.dialogue);
   const close = useActivityStore((s) => s.closeDialogue);
   const questState = useQuestStore((s) => s.state);
+  const daily = useQuestStore((s) => s.daily);
+  const inventory = useProgressStore((s) => s.progress?.inventory);
   // 글자가 한 글자씩 나타나는 효과
   const line = dialogue ? dialogue.lines[dialogue.index] : '';
   const [shown, setShown] = useState(0);
@@ -43,6 +48,12 @@ function DialogueBox() {
   const smithEnd = last && dialogue.villagerId === SMITH_ID;
   // 이 주민과 할 부탁이 있으면 마지막 줄에서 부탁 창으로 (Stage 5-4)
   const quest = last ? questInteraction(questState, dialogue.villagerId) : null;
+  // 업데이트 8-2: 오늘 이 주민의 부탁 (연속 퀘스트·상점·대장간 버튼이 있어도 따로 보인다)
+  const dailyIt = last ? dailyInteraction(daily, dialogue.villagerId, inventory) : null;
+  const dailyOpen = dailyIt && dailyIt.kind !== 'done' ? dailyIt : null;
+  const dailyLabel = dailyOpen ? (dailyOpen.kind === 'claim' ? '📋 오늘의 부탁 보고' : '📋 오늘의 부탁 듣기') : '';
+  // 다른 마지막 버튼이 없으면 오늘의 부탁이 첫 버튼 (confirmDialogue 와 같은 순서)
+  const dailyIsPrimary = !!dailyOpen && !quest && !shopEnd && !smithEnd;
   const lastLabel = quest
     ? quest.kind === 'offer'
       ? '📜 부탁 듣기'
@@ -53,7 +64,9 @@ function DialogueBox() {
       ? '🛒 상점 열기'
       : smithEnd
         ? '🔨 대장간 열기'
-        : '고마워!';
+        : dailyIsPrimary
+          ? dailyLabel
+          : '고마워!';
   const onClick = () => {
     if (!done) setShown(line.length); // 먼저 누르면 문장을 한 번에 보여 주기
     else confirmDialogue();
@@ -79,6 +92,19 @@ function DialogueBox() {
             <button type="button" className="small-button" onClick={close} onMouseDown={noFocus}>
               그만 이야기하기 <kbd>Esc</kbd>
             </button>
+            {dailyOpen && !dailyIsPrimary && done && (
+              <button
+                type="button"
+                className="small-button daily-button"
+                onMouseDown={noFocus}
+                onClick={() => {
+                  close();
+                  openDailyPanel(dialogue.villagerId);
+                }}
+              >
+                {dailyLabel}
+              </button>
+            )}
             <button type="button" className="dialogue-next" onClick={onClick} onMouseDown={noFocus}>
               {last && done ? lastLabel : '다음'} <kbd>E</kbd>
             </button>

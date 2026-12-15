@@ -15,6 +15,7 @@ import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/home
 import type { ShopTradeType } from '../data/shop';
 import type { MyPets, PetKind, PetReaction } from '../data/pets';
 import type { QuestId, QuestState } from '../data/quests';
+import type { DailyState, DailyTemplateId } from '../data/dailyQuests';
 import type { CombatMove, SkillId } from '../data/combat';
 import type { MonsterKind } from '../data/monsters';
 import type { Equipment, EquipmentSlot, EquipmentTier } from '../data/equipment';
@@ -322,6 +323,13 @@ export const MESSAGE = {
   QUEST_START: 'questStart',
   /** Stage 5-4: 퀘스트 보상 받기 (QuestNpcMessage). 목표를 다 채웠는지는 DB 가 다시 확인한다 */
   QUEST_CLAIM: 'questClaim',
+  /**
+   * 업데이트 8-2: 오늘의 부탁 받기 (QuestNpcMessage). 주민 id 만 — 오늘 그 주민의 부탁은 서버가 pickDailyBoard 로 정한다.
+   * 결과는 보낸 사람에게만 DAILY_RESULT (+ DAILY_STATE).
+   */
+  DAILY_START: 'dailyStart',
+  /** 업데이트 8-2: 오늘의 부탁 보고하기 (QuestNpcMessage). 목표·건네줄 아이템은 DB 가 다시 확인한다 */
+  DAILY_CLAIM: 'dailyClaim',
   /**
    * 업데이트 6-1A: 포근이에게서 반려동물 사기 (PetBuyMessage). 요청 id·종류만 읽는다 — 가격·잔액은 DB 상품표로.
    * 결과는 보낸 사람에게만 SHOP_RESULT (type 'pet'), 바뀐 목록은 그 사람의 모든 창에 MY_PETS.
@@ -649,6 +657,10 @@ export const EVENT = {
   QUEST_STATE: 'questState',
   /** Stage 5-4: 퀘스트 수락·보상 결과 (QuestResultEvent) — 요청한 사람에게만 */
   QUEST_RESULT: 'questResult',
+  /** 업데이트 8-2: 오늘의 부탁 게시판과 내 진행 (DailyStateEvent) — 나에게만. 입장·사건·받기·보고 뒤, 날짜가 바뀔 때 */
+  DAILY_STATE: 'dailyState',
+  /** 업데이트 8-2: 오늘의 부탁 받기·보고 결과 (DailyResultEvent) — 요청한 사람에게만 */
+  DAILY_RESULT: 'dailyResult',
   /** 업데이트 6-1A: 내 반려동물 목록·데리고 다니는 반려동물 (MyPetsEvent) — 나에게만. 입장할 때·사거나 바꿀 때 */
   MY_PETS: 'myPets',
   /** 업데이트 6-1A: 데리고 다닐 반려동물 고르기 실패 (PetResultEvent) — 요청한 사람에게만 */
@@ -742,6 +754,16 @@ export interface QuestStateEvent {
 export type QuestResultEvent =
   | { ok: true; action: 'start' | 'claim'; questId: QuestId; reward?: number; message: string }
   | { ok: false; action: 'start' | 'claim'; code: string; message: string };
+
+/** S→C 오늘의 부탁 (게시판 4명 + 각자의 내 진행) */
+export interface DailyStateEvent {
+  state: DailyState;
+}
+
+/** S→C 오늘의 부탁 받기·보고 결과. 보상은 DB 가 지급한 값 (바뀐 가방·도토리는 PLAYER_DATA 로) */
+export type DailyResultEvent =
+  | { ok: true; action: 'start' | 'claim'; villagerId: string; templateId: DailyTemplateId; reward?: { currency: number; coins: number }; message: string }
+  | { ok: false; action: 'start' | 'claim'; villagerId: string; code: string; message: string };
 
 /** S→C 상점 열기 결과. 열 수 없으면 ok:false + 이유 */
 export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | { ok: false; reason: string };

@@ -35,6 +35,8 @@ import {
   getCollectible,
   type ActivityResultEvent,
   type QuestResultEvent,
+  type DailyResultEvent,
+  type DailyStateEvent,
   type QuestStateEvent,
   type ShopResultEvent,
   type MyPetsEvent,
@@ -376,6 +378,16 @@ export class VillageConnection {
   /** Stage 5-4: 퀘스트 보상 받기 (주민 id 만) */
   questClaim(villagerId: string): boolean {
     return this.sendIfConnected(MESSAGE.QUEST_CLAIM, { villagerId });
+  }
+
+  /** 업데이트 8-2: 오늘의 부탁 받기 (주민 id 만 — 어떤 부탁인지는 서버가 정한다) */
+  dailyStart(villagerId: string): boolean {
+    return this.sendIfConnected(MESSAGE.DAILY_START, { villagerId });
+  }
+
+  /** 업데이트 8-2: 오늘의 부탁 보고하기 (주민 id 만) */
+  dailyClaim(villagerId: string): boolean {
+    return this.sendIfConnected(MESSAGE.DAILY_CLAIM, { villagerId });
   }
 
   /** Stage 5-3: 거래 요청. 상품 id·종류·수량·요청 id 만 보낸다 (가격·잔액은 서버가 정한다) */
@@ -732,6 +744,12 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.QUEST_RESULT, (event: QuestResultEvent) => {
       useQuestStore.getState().receiveResult(event);
+    });
+    room.onMessage(EVENT.DAILY_STATE, (event: DailyStateEvent) => {
+      useQuestStore.getState().receiveDaily(event.state);
+    });
+    room.onMessage(EVENT.DAILY_RESULT, (event: DailyResultEvent) => {
+      useQuestStore.getState().receiveDailyResult(event);
     });
     room.onMessage(EVENT.SHOP_STATE, (event: ShopStateEvent) => {
       const r = useShopStore.getState().receiveState(event);

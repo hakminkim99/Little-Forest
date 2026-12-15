@@ -1,6 +1,6 @@
 import { SHOP_KEEPER_ID, petProductId, questInteraction, type PetKind, type ShopTradeType } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
-import { questPrimary } from '../quest/questActions';
+import { openDailyPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
@@ -27,6 +27,7 @@ export function isShopDialogueEnd(): boolean {
  * - 마지막 줄에서 이 주민과 할 퀘스트 일(부탁·진행 상황·보상)이 있으면 퀘스트 창으로 (Stage 5-4)
  * - 포근이 대화의 마지막 줄이면 상점을 연다 (Stage 5-3)
  * - 뚝딱 대화의 마지막 줄이면 대장간을 연다 (업데이트 8-3C)
+ * - 그 밖에 오늘 이 주민의 부탁이 있으면 오늘의 부탁 창 (업데이트 8-2. 위의 것이 있으면 대화창의 따로 버튼으로)
  */
 export function confirmDialogue(): void {
   if (useQuestStore.getState().panel) {
@@ -50,6 +51,11 @@ export function confirmDialogue(): void {
   if (isSmithDialogueEnd()) {
     activity.closeDialogue();
     openSmithy();
+    return;
+  }
+  // 업데이트 8-2: 오늘의 부탁
+  if (d.index + 1 >= d.lines.length && openDailyPanel(d.villagerId)) {
+    activity.closeDialogue();
     return;
   }
   activity.advanceDialogue();

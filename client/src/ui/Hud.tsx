@@ -15,7 +15,7 @@ import { ShopPanel } from './ShopPanel';
 import { SmithyPanel } from './SmithyPanel';
 import { SeedPicker } from './SeedPicker';
 import { closeSmithy } from '../smith/smithActions';
-import { QuestPanel, QuestTracker } from './QuestUi';
+import { QuestPanel, QuestTracker, DailyTracker } from './QuestUi';
 import { QuestJournal } from './QuestJournal';
 import { closeShop } from '../shop/shopActions';
 import { HomeEditController, HomeEditPanel } from './HomeEditUi';
@@ -77,6 +77,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           <VillagePlayers />
           {/* Stage 5-4: 진행 중인 부탁 */}
           <QuestTracker />
+          {/* 업데이트 8-2: 오늘의 부탁 한 줄 */}
+          <DailyTracker />
         </div>
         <div className="hud-top-right-col">
         <div className="hud-top-right">

@@ -3858,3 +3858,48 @@ div.quest-tracker {
 .shop-coin-balance {
   margin: 0 0 6px;
 }
+
+/* ───────────── 업데이트 8-2: 오늘의 부탁 ───────────── */
+.daily-tracker {
+  margin-top: 4px;
+  gap: 1px;
+}
+
+.daily-tracker-reset {
+  font-size: 0.68rem;
+  opacity: 0.8;
+}
+
+.quest-title-chip.daily {
+  background: #fff1c9;
+}
+
+.quest-deliver-note {
+  font-size: 0.72rem;
+  color: var(--brown-soft);
+}
+
+.daily-status {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: #f1ece2;
+  color: var(--brown-soft);
+  vertical-align: middle;
+}
+
+.daily-claim .daily-status {
+  background: #ffe1a8;
+  color: #8a5a12;
+}
+
+.daily-done {
+  opacity: 0.7;
+}
+
+.daily-done .daily-status {
+  background: #dff1e1;
+  color: #3f8a4f;
+}

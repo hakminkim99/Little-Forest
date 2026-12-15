@@ -5,6 +5,8 @@ import { VILLAGERS, lerpAngle, type VillagerDef } from '@little-forest/shared';
 import { Avatar } from '../avatar/Avatar';
 import type { AvatarMotion, ModelAppearance } from '../avatar/types';
 import { useActivityStore, villagerShown, villagerTargets } from '../../activity/activityStore';
+import { AVATAR_TAG_HEIGHT } from '../avatar/avatarRegistry';
+import { DailyMark } from './DailyMark';
 
 /**
  * 동물 주민들 (토끼 모모, 곰 곰돌, 여우 여울, 고양이 나루, 다람쥐 보리, 너구리 포근이).
@@ -62,6 +64,8 @@ function Villager({ def }: { def: VillagerDef }) {
   return (
     <group ref={group} visible={false}>
       <Avatar appearance={appearance} motionRef={motion} action={action} emote={talking ? 'heart' : ''} />
+      {/* 업데이트 8-2: 오늘의 부탁 📋 / ❗ (말하는 중에는 하트와 겹치지 않게 숨김) */}
+      {!talking && <DailyMark villagerId={def.id} height={AVATAR_TAG_HEIGHT[def.species]} />}
     </group>
   );
 }
