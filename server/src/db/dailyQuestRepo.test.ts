@@ -130,14 +130,32 @@ describe('진행도', () => {
     expect(await row(u, 'bori')).toMatchObject({ status: 'ready_to_claim', progress: { mushroom: 4 } });
   });
 
-  it('같은 사건 id 가 두 번 와도 한 번만 센다 (주민마다), 받기 전 사건은 세지 않는다', async () => {
+  it('같은 사건 id 가 두 번 와도 한 번만 센다 (주민마다). 받기 전에 모은 것은 가방 수량으로 한 번만 들어간다', async () => {
     const u = await newPlayer();
     await gather(u, 'branch');
     await start(u, 'gomdol', 'd_branch');
+    expect((await row(u, 'gomdol'))?.progress).toEqual({ branch: 1 });
     const ev = randomUUID();
     await gather(u, 'branch', ev);
     await gather(u, 'branch', ev).catch(() => undefined); // 같은 사건 다시 (채집 쪽이 거절해도 상관없다)
-    expect((await row(u, 'gomdol'))?.progress).toEqual({ branch: 1 });
+    expect((await row(u, 'gomdol'))?.progress).toEqual({ branch: 2 });
+  });
+
+  it('받을 때 가방에 있는 재료부터 센다. 목표 이상이면 바로 ready_to_claim, 재료는 가방에 그대로', async () => {
+    const u = await newPlayer(0, { raspberry: 2, cosmos: 5, tulip: 1, apple: 9 });
+    await start(u, 'mango', 'd_raspberry'); // 산딸기 5
+    expect(await row(u, 'mango')).toMatchObject({ status: 'active', progress: { raspberry: 2 } });
+    await start(u, 'lulu', 'd_cosmos_tulip'); // 코스모스 2 + 튤립 2
+    expect(await row(u, 'lulu')).toMatchObject({ status: 'active', progress: { cosmos: 2, tulip: 1 } });
+    await start(u, 'momo', 'd_wildflower');
+    expect(await row(u, 'momo')).toMatchObject({ status: 'active', progress: { wildflower: 0 } });
+    await pg.query(`update public.inventory_items set quantity = 9 where user_id = $1 and item_id = 'raspberry'`, [u]);
+    await start(u, 'bori', 'd_raspberry');
+    expect(await row(u, 'bori')).toMatchObject({ status: 'ready_to_claim', progress: { raspberry: 5 } });
+    expect(await qty(u, 'raspberry')).toBe(9);
+    // 건네주기만 있는 부탁은 지금처럼 active 로 시작하고 보고할 때 가방을 본다
+    await start(u, 'gomdol', 'd_apple_deliver');
+    expect(await row(u, 'gomdol')).toMatchObject({ status: 'active', progress: {} });
   });
 
   it('여러 부탁에 같은 사건이 걸리면 각각 센다', async () => {
