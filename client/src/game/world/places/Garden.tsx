@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { GARDEN, GARDEN_GROW_MS, plotNeedsWater, plotStage, type GardenPlot, type PlotStage } from '@little-forest/shared';
+import { GARDEN, GARDEN_CROPS, GARDEN_GROW_MS, plotNeedsWater, plotStage, seedForCrop, type GardenPlot, type PlotStage } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { useActivityStore } from '../../../activity/activityStore';
@@ -76,8 +76,13 @@ export function Garden() {
   );
 }
 
-/** 씨앗 → 새싹 → 꽃봉오리 → 해바라기. 물이 필요하면 위에 물방울 표시가 둥실둥실 */
+/**
+ * 씨앗 → 새싹 → 꽃봉오리 → 해바라기. 물이 필요하면 위에 물방울 표시가 둥실둥실.
+ * 업데이트 8-4: 복숭아·레몬은 씨앗 → 새싹 → 작은 나무 → 열매 달린 작은 나무 (FruitTree).
+ */
 function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: PlotStage; seed: number }) {
+  const cropSeed = seedForCrop(plot.flowerId);
+  const tree = GARDEN_CROPS[cropSeed].look === 'fruitTree';
   const sway = useRef<THREE.Group>(null);
   const drop = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
@@ -112,7 +117,12 @@ function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: PlotStage; 
           ))}
         </group>
       )}
-      {(stage === 'growingBloom' || stage === 'bloom') && (
+      {tree && (stage === 'growingBloom' || stage === 'bloom') && (
+        <group ref={sway} position-y={0.02}>
+          <FruitTree fruit={plot.flowerId === 'lemon' ? 'lemon' : 'peach'} ripe={stage === 'bloom'} />
+        </group>
+      )}
+      {!tree && (stage === 'growingBloom' || stage === 'bloom') && (
         <group ref={sway} position-y={0.05}>
           <mesh position-y={0.32}>
             <cylinderGeometry args={[0.035, 0.045, 0.64, 6]} />
@@ -171,6 +181,43 @@ function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: PlotStage; 
         </mesh>
       )}
       <PlantedBy name={plot.plantedByName} />
+    </group>
+  );
+}
+
+/** 열매가 달리는 자리 (나무 꼭대기 둥근 잎 둘레) */
+const FRUIT_SPOTS: readonly [number, number, number][] = [
+  [0.22, 0.62, 0.12],
+  [-0.2, 0.68, 0.14],
+  [0.05, 0.58, -0.24],
+  [-0.12, 0.84, -0.12],
+  [0.16, 0.86, -0.06],
+];
+
+/** 업데이트 8-4: 텃밭의 작은 열매 나무. ripe 이면 복숭아(분홍)·레몬(노랑) 열매가 주렁주렁 */
+function FruitTree({ fruit, ripe }: { fruit: 'peach' | 'lemon'; ripe: boolean }) {
+  const c = palette.gardenFruit;
+  return (
+    <group scale={ripe ? 1 : 0.8}>
+      <mesh position-y={0.24}>
+        <cylinderGeometry args={[0.04, 0.06, 0.48, 6]} />
+        <LowPolyMaterial color={palette.trunk} />
+      </mesh>
+      <mesh position-y={0.66} scale={[1, 0.85, 1]}>
+        <icosahedronGeometry args={[0.28, 0]} />
+        <LowPolyMaterial color={c.leaf} />
+      </mesh>
+      <mesh position={[0.12, 0.8, 0.06]} scale={[1, 0.8, 1]}>
+        <icosahedronGeometry args={[0.16, 0]} />
+        <LowPolyMaterial color={palette.leaf[0]} />
+      </mesh>
+      {ripe &&
+        FRUIT_SPOTS.map(([x, y, z], k) => (
+          <mesh key={k} position={[x, y, z]} scale={fruit === 'lemon' ? [1, 0.78, 0.78] : [1, 1, 1]}>
+            <sphereGeometry args={[0.065, 7, 6]} />
+            <LowPolyMaterial color={fruit === 'lemon' ? c.lemon : k % 2 ? c.peachBlush : c.peach} />
+          </mesh>
+        ))}
     </group>
   );
 }

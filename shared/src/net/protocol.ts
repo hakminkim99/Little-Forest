@@ -170,6 +170,11 @@ export interface GatherMessage {
 export interface GardenMessage {
   plotId: string;
   action: 'plant' | 'water' | 'harvest';
+  /**
+   * 업데이트 8-4: 심을 씨앗 (plant 일 때만). 없으면 꽃씨 — 예전 클라와 호환.
+   * 서버가 GARDEN_CROPS 에 있는지 확인하고, 자랄 작물은 서버가 표에서 정한다.
+   */
+  seedId?: string;
 }
 
 /** S→C `activityResult` — 나에게만: 낚시·채집·텃밭 결과 (얻은 것은 DB 에 저장된 뒤에 온다) */
@@ -343,7 +348,32 @@ export const MESSAGE = {
    * 결과는 보낸 사람에게만 SMITH_RESULT, 바뀐 가방은 PLAYER_DATA, 등급은 PlayerState.weaponTier/armorTier.
    */
   SMITH_CRAFT: 'smithCraft',
+  /**
+   * 업데이트 8-4: 복숭아·레몬 먹기 (UseItemMessage). 모험의 숲 안에서만.
+   * 회복량·쿨다운·가득 찼는지는 서버가 확인하고, 1개 차감은 DB(lf_use_consumable)가 요청 id 로 한 번만.
+   * 결과는 보낸 사람에게만 USE_ITEM_RESULT, 바뀐 가방은 PLAYER_DATA, HP·MP 는 PlayerState.
+   */
+  USE_ITEM: 'useItem',
+  /**
+   * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
+   * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
+   */
+  COIN_SHOP_BUY: 'coinShopBuy',
 } as const;
+
+/** C→S 먹기 (의도만 — 회복량은 서버가 정한다) */
+export interface UseItemMessage {
+  /** 같은 요청을 두 번 보내도 한 번만 먹게 하는 요청 id (UUID) */
+  requestId: string;
+  itemId: string;
+}
+
+/** C→S 잡화 사기 */
+export interface CoinShopBuyMessage {
+  requestId: string;
+  itemId: string;
+  quantity: number;
+}
 
 /** C→S 기술 쓰기 (의도만) */
 export interface SkillMessage {
@@ -637,7 +667,14 @@ export const EVENT = {
   SMITH_STATE: 'smithState',
   /** 업데이트 8-3C: 만들기 결과 (SmithResultEvent) — 보낸 사람에게만 */
   SMITH_RESULT: 'smithResult',
+  /** 업데이트 8-4: 먹기 결과 (UseItemResultEvent) — 보낸 사람에게만 */
+  USE_ITEM_RESULT: 'useItemResult',
 } as const;
+
+/** S→C 먹기 결과. 회복량은 서버가 정한 값 (바뀐 HP·MP 는 PlayerState 로도 온다) */
+export type UseItemResultEvent =
+  | { ok: true; requestId: string; itemId: string; hp: number; mp: number; gainedHp: number; gainedMp: number; message: string }
+  | { ok: false; requestId: string; itemId: string; code: string; message: string };
 
 /** S→C 공격 결과. damage·killed 는 서버가 정한 값 */
 export interface CombatHitEvent {
@@ -714,8 +751,8 @@ export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | {
  * 성공하면 바뀐 가방·도토리는 PLAYER_DATA 로 함께 오고, 구매면 새 보관함(storage)이 여기 담긴다.
  * duplicate = 같은 요청 id 가 이미 처리되어 있었음 (두 번째로 바뀐 것은 없음).
  */
-/** 거래 결과의 종류: 판매·가구 구매·반려동물 구매 */
-export type ShopResultType = ShopTradeType | 'pet';
+/** 거래 결과의 종류: 판매·가구 구매·반려동물 구매·잡화(은색 동전, 업데이트 8-4) 구매 */
+export type ShopResultType = ShopTradeType | 'pet' | 'coin';
 
 export type ShopResultEvent =
   | {

@@ -8,7 +8,10 @@ import {
   checkDecorationSpot,
   getCollectible,
   getDecoration,
+  isAdventureSpace,
+  isConsumableId,
 } from '@little-forest/shared';
+import { tryEat } from '../game/combat/combatActions';
 import { localPose } from '../game/interaction/interactables';
 import { getVillageConnection } from '../net/villageConnection';
 import { useNetworkStore } from '../net/networkStore';
@@ -154,10 +157,14 @@ function EquipmentSection() {
 }
 
 function BagGrid({ items }: { items: readonly { itemId: string; quantity: number }[] }) {
+  // 업데이트 8-4: 모험의 숲에서는 복숭아·레몬에 "먹기" 버튼
+  const inForest = useNetworkStore((s) => isAdventureSpace(s.selfSpace));
+  const online = useNetworkStore((s) => s.status === 'connected');
   return (
     <ul className="bag-grid">
       {items.map((it) => {
         const def = getCollectible(it.itemId);
+        const id = it.itemId;
         return (
           <li key={it.itemId} className="bag-slot" title={def?.description}>
             <span className="bag-emoji" aria-hidden>
@@ -165,6 +172,11 @@ function BagGrid({ items }: { items: readonly { itemId: string; quantity: number
             </span>
             <span className="bag-name">{def?.name ?? it.itemId}</span>
             <span className="bag-qty">×{it.quantity}</span>
+            {inForest && isConsumableId(id) && (
+              <button type="button" className="bag-eat" disabled={!online} onClick={() => tryEat(id, { fromBag: true })}>
+                먹기
+              </button>
+            )}
           </li>
         );
       })}

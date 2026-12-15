@@ -23,6 +23,8 @@ import {
   type PlayerDataEvent,
   type RejectedEvent,
   type SpaceResultEvent,
+  type ShopResultEvent,
+  type UseItemResultEvent,
 } from '@little-forest/shared';
 import { createGameServer } from '../app';
 import { createTokenVerifier } from '../auth/tokenVerifier';
@@ -221,6 +223,56 @@ describe('모험의 숲 전투 (실제 서버, 업데이트 8-3B)', () => {
     expect(d).toBeGreaterThan(WISH.maxDist);
     expect(d).toBeLessThan(WISH.maxDist + 1.5);
     await until(() => a.results.some((r) => r.ok && r.space === ''));
+    await a.room.leave();
+  });
+
+  it('업데이트 8-4: 포근이 잡화점에서 은색 동전으로 복숭아를 사고, 숲에서 먹으면 HP 가 찬다 (마을에서는 거절)', async () => {
+    const m = await newMember('복숭아손님');
+    await pg.query(`insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'silver_coin', 10)`, [m.userId]);
+    const a = await join(m);
+    const shopResults: ShopResultEvent[] = [];
+    const eats: UseItemResultEvent[] = [];
+    a.room.onMessage(EVENT.SHOP_RESULT, (e: ShopResultEvent) => shopResults.push(e));
+    a.room.onMessage(EVENT.USE_ITEM_RESULT, (e: UseItemResultEvent) => eats.push(e));
+    const qty = async (item: string) =>
+      (await pg.query<{ q: number }>('select quantity as q from public.inventory_items where user_id = $1 and item_id = $2', [m.userId, item])).rows[0]?.q ?? 0;
+
+    // 포근이 옆에서 복숭아 2개 (🪙 3 × 2)
+    const keeper = (serverRoom(a) as unknown as { villagers: { position(id: string): { x: number; z: number } } }).villagers.position('pogeun');
+    placeAt(a, keeper.x + 0.9, keeper.z);
+    const buyId = crypto.randomUUID();
+    a.room.send(MESSAGE.COIN_SHOP_BUY, { requestId: buyId, itemId: 'peach', quantity: 2 });
+    await until(() => shopResults.length >= 1);
+    expect(shopResults[0]).toMatchObject({ ok: true, type: 'coin', productId: 'peach', quantity: 2, total: 6 });
+    // 같은 요청을 다시 보내도 한 번만
+    a.room.send(MESSAGE.COIN_SHOP_BUY, { requestId: buyId, itemId: 'peach', quantity: 2 });
+    await until(() => shopResults.length >= 2);
+    expect(shopResults[1]).toMatchObject({ ok: true, duplicate: true });
+    expect(await qty('peach')).toBe(2);
+    expect(await coins(m.userId)).toBe(4);
+    // 동전이 모자라면 서버가 거절
+    a.room.send(MESSAGE.COIN_SHOP_BUY, { requestId: crypto.randomUUID(), itemId: 'lemon', quantity: 2 });
+    await until(() => shopResults.length >= 3);
+    expect(shopResults[2]).toMatchObject({ ok: false, code: 'not_enough_coins' });
+
+    // 마을에서는 먹을 수 없다
+    serverPlayer(a).hp = 40;
+    a.room.send(MESSAGE.USE_ITEM, { requestId: crypto.randomUUID(), itemId: 'peach' });
+    await until(() => eats.length >= 1);
+    expect(eats[0]).toMatchObject({ ok: false, code: 'outside' });
+    expect(await qty('peach')).toBe(2);
+
+    // 숲에 들어가 먹으면 HP +40 (최대치까지), 1개 줄고, 먹는 동작이 보인다
+    placeAtGate(a);
+    await sleep(80);
+    expect((await enterForest(a)).ok).toBe(true);
+    serverPlayer(a).hp = 40;
+    a.room.send(MESSAGE.USE_ITEM, { requestId: crypto.randomUUID(), itemId: 'peach' });
+    await until(() => eats.length >= 2);
+    expect(eats[1]).toMatchObject({ ok: true, itemId: 'peach', gainedHp: 40 });
+    expect(serverPlayer(a).hp).toBeGreaterThan(40); // 그 사이 몬스터에게 살짝 맞았을 수 있다
+    await until(() => seen(a, a)?.action === 'eat');
+    expect(await qty('peach')).toBe(1);
     await a.room.leave();
   });
 });

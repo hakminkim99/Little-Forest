@@ -88,6 +88,9 @@ export const palette = {
     hurt: '#ff5d6c',
     coin: '#f2f4f7',
     poof: '#ffffff',
+    // 업데이트 8-4: 먹었을 때 반짝 (💗 HP · 💙 MP)
+    heal: '#ff9fb8',
+    mana: '#8cc4ff',
   },
 
   // 나무
@@ -116,6 +119,8 @@ export const palette = {
   lampGlow: '#fff1b8',
   metal: '#6f6a7a',
   soil: '#b88a66',
+  /** 업데이트 8-4: 텃밭 열매 나무 (복숭아 분홍 · 레몬 노랑) */
+  gardenFruit: { peach: '#ffb3a7', peachBlush: '#ff8f8f', lemon: '#ffe45c', leaf: '#6fbf73' },
   focus: '#ffffff',
 } as const;
 

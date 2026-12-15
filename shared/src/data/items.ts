@@ -52,6 +52,11 @@ export const COLLECTIBLES = [
   { id: 'iron_ore', name: '철 광석', emoji: '⚙️', description: '묵직하고 튼튼한 회색 광석.', category: 'ore', sellable: true },
   { id: 'gold_ore', name: '금 광석', emoji: '🟡', description: '반짝반짝 빛나는 귀한 광석.', category: 'ore', sellable: true },
   { id: 'diamond', name: '다이아몬드', emoji: '💎', description: '광산 깊은 곳에서 아주 드물게 나오는 보석.', category: 'ore', sellable: true },
+  // 업데이트 8-4: 모험의 숲에서 먹는 회복 과일과 그 씨앗 (회복량은 consumables.ts, 텃밭 작물은 activities.ts 의 GARDEN_CROPS)
+  { id: 'peach', name: '복숭아', emoji: '🍑', description: '말랑하고 달콤한 복숭아. 먹으면 HP 가 40 찬다.', category: 'fruit' },
+  { id: 'lemon', name: '레몬', emoji: '🍋', description: '한 입 베어 물면 정신이 번쩍! 먹으면 MP 가 25 찬다.', category: 'fruit' },
+  { id: 'peach_seed', name: '복숭아 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 복숭아가 열리는 작은 나무가 자라요.', category: 'seed' },
+  { id: 'lemon_seed', name: '레몬 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 레몬이 열리는 작은 나무가 자라요.', category: 'seed' },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 

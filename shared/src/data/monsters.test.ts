@@ -57,7 +57,7 @@ describe('몬스터 정의 (업데이트 8-3A)', () => {
     expect(monstersInZone('deep')).toEqual(['pebblem']);
   });
 
-  it('보상: 동전 개수 범위 + 추가 보상 확률, 아직 없는 아이템(씨앗)은 빠진다', () => {
+  it('보상: 동전 개수 범위 + 추가 보상 확률 (업데이트 8-4: 복숭아·레몬 씨앗도 나온다)', () => {
     const coinsOf = (r: ReturnType<typeof monsterReward>) => r.items.find((i) => i.itemId === 'silver_coin')!.quantity;
     for (const k of MONSTER_KINDS) {
       const [min, max] = MONSTERS[k].coins;
@@ -68,12 +68,14 @@ describe('몬스터 정의 (업데이트 8-3A)', () => {
       expect(coinsOf(high)).toBe(max);
       expect(high.items).toHaveLength(1); // 확률 0.999 → 추가 보상 없음
       expect(low.currency).toBe(0);
-      for (const i of low.items) expect(i.itemId).not.toMatch(/lemon_seed|peach_seed/);
     }
     expect(monsterReward('thornbean', () => 0).items).toContainEqual({ itemId: 'branch', quantity: 2 });
     expect(monsterReward('pebblem', () => 0).items).toEqual(
       expect.arrayContaining([{ itemId: 'copper_ore', quantity: 1 }, { itemId: 'iron_ore', quantity: 1 }]),
     );
     expect(monsterReward('jelly', () => 0).items).toContainEqual({ itemId: 'flower_seed', quantity: 1 });
+    expect(monsterReward('shroomkin', () => 0).items).toContainEqual({ itemId: 'lemon_seed', quantity: 1 });
+    expect(monsterReward('pebblem', () => 0).items).toContainEqual({ itemId: 'peach_seed', quantity: 1 });
+    expect(monsterReward('shroomkin', () => 0.06).items.map((i) => i.itemId)).not.toContain('lemon_seed'); // 5%
   });
 });

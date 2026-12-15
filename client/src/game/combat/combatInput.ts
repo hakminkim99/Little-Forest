@@ -5,7 +5,7 @@
  * - 마우스: 오른쪽 버튼 드래그 = 카메라 (어디서나). 왼쪽 버튼 = 모험의 숲 안에서만 공격 한 번.
  *   터치·펜은 지금처럼 한 손가락 드래그로 카메라를 돌린다 (휴대폰 공격은 화면 ⚔️ 버튼).
  */
-import type { CombatMove } from '@little-forest/shared';
+import type { CombatMove, ConsumableId } from '@little-forest/shared';
 
 export interface CombatKeyInfo {
   inAdventure: boolean;
@@ -39,4 +39,21 @@ export function pointerRole({ pointerType, button, inAdventure }: PointerInfo): 
   if (button === 2) return 'camera';
   if (button === 0) return inAdventure ? 'attack' : 'none';
   return 'none';
+}
+
+export type DigitKeyAction = { eat: ConsumableId } | { emote: number } | null;
+
+/**
+ * 업데이트 8-4: 숫자 키 1~7 (가운데 줄·숫자 패드).
+ * - 모험의 숲 안: 1 = 복숭아 먹기, 2 = 레몬 먹기, 3~7 = 감정 표현 (😊 버튼 순서 그대로)
+ * - 마을·집·광산: 1~7 모두 감정 표현 (지금처럼)
+ * emote 는 EMOTES 의 순서(0부터).
+ */
+export function digitKeyAction(code: string, inAdventure: boolean): DigitKeyAction {
+  const m = /^(Digit|Numpad)([1-7])$/.exec(code);
+  if (!m) return null;
+  const n = Number(m[2]);
+  if (inAdventure && n === 1) return { eat: 'peach' };
+  if (inAdventure && n === 2) return { eat: 'lemon' };
+  return { emote: n - 1 };
 }

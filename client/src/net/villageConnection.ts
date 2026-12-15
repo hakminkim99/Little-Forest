@@ -10,6 +10,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
 import { clearCombatFx, receiveHit, receiveHurt, receiveReward } from '../game/combat/combatFx';
 import { useCombatStore } from '../game/combat/combatStore';
+import { receiveEatResult } from '../game/combat/eatResult';
 import { useSmithStore } from '../smith/smithStore';
 import {
   CLOSE_CODES,
@@ -74,6 +75,9 @@ import {
   toEquipmentTier,
   type Equipment,
   type SmithCraftMessage,
+  type UseItemMessage,
+  type UseItemResultEvent,
+  type CoinShopBuyMessage,
   type SmithResultEvent,
   type SmithStateEvent,
 } from '@little-forest/shared';
@@ -394,8 +398,19 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.PET_INTERACT, { targetSessionId } satisfies PetInteractMessage);
   }
 
-  garden(plotId: string, action: 'plant' | 'water' | 'harvest'): boolean {
-    return this.sendIfConnected(MESSAGE.GARDEN, { plotId, action });
+  /** 텃밭. 업데이트 8-4: 심을 때 씨앗을 고를 수 있다 (없으면 꽃씨 — 작물은 서버가 정한다) */
+  garden(plotId: string, action: 'plant' | 'water' | 'harvest', seedId?: string): boolean {
+    return this.sendIfConnected(MESSAGE.GARDEN, seedId ? { plotId, action, seedId } : { plotId, action });
+  }
+
+  /** 업데이트 8-4: 복숭아·레몬 먹기 (의도만 — 회복량·쿨다운·가득 찼는지는 서버가 정한다) */
+  useItem(msg: UseItemMessage): boolean {
+    return this.sendIfConnected(MESSAGE.USE_ITEM, msg);
+  }
+
+  /** 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (요청 id·아이템·수량만. 가격은 서버·DB) */
+  coinShopBuy(msg: CoinShopBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.COIN_SHOP_BUY, msg);
   }
 
   /** 집에 들어가기 요청 (문 앞인지·어떤 건물인지는 서버가 확인하고 SPACE_RESULT 로 답한다) */
@@ -771,6 +786,10 @@ export class VillageConnection {
         })
         .filter(Boolean);
       useSocialStore.getState().toast([event.message, ...drops].join(' · '));
+    });
+    // 업데이트 8-4: 먹기 결과 (HP·MP 는 방 상태로도 온다)
+    room.onMessage(EVENT.USE_ITEM_RESULT, (event: UseItemResultEvent) => {
+      receiveEatResult(event);
     });
     room.onMessage(EVENT.FAINT, (event: FaintEvent) => {
       const combat = useCombatStore.getState();

@@ -395,8 +395,39 @@ export function gatherReward(spot: GatherSpot, random: Random): Reward {
 export const GARDEN_GROW_MS = 60_000;
 /** 텃밭 칸에 손이 닿는 거리 (울타리 밖에서) */
 export const GARDEN_REACH = 2.5;
+/** 곰돌이 채워 주는 꽃씨와 그 꽃 (해바라기) */
 export const SEED_ITEM: CollectibleId = 'flower_seed';
 export const GARDEN_FLOWER: CollectibleId = 'sunflower';
+
+export interface GardenCropDef {
+  /** 다 자라면 거두는 작물 (garden_plots.flower_id 에 저장된다) */
+  crop: CollectibleId;
+  /** 화면 이름 */
+  name: string;
+  /** 자라는 모양: 꽃(해바라기) / 열매 나무(복숭아·레몬) */
+  look: 'flower' | 'fruitTree';
+}
+
+/**
+ * 업데이트 8-4: 텃밭에 심을 수 있는 씨앗 → 작물. 클라가 보낸 씨앗 id 는 이 표에 있어야 하고,
+ * 작물은 언제나 서버가 이 표에서 정한다 (기존 DB 함수 lf_garden_plant(…, p_seed, p_flower) 그대로).
+ */
+export const GARDEN_CROPS = {
+  flower_seed: { crop: 'sunflower', name: '해바라기', look: 'flower' },
+  peach_seed: { crop: 'peach', name: '복숭아', look: 'fruitTree' },
+  lemon_seed: { crop: 'lemon', name: '레몬', look: 'fruitTree' },
+} as const satisfies Partial<Record<CollectibleId, GardenCropDef>>;
+export type GardenSeedId = keyof typeof GARDEN_CROPS;
+export const GARDEN_SEED_IDS = Object.keys(GARDEN_CROPS) as GardenSeedId[];
+
+export function isGardenSeed(v: unknown): v is GardenSeedId {
+  return typeof v === 'string' && Object.hasOwn(GARDEN_CROPS, v);
+}
+
+/** 저장된 작물(flowerId)로 씨앗 찾기. 모르는 작물이면 꽃씨로 본다 (예전 데이터 = 해바라기) */
+export function seedForCrop(flowerId: string): GardenSeedId {
+  return GARDEN_SEED_IDS.find((s) => GARDEN_CROPS[s].crop === flowerId) ?? 'flower_seed';
+}
 
 export interface GardenPlotDef {
   id: string;
@@ -445,15 +476,24 @@ export function plotNeedsWater(stage: PlotStage): boolean {
   return stage === 'seed' || stage === 'sprout';
 }
 
-/** 꽃을 거두면 받는 것 */
-export function harvestReward(random: Random): Reward {
-  return {
-    items: [
-      { itemId: GARDEN_FLOWER, quantity: 2 },
-      { itemId: SEED_ITEM, quantity: 1 + (random() < 0.5 ? 1 : 0) },
-    ],
-    currency: 3,
-  };
+/**
+ * 거두면 받는 것.
+ * - 해바라기(꽃씨): 해바라기 2 + 꽃씨 1~2 + 도토리 3 (예전과 같다)
+ * - 복숭아·레몬: 열매 2~3 + 50% 확률로 씨앗 1 + 도토리 2
+ */
+export function harvestReward(seed: GardenSeedId, random: Random): Reward {
+  if (seed === 'flower_seed') {
+    return {
+      items: [
+        { itemId: GARDEN_FLOWER, quantity: 2 },
+        { itemId: SEED_ITEM, quantity: 1 + (random() < 0.5 ? 1 : 0) },
+      ],
+      currency: 3,
+    };
+  }
+  const items: Reward['items'] = [{ itemId: GARDEN_CROPS[seed].crop, quantity: 2 + (random() < 0.5 ? 1 : 0) }];
+  if (random() < 0.5) items.push({ itemId: seed, quantity: 1 });
+  return { items, currency: 2 };
 }
 
 /** (x, z)에서 손이 닿는 가장 가까운 텃밭 칸 */
@@ -475,7 +515,7 @@ export function nearestGardenPlot(x: number, z: number): GardenPlotDef | null {
 
 // ───────────── 활동 동작 (다른 사람에게도 보이는 캐릭터 동작) ─────────────
 
-export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'mine', 'throwCoin', 'water', 'plant', 'harvest'] as const;
+export const PLAYER_ACTIONS = ['fishing', 'fishBite', 'gather', 'chop', 'mine', 'throwCoin', 'water', 'plant', 'harvest', 'eat'] as const;
 export type PlayerAction = (typeof PLAYER_ACTIONS)[number];
 export function isPlayerAction(v: unknown): v is PlayerAction {
   return typeof v === 'string' && (PLAYER_ACTIONS as readonly string[]).includes(v);

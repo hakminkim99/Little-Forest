@@ -26,6 +26,11 @@ import {
   gatherReward,
   getGatherSpot,
   harvestReward,
+  GARDEN_CROPS,
+  GARDEN_SEED_IDS,
+  isGardenSeed,
+  isPlayerAction,
+  seedForCrop,
   nearestGardenPlot,
   plotNeedsWater,
   plotStage,
@@ -113,9 +118,32 @@ describe('텃밭', () => {
     expect(nearestGardenPlot(front.x, front.z)).not.toBeNull();
     expect(nearestGardenPlot(0, 0)).toBeNull();
   });
-  it('거두면 해바라기와 꽃씨', () => {
-    const r = harvestReward(() => 0.2);
-    expect(r.items.map((i) => i.itemId)).toEqual(['sunflower', 'flower_seed']);
+  it('거두면 해바라기와 꽃씨 (업데이트 8-4 뒤에도 예전과 똑같다)', () => {
+    const r = harvestReward('flower_seed', () => 0.2);
+    expect(r).toEqual({ items: [{ itemId: 'sunflower', quantity: 2 }, { itemId: 'flower_seed', quantity: 2 }], currency: 3 });
+    expect(harvestReward('flower_seed', () => 0.9).items[1].quantity).toBe(1);
+  });
+  it('업데이트 8-4: 씨앗 → 작물 표 (모두 있는 아이템, 작물로 씨앗을 되찾을 수 있다)', () => {
+    expect(GARDEN_SEED_IDS).toEqual(['flower_seed', 'peach_seed', 'lemon_seed']);
+    for (const seed of GARDEN_SEED_IDS) {
+      expect(isCollectibleId(seed)).toBe(true);
+      expect(isCollectibleId(GARDEN_CROPS[seed].crop)).toBe(true);
+      expect(seedForCrop(GARDEN_CROPS[seed].crop)).toBe(seed);
+    }
+    expect(seedForCrop('unknown')).toBe('flower_seed');
+    expect(isGardenSeed('peach_seed')).toBe(true);
+    expect(isGardenSeed('peach')).toBe(false);
+    expect(isGardenSeed('toString')).toBe(false);
+  });
+  it('업데이트 8-4: 복숭아·레몬은 열매 2~3개 + 씨앗 50%', () => {
+    const lucky = harvestReward('peach_seed', () => 0.1);
+    expect(lucky.items).toEqual([{ itemId: 'peach', quantity: 3 }, { itemId: 'peach_seed', quantity: 1 }]);
+    expect(lucky.currency).toBeGreaterThan(0);
+    const plain = harvestReward('lemon_seed', () => 0.9);
+    expect(plain.items).toEqual([{ itemId: 'lemon', quantity: 2 }]);
+  });
+  it('업데이트 8-4: 먹는 동작은 다른 사람에게도 보이는 동작이다', () => {
+    expect(isPlayerAction('eat')).toBe(true);
   });
 });
 

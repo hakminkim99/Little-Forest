@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combatKey, pointerRole } from './combatInput';
+import { combatKey, digitKeyAction, pointerRole } from './combatInput';
 
 describe('전투 키 (업데이트 8-3B)', () => {
   const forest = { inAdventure: true, repeat: false };
@@ -39,5 +39,25 @@ describe('마우스 버튼 나누기 (업데이트 8-3B)', () => {
     for (const pointerType of ['touch', 'pen']) {
       for (const inAdventure of [true, false]) expect(pointerRole({ pointerType, button: 0, inAdventure })).toBe('camera');
     }
+  });
+});
+
+describe('숫자 키 (업데이트 8-4)', () => {
+  it('모험의 숲에서 1 = 복숭아, 2 = 레몬, 3~7 = 감정 표현 (숫자 패드도 같다)', () => {
+    expect(digitKeyAction('Digit1', true)).toEqual({ eat: 'peach' });
+    expect(digitKeyAction('Digit2', true)).toEqual({ eat: 'lemon' });
+    expect(digitKeyAction('Numpad1', true)).toEqual({ eat: 'peach' });
+    expect(digitKeyAction('Numpad2', true)).toEqual({ eat: 'lemon' });
+    expect(digitKeyAction('Digit3', true)).toEqual({ emote: 2 });
+    expect(digitKeyAction('Digit7', true)).toEqual({ emote: 6 });
+  });
+  it('마을·집·광산에서는 1~7 모두 지금처럼 감정 표현', () => {
+    for (let n = 1; n <= 7; n++) expect(digitKeyAction(`Digit${n}`, false)).toEqual({ emote: n - 1 });
+    expect(digitKeyAction('Numpad2', false)).toEqual({ emote: 1 });
+  });
+  it('숫자 키가 아니면 null (8·9·0 도)', () => {
+    expect(digitKeyAction('KeyJ', true)).toBeNull();
+    expect(digitKeyAction('Digit8', true)).toBeNull();
+    expect(digitKeyAction('Digit0', false)).toBeNull();
   });
 });

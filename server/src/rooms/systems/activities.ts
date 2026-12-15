@@ -14,7 +14,7 @@ import {
   EVENT,
   FIRST_GIFTS,
   FISHING,
-  GARDEN_FLOWER,
+  GARDEN_CROPS,
   GARDEN_GROW_MS,
   GARDEN_PLOTS,
   GARDEN_REACH,
@@ -36,6 +36,9 @@ import {
   gatherSpotSpace,
   getVillager,
   harvestReward,
+  isGardenSeed,
+  seedForCrop,
+  type GardenSeedId,
   pickDialogue,
   plotNeedsWater,
   plotStage,
@@ -149,6 +152,15 @@ const GARDEN_ERRORS: Record<string, string> = {
   not_thirsty: '지금은 물이 충분해요. 조금 기다리면 자라요.',
   not_ready: '아직 꽃이 피지 않았어요.',
   not_yours: '심은 친구가 거둘 수 있어요. 대신 물을 줄 수 있어요!',
+  // 업데이트 8-4
+  no_seed_kind: '그 씨앗이 가방에 없어요. 포근이 잡화점이나 모험의 숲에서 구할 수 있어요.',
+};
+
+/** 업데이트 8-4: 거둘 때 첫마디 (작물별) */
+const HARVEST_CHEER: Record<GardenSeedId, string> = {
+  flower_seed: '해바라기가 활짝!',
+  peach_seed: '복숭아가 주렁주렁! 🍑',
+  lemon_seed: '노란 레몬이 데굴데굴! 🍋',
 };
 
 export class Activities {
@@ -585,9 +597,15 @@ export class Activities {
 
   // ───────────── 텃밭 ─────────────
 
-  async garden(client: Client, player: PlayerState, plotId: string, action: 'plant' | 'water' | 'harvest'): Promise<void> {
+  /**
+   * 텃밭 심기·물 주기·거두기. 업데이트 8-4: 심을 씨앗(seedId, 없으면 꽃씨)은 GARDEN_CROPS 에 있어야 하고
+   * 자랄 작물은 서버가 표에서 정한다. 거둘 때는 저장된 작물(flowerId)로 씨앗·보상을 정한다.
+   */
+  async garden(client: Client, player: PlayerState, plotId: string, action: 'plant' | 'water' | 'harvest', seedId?: string): Promise<void> {
     const def = GARDEN_PLOTS.find((p) => p.id === plotId);
     if (!def) return reject(client, { action: 'garden', reason: '텃밭 칸을 찾을 수 없어요.' });
+    const seed = seedId ?? SEED_ITEM;
+    if (action === 'plant' && !isGardenSeed(seed)) return reject(client, { action: 'garden', reason: '텃밭에 심을 수 없는 거예요.' });
     if (Math.hypot(player.x - def.x, player.z - def.z) > GARDEN_REACH + 0.5) {
       return reject(client, { action: 'garden', reason: '텃밭에 조금 더 가까이 가 주세요.' });
     }
@@ -599,11 +617,12 @@ export class Activities {
       if (action === 'plant') {
         if (current) return this.gardenFail(client, 'occupied');
         this.setAction(client.sessionId, player, 'plant', 1400);
-        const r = await repo.gardenPlant(player.userId, villageId, plotId, SEED_ITEM, GARDEN_FLOWER);
-        if (!r.ok) return this.gardenFail(client, r.code);
+        const plantSeed = seed as GardenSeedId;
+        const r = await repo.gardenPlant(player.userId, villageId, plotId, plantSeed, GARDEN_CROPS[plantSeed].crop);
+        if (!r.ok) return this.gardenFail(client, r.code === 'no_seed' && plantSeed !== SEED_ITEM ? 'no_seed_kind' : r.code);
         this.putPlot(r.plot);
         this.host.sendProgress(player.userId, r.progress);
-        this.gardenOk(client, '꽃씨를 심었어요! 물을 주면 새싹이 나요. 💧');
+        this.gardenOk(client, `${withJosa(getCollectible(plantSeed)?.name ?? '씨앗', '을/를')} 심었어요! 물을 주면 새싹이 나요. 💧`);
       } else if (action === 'water') {
         if (!current) return this.gardenFail(client, 'empty');
         if (!plotNeedsWater(plotStage(current, this.host.now(), timing.gardenGrowMs))) return this.gardenFail(client, 'not_thirsty');
@@ -612,10 +631,15 @@ export class Activities {
         if (!r.ok) return this.gardenFail(client, r.code);
         this.putPlot(r.plot);
         const grown = r.plot.waterCount >= 2;
-        this.gardenOk(client, grown ? '물을 줬어요! 곧 꽃이 필 거예요. 🌼' : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱');
+        const tree = GARDEN_CROPS[seedForCrop(r.plot.flowerId)].look === 'fruitTree';
+        this.gardenOk(
+          client,
+          grown ? (tree ? '물을 줬어요! 곧 열매가 주렁주렁 열릴 거예요. 🌳' : '물을 줬어요! 곧 꽃이 필 거예요. 🌼') : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱',
+        );
       } else {
         if (!current) return this.gardenFail(client, 'empty');
-        const reward = harvestReward(() => this.host.random());
+        const cropSeed = seedForCrop(current.flowerId);
+        const reward = harvestReward(cropSeed, () => this.host.random());
         this.setAction(client.sessionId, player, 'harvest', 1200);
         const r = await repo.gardenHarvest(player.userId, villageId, plotId, reward, timing.gardenGrowMs);
         if (!r.ok) return this.gardenFail(client, r.code);
@@ -624,7 +648,7 @@ export class Activities {
         client.send(EVENT.ACTIVITY_RESULT, {
           kind: 'garden',
           ok: true,
-          message: `해바라기가 활짝! ${describeReward(reward)}`,
+          message: `${HARVEST_CHEER[cropSeed]} ${describeReward(reward)}`,
           reward,
           newEntries: r.newEntries,
         } satisfies ActivityResultEvent);
@@ -684,8 +708,8 @@ export class Activities {
     m.resolve(how);
   }
 
-  /** 캐릭터 동작 표시 (ms 가 있으면 그 뒤 저절로 끝남) */
-  private setAction(sessionId: string, player: PlayerState, action: PlayerAction | '', ms = 0) {
+  /** 캐릭터 동작 표시 (ms 가 있으면 그 뒤 저절로 끝남). 업데이트 8-4: 먹기 동작(ConsumableSystem)도 여기로 */
+  setAction(sessionId: string, player: PlayerState, action: PlayerAction | '', ms = 0) {
     this.actionTimers.get(sessionId)?.clear();
     this.actionTimers.delete(sessionId);
     player.action = action;

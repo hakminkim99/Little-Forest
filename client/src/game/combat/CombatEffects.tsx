@@ -11,8 +11,8 @@ import { POPUP_SECONDS, popups, removeExpiredPopups, type Popup, type PopupKind 
  */
 const POOL = 24;
 /** 화면 높이 대비 크기 (거리와 상관없이 읽기 쉽게) */
-const SIZE: Record<PopupKind, number> = { damage: 0.05, hurt: 0.05, coin: 0.055, poof: 0.085 };
-const RISE: Record<PopupKind, number> = { damage: 0.9, hurt: 0.7, coin: 0.8, poof: 0.35 };
+const SIZE: Record<PopupKind, number> = { damage: 0.05, hurt: 0.05, coin: 0.055, poof: 0.085, heal: 0.055, mana: 0.055 };
+const RISE: Record<PopupKind, number> = { damage: 0.9, hurt: 0.7, coin: 0.8, poof: 0.35, heal: 0.8, mana: 0.8 };
 
 export function CombatEffects() {
   const textures = useMemo(() => new Map<string, THREE.CanvasTexture>(), []);
@@ -82,6 +82,8 @@ const COLOR: Record<PopupKind, string> = {
   damage: palette.combat.damage,
   hurt: palette.combat.hurt,
   coin: palette.combat.coin,
+  heal: palette.combat.heal,
+  mana: palette.combat.mana,
   poof: palette.combat.poof,
 };
 

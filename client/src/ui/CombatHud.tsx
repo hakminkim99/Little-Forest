@@ -1,13 +1,14 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
-import { WHIRL, isAdventureSpace, type CombatMove } from '@little-forest/shared';
+import { WHIRL, isAdventureSpace, type CombatMove, type ConsumableId } from '@little-forest/shared';
+import { useProgressStore } from '../progress/progressStore';
 import { useNetworkStore } from '../net/networkStore';
 import { useCombatStore } from '../game/combat/combatStore';
-import { cooldownLeft, tryCombat } from '../game/combat/combatActions';
+import { cooldownLeft, tryCombat, tryEat } from '../game/combat/combatActions';
 
 /**
  * 업데이트 8-3B: 전투 화면 (모험의 숲 안에서만 보인다).
  * - CombatBars: 왼쪽 아래 플레이어 카드 위 HP(빨강~분홍)·MP(파랑) 바와 숫자. 기절하면 "어질어질" 안내
- * - CombatButtons: 오른쪽 아래 ⚔️ 공격 · 🌀 회오리 베기 (쿨다운 원형 표시). 터치·마우스 모두
+ * - CombatButtons: 오른쪽 아래 🍑 · 🍋 (업데이트 8-4, 개수 표시) · ⚔️ 공격 · 🌀 회오리 베기 (쿨다운 원형 표시). 터치·마우스 모두
  * 마을·집·광산에서는 바도 숫자도 숨긴다 (보이지 않아도 서버에서 천천히 찬다).
  */
 export function useInAdventure(): boolean {
@@ -53,6 +54,8 @@ export function CombatButtons() {
   if (!inForest) return null;
   return (
     <div className="combat-buttons">
+      <EatButton itemId="peach" emoji="🍑" name="복숭아 먹기" keyName="1" />
+      <EatButton itemId="lemon" emoji="🍋" name="레몬 먹기" keyName="2" />
       <CombatButton move="whirl" emoji="🌀" name="회오리 베기" keyName="Shift" dim={mp < WHIRL.mpCost} note={`MP ${WHIRL.mpCost}`} />
       <CombatButton move="attack" emoji="⚔️" name="공격" keyName="클릭/J" big />
     </div>
@@ -92,6 +95,31 @@ function CombatButton({ move, emoji, name, keyName, big = false, dim = false, no
       </span>
       <span className="combat-button-key">{keyName}</span>
       {note && <span className="combat-button-note">{note}</span>}
+    </button>
+  );
+}
+
+/** 업데이트 8-4: 🍑 · 🍋 먹기 버튼 (개수 표시, 없으면 흐리게). 누르는 순간 한 번 */
+function EatButton({ itemId, emoji, name, keyName }: { itemId: ConsumableId; emoji: string; name: string; keyName: string }) {
+  const count = useProgressStore((s) => s.progress?.inventory.find((i) => i.itemId === itemId)?.quantity ?? 0);
+  const press = (e: PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.currentTarget.blur();
+    tryEat(itemId);
+  };
+  return (
+    <button
+      type="button"
+      className={`hud-card combat-button eat${count <= 0 ? ' dim' : ''}`}
+      aria-label={`${name} (${keyName}) — ${count}개`}
+      onPointerDown={press}
+      onKeyDown={(e) => e.preventDefault()}
+    >
+      <span className="combat-button-emoji" aria-hidden>
+        {emoji}
+      </span>
+      <span className="combat-button-key">{keyName}</span>
+      <span className="combat-button-note count">{count}</span>
     </button>
   );
 }

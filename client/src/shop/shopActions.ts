@@ -122,3 +122,19 @@ export function buyPet(kind: PetKind): boolean {
   }
   return true;
 }
+
+/**
+ * 업데이트 8-4: 잡화 🪙 — 은색 동전으로 복숭아·레몬·씨앗 사기. 요청 id·아이템·수량만 보낸다.
+ * 결과는 SHOP_RESULT(type 'coin'), 바뀐 가방은 PLAYER_DATA 로 온다.
+ */
+export function buyWithCoins(itemId: string, quantity: number): boolean {
+  const shop = useShopStore.getState();
+  if (shop.status !== 'open' || shop.pending) return false;
+  const requestId = newRequestId();
+  shop.beginTrade({ requestId, type: 'coin', productId: itemId, quantity });
+  if (!getVillageConnection()?.coinShopBuy({ requestId, itemId, quantity })) {
+    shop.abortTrade('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
+    return false;
+  }
+  return true;
+}

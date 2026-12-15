@@ -48,6 +48,7 @@ export function createGameServer(env: ServerEnv, services: Services) {
   VillageRoom.petRepo = services.pets;
   VillageRoom.monsterRepo = services.monsters;
   VillageRoom.smithRepo = services.smiths;
+  VillageRoom.consumableRepo = services.consumables;
   restrictCors(env.CLIENT_ORIGINS);
 
   /** 권한이 해제된 사용자가 지금 마을에 있으면 바로 내보낸다 */

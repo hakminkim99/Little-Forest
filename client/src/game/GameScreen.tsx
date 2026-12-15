@@ -8,8 +8,8 @@ import { Hud } from '../ui/Hud';
 import { LoadingOverlay } from '../ui/LoadingOverlay';
 import { ScreenFade } from '../ui/ScreenFade';
 import { attachKeyboard, onKeyPress, setCombatKeyHandler } from '../input/keyboardInput';
-import { combatKey } from './combat/combatInput';
-import { tryCombat } from './combat/combatActions';
+import { combatKey, digitKeyAction } from './combat/combatInput';
+import { tryCombat, tryEat } from './combat/combatActions';
 import { useNetworkStore } from '../net/networkStore';
 import { useUiStore } from '../store/uiStore';
 import { interactWithCurrentTarget } from './interaction/interactables';
@@ -132,6 +132,11 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           if (code === 'Escape') closeSmithy();
           return;
         }
+        // 업데이트 8-4 텃밭 씨앗 고르기: 열려 있으면 Esc 로 닫기만
+        if (ui.seedPickerPlot) {
+          if (code === 'Escape') ui.setSeedPickerPlot(null);
+          return;
+        }
         // 업데이트 6-2 퀘스트 일지: 열려 있으면 Q·Esc 로 닫기만, 닫혀 있으면 Q 로 열기
         // (다른 창·대화·가구 편집 중에는 열지 않는다. 편집 중 Q 는 keyboardInput 의 가로채기가 먼저 받아 회전만 한다)
         if (handleQuestJournalKey(code)) return;
@@ -157,8 +162,10 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
         } else if (code === 'KeyE' && !ui.menuOpen) {
           interactWithCurrentTarget();
         } else if (/^(Digit|Numpad)[1-7]$/.test(code) && !ui.menuOpen) {
-          // 감정 표현 (오른쪽 아래 😊 버튼과 같은 순서)
-          sendEmote(EMOTES[Number(code.slice(-1)) - 1]);
+          // 업데이트 8-4: 모험의 숲에서는 1 = 복숭아, 2 = 레몬. 그 밖(그리고 숲의 3~7)은 감정 표현 (😊 버튼과 같은 순서)
+          const digit = digitKeyAction(code, isAdventureSpace(useNetworkStore.getState().selfSpace));
+          if (digit && 'eat' in digit) tryEat(digit.eat);
+          else if (digit) sendEmote(EMOTES[digit.emote]);
         } else if ((code === 'Enter' || code === 'NumpadEnter') && !ui.menuOpen) {
           focusChat();
         } else if (code === 'KeyC' && import.meta.env.DEV) {
@@ -177,6 +184,7 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       ui.setMessage(null);
       ui.setInteractTarget(null);
       ui.setAdminOpen(false);
+      ui.setSeedPickerPlot(null);
       ui.setBagOpen(false);
       ui.closeQuestJournal();
       ui.setMinimapOpen(false);

@@ -13,6 +13,7 @@ import { shopRepo, type ShopRepo } from './db/shopRepo';
 import { petRepo, type PetRepo } from './db/petRepo';
 import { monsterRepo, type MonsterRepo } from './db/monsterRepo';
 import { smithRepo, type SmithRepo } from './db/smithRepo';
+import { consumableRepo, type ConsumableRepo } from './db/consumableRepo';
 import { questRepo, type QuestRepo } from './db/questRepo';
 import { wishRepo, type WishRepo } from './db/wishRepo';
 import { playerRepo, type PlayerRepo } from './db/playerRepo';
@@ -41,6 +42,8 @@ export interface Services {
   monsters: MonsterRepo;
   /** 업데이트 8-3C: 뚝딱의 대장간 (장비 읽기·만들기) */
   smiths: SmithRepo;
+  /** 업데이트 8-4: 복숭아·레몬 먹기 */
+  consumables: ConsumableRepo;
   verifyAccess: AccessVerifier;
   /** 로컬 개발 모드일 때만 */
   localAuth?: LocalAuth;
@@ -63,5 +66,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }

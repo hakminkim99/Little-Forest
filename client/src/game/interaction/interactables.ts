@@ -10,7 +10,6 @@ import {
   GREET_PROMPT_RANGE,
   HOUSE_INTERIORS,
   POND,
-  SEED_ITEM,
   TALK_RANGE,
   VILLAGERS,
   canFishFrom,
@@ -41,8 +40,10 @@ import {
   withJosa,
   PETS,
   PET_INTERACT_RANGE,
+  type GardenSeedId,
   type VillagerId,
 } from '@little-forest/shared';
+import { cropWords, ownedSeeds, plantChoice, plotActionLabel } from './gardenSeeds';
 import { startLocalMining } from '../world/mine/miningState';
 import { useActivityStore, villagerShown } from '../../activity/activityStore';
 import { playSfx } from '../../sound/soundscape';
@@ -135,29 +136,36 @@ function itemCount(itemId: string): number {
   return useProgressStore.getState().progress?.inventory.find((s) => s.itemId === itemId)?.quantity ?? 0;
 }
 
-/** 텃밭 칸에 지금 할 수 있는 일 */
+/** 텃밭 칸에 지금 할 수 있는 일 (업데이트 8-4: 씨앗·작물별 문구) */
 function gardenTarget(plotId: string): InteractTarget {
   const { garden, clockOffset } = useActivityStore.getState();
   const plot = garden.find((p) => p.plotId === plotId);
   const no = Number(plotId.split('-')[1]) + 1;
   if (!plot?.plantedBy) {
-    const seeds = itemCount(SEED_ITEM);
-    return { id: `${GARDEN_PREFIX}${plotId}:plant:${seeds}`, actionLabel: seeds > 0 ? `${no}번 칸에 꽃씨 심기 (${getCollectible(SEED_ITEM)?.emoji ?? '🌱'} ${seeds})` : `${no}번 칸 살펴보기` };
+    const seeds = ownedSeeds(useProgressStore.getState().progress?.inventory ?? []);
+    const choice = plantChoice(seeds);
+    const key = seeds.map((s) => `${s.seedId}${s.count}`).join('+') || 'none';
+    const label =
+      choice.kind === 'none'
+        ? `${no}번 칸 살펴보기`
+        : choice.kind === 'direct'
+          ? `${no}번 칸에 ${withJosa(choice.seed.name, '을/를')} 심기 (🌱 ${choice.seed.count})`
+          : `${no}번 칸에 씨앗 심기 (고르기)`;
+    return { id: `${GARDEN_PREFIX}${plotId}:plant:${key}`, actionLabel: label };
   }
   const stage = plotStage(plot, Date.now() - clockOffset);
   const mine = plot.plantedBy === useProgressStore.getState().userId;
   const who = mine ? '내' : `${plot.plantedByName || '이웃'}의`;
+  const label = plotActionLabel(plot.flowerId, stage, who, mine);
   switch (stage) {
     case 'seed':
     case 'sprout':
-      return { id: `${GARDEN_PREFIX}${plotId}:water:${stage}`, actionLabel: `${who} ${stage === 'seed' ? '꽃씨' : '새싹'}에 물 주기` };
+      return { id: `${GARDEN_PREFIX}${plotId}:water:${stage}`, actionLabel: label };
     case 'growingSprout':
     case 'growingBloom':
-      return { id: `${GARDEN_PREFIX}${plotId}:look:${stage}`, actionLabel: `${who} 꽃이 자라는 중이에요` };
+      return { id: `${GARDEN_PREFIX}${plotId}:look:${stage}`, actionLabel: label };
     case 'bloom':
-      return mine
-        ? { id: `${GARDEN_PREFIX}${plotId}:harvest`, actionLabel: '활짝 핀 해바라기 거두기' }
-        : { id: `${GARDEN_PREFIX}${plotId}:look:bloom`, actionLabel: `${who} 해바라기 구경하기` };
+      return mine ? { id: `${GARDEN_PREFIX}${plotId}:harvest`, actionLabel: label } : { id: `${GARDEN_PREFIX}${plotId}:look:bloom`, actionLabel: label };
   }
 }
 
@@ -570,29 +578,48 @@ function throwCoin(sourceId: string): boolean {
 }
 
 function gardenAction(plotId: string, action: string): boolean {
-  const plot = GARDEN_PLOTS.find((p) => p.id === plotId);
   if (action === 'look') {
     const p = useActivityStore.getState().garden.find((g) => g.plotId === plotId);
+    const w = p ? cropWords(p.flowerId) : null;
     useUiStore.getState().setMessage({
       sourceId: useUiStore.getState().interactTarget?.id ?? plotId,
-      title: '🌻 함께 가꾸는 꽃밭',
+      title: '🌻 함께 가꾸는 텃밭',
       text: p?.plantedBy
-        ? `${p.plantedByName || '이웃'} 님이 심은 꽃이에요. 물을 주면 1분 뒤에 한 단계 자라요. 누구나 물을 줄 수 있어요!`
+        ? `${p.plantedByName || '이웃'} 님이 심은 ${w?.tree ? `${w.crop} 나무` : '꽃'}예요. 물을 주면 1분 뒤에 한 단계 자라요. 누구나 물을 줄 수 있어요!`
         : '아직 아무것도 심지 않은 칸이에요.',
     });
     return true;
   }
-  if (action === 'plant' && itemCount(SEED_ITEM) <= 0) {
-    useUiStore.getState().setMessage({
-      sourceId: useUiStore.getState().interactTarget?.id ?? plotId,
-      title: '🌱 빈 칸',
-      text: '꽃씨가 있으면 여기에 심을 수 있어요. 꽃밭에서 꽃을 따거나 곰돌에게 말을 걸면 꽃씨를 얻을 수 있어요.',
-    });
-    return true;
+  if (action === 'plant') {
+    // 업데이트 8-4: 씨앗이 한 종류면 바로, 여러 종류면 고르는 창
+    const choice = plantChoice(ownedSeeds(useProgressStore.getState().progress?.inventory ?? []));
+    if (choice.kind === 'none') {
+      useUiStore.getState().setMessage({
+        sourceId: useUiStore.getState().interactTarget?.id ?? plotId,
+        title: '🌱 빈 칸',
+        text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.',
+      });
+      return true;
+    }
+    if (choice.kind === 'pick') {
+      useUiStore.getState().setSeedPickerPlot(plotId);
+      return true;
+    }
+    return plantSeed(plotId, choice.seed.seedId);
   }
   if (action !== 'plant' && action !== 'water' && action !== 'harvest') return false;
   if (!getVillageConnection()?.garden(plotId, action)) return offline();
+  const plot = GARDEN_PLOTS.find((p) => p.id === plotId);
   if (plot) localFacing.target = { x: plot.x, z: plot.z };
-  playSfx(action === 'plant' ? 'plant' : action === 'water' ? 'water' : 'pickup');
+  playSfx(action === 'water' ? 'water' : 'pickup');
+  return true;
+}
+
+/** 업데이트 8-4: 고른 씨앗 심기 (씨앗 고르기 창도 여기로). 작물은 서버가 정한다 */
+export function plantSeed(plotId: string, seedId: GardenSeedId): boolean {
+  if (!getVillageConnection()?.garden(plotId, 'plant', seedId)) return offline();
+  const plot = GARDEN_PLOTS.find((p) => p.id === plotId);
+  if (plot) localFacing.target = { x: plot.x, z: plot.z };
+  playSfx('plant');
   return true;
 }

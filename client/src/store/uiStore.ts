@@ -34,6 +34,9 @@ interface UiState {
   /** 업데이트 8-3C: 뚝딱의 대장간 창 */
   smithOpen: boolean;
   setSmithOpen: (open: boolean) => void;
+  /** 업데이트 8-4: 텃밭 씨앗 고르기 창 (고르는 칸 id, 닫혀 있으면 null) */
+  seedPickerPlot: string | null;
+  setSeedPickerPlot: (plotId: string | null) => void;
 
   /** 가방 창 (가방·도감·장식물·설정) */
   bagOpen: boolean;
@@ -97,6 +100,8 @@ export const useUiStore = create<UiState>()((set) => ({
   setShopOpen: (shopOpen) => set({ shopOpen }),
   smithOpen: false,
   setSmithOpen: (smithOpen) => set({ smithOpen }),
+  seedPickerPlot: null,
+  setSeedPickerPlot: (seedPickerPlot) => set({ seedPickerPlot }),
 
   guestPanelOpen: false,
   setGuestPanelOpen: (guestPanelOpen) => set((s) => (s.guestPanelOpen === guestPanelOpen ? s : { guestPanelOpen })),

@@ -3590,6 +3590,40 @@ div.quest-tracker {
   font-weight: 800;
   color: #4f8cff;
 }
+/* 업데이트 8-4: 🍑 · 🍋 먹기 버튼 (조금 작게, 오른쪽 위에 개수) */
+.combat-button.eat {
+  width: 50px;
+  height: 50px;
+}
+.combat-button.eat .combat-button-emoji {
+  font-size: 1.3rem;
+}
+.combat-button-note.count {
+  top: 4px;
+  right: 9px;
+  color: #7a4a26;
+  font-size: 0.62rem;
+}
+/* HP·MP 가 차는 모습 (먹으면 부드럽게 늘어난다) */
+.combat-bar-fill {
+  transition: width 0.45s ease-out;
+}
+/* 가방의 "먹기" 버튼 (업데이트 8-4, 모험의 숲에서만) */
+.bag-eat {
+  margin-top: 4px;
+  padding: 2px 10px;
+  border: none;
+  border-radius: 999px;
+  background: #ffe1ea;
+  color: #8a3b50;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.bag-eat:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .bag-button-silver {
   margin-left: 6px;
 }
@@ -3780,4 +3814,47 @@ div.quest-tracker {
 .bag-equipment-stats {
   font-size: 0.82rem;
   color: #7a6a62;
+}
+
+/* ───────────── 업데이트 8-4: 텃밭 씨앗 고르기 ───────────── */
+.seed-picker {
+  width: min(360px, 92vw);
+}
+.seed-picker-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.seed-picker-choice {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid #f0e2d0;
+  border-radius: 14px;
+  background: #fffaf2;
+  font: inherit;
+  cursor: pointer;
+}
+.seed-picker-choice:hover,
+.seed-picker-choice:focus-visible {
+  border-color: #9bc46a;
+  background: #f4fbe9;
+}
+.seed-picker-emoji {
+  font-size: 1.5rem;
+}
+.seed-picker-name {
+  font-weight: 800;
+}
+.seed-picker-count {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: #7a6a62;
+}
+.shop-coin-balance {
+  margin: 0 0 6px;
 }

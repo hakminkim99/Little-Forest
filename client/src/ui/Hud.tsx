@@ -13,6 +13,7 @@ import { EmotePalette, SocialToasts } from './EmotePalette';
 import { BagPanel } from './BagPanel';
 import { ShopPanel } from './ShopPanel';
 import { SmithyPanel } from './SmithyPanel';
+import { SeedPicker } from './SeedPicker';
 import { closeSmithy } from '../smith/smithActions';
 import { QuestPanel, QuestTracker } from './QuestUi';
 import { QuestJournal } from './QuestJournal';
@@ -144,7 +145,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           </div>
         </div>
         <div className="hud-bottom-right">
-          {/* 업데이트 8-3B: 모험의 숲에서만 ⚔️ 공격 · 🌀 회오리 베기 */}
+          {/* 업데이트 8-3B: 모험의 숲에서만 ⚔️ 공격 · 🌀 회오리 베기 (8-4: 🍑 · 🍋 먹기) */}
           <CombatButtons />
           <EmotePalette />
           <InteractButton />
@@ -166,6 +167,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {shopOpen && <ShopPanel onClose={closeShop} />}
       {/* 업데이트 8-3C: 뚝딱의 대장간 */}
       {smithOpen && <SmithyPanel onClose={closeSmithy} />}
+      {/* 업데이트 8-4: 텃밭 씨앗 고르기 */}
+      <SeedPicker />
       {questJournalOpen && <QuestJournal onClose={closeQuestJournal} />}
       <MinimapBigOverlay />
       <QuestPanel />
@@ -251,6 +254,13 @@ function ControlsHelp() {
           </span>
           <span>
             <kbd>Shift</kbd> 회오리 베기
+          </span>
+          {/* 업데이트 8-4: 숲 안에서만 1·2 = 먹기 (밖에서는 감정 표현) */}
+          <span>
+            <kbd>1</kbd> 복숭아 · <kbd>2</kbd> 레몬
+          </span>
+          <span>
+            <kbd>3</kbd>~<kbd>7</kbd> 감정 표현
           </span>
           <span>
             <kbd>E</kbd> 나가기

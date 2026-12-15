@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { HOME_FURNITURE_KINDS } from '../world/homeFurniture';
 import { getCollectible } from './items';
 import {
+  COIN_SHOP_ITEM_IDS,
+  COIN_SHOP_PRICES,
+  isCoinShopItemId,
   FURNITURE_PRICES,
   SELLABLE_ITEM_IDS,
   SELL_PRICES,
@@ -70,5 +73,19 @@ describe('포근이', () => {
     for (const id of ['stone', 'coal', 'copper_ore', 'iron_ore', 'gold_ore', 'diamond']) {
       expect(getCollectible(id)).toMatchObject({ category: 'ore', sellable: true });
     }
+  });
+});
+
+describe('업데이트 8-4: 포근이 잡화점 (은색 동전)', () => {
+  it('복숭아·레몬 3 · 씨앗 2 동전, 모두 있는 아이템이고 도토리 가격표와 섞이지 않는다', () => {
+    expect(COIN_SHOP_PRICES).toEqual({ peach: 3, lemon: 3, peach_seed: 2, lemon_seed: 2 });
+    for (const id of COIN_SHOP_ITEM_IDS) {
+      expect(getCollectible(id), id).toBeTruthy();
+      expect(isSellableItemId(id), id).toBe(false);
+      expect(isShopFurnitureKind(id), id).toBe(false);
+    }
+    expect(isCoinShopItemId('peach')).toBe(true);
+    expect(isCoinShopItemId('silver_coin')).toBe(false);
+    expect(isCoinShopItemId('toString')).toBe(false);
   });
 });

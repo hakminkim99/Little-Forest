@@ -3,7 +3,20 @@
  * 클라는 "공격할래요" 의도만 보낸다. 대상·데미지·쿨다운·MP 는 서버가 확인한다.
  * 여기서 하는 확인은 헛된 요청을 줄이고 바로 휘두르는 모습을 그리기 위한 것뿐이다.
  */
-import { BASIC_ATTACK, MP_SHORT_MESSAGE, WHIRL, isAdventureSpace, type CombatMove } from '@little-forest/shared';
+import {
+  BASIC_ATTACK,
+  EAT_COOLDOWN_MS,
+  EAT_OUTSIDE_MESSAGE,
+  MP_SHORT_MESSAGE,
+  WHIRL,
+  eatBlockedReason,
+  getCollectible,
+  isAdventureSpace,
+  type CombatMove,
+  type ConsumableId,
+} from '@little-forest/shared';
+import { useProgressStore } from '../../progress/progressStore';
+import { newRequestId } from '../../shop/shopActions';
 import { useNetworkStore } from '../../net/networkStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { useUiStore } from '../../store/uiStore';
@@ -57,4 +70,52 @@ export function cooldownLeft(move: CombatMove, now = performance.now()): number 
   const last = lastLocalUse[move];
   if (last === undefined) return 0;
   return Math.max(0, Math.min(1, 1 - (now - last) / COOLDOWN_MS[move]));
+}
+
+// ───────────── 업데이트 8-4: 복숭아·레몬 먹기 ─────────────
+
+let lastEatAt = -Infinity;
+let eatToastAt = -Infinity;
+
+/** 가방에 있는 개수 (서버가 보낸 PLAYER_DATA) */
+export function consumableCount(itemId: ConsumableId): number {
+  return useProgressStore.getState().progress?.inventory.find((i) => i.itemId === itemId)?.quantity ?? 0;
+}
+
+function eatToast(text: string, now: number) {
+  if (now - eatToastAt > 1200) useSocialStore.getState().toast(text, 'warn');
+  eatToastAt = now;
+}
+
+/**
+ * 먹기 한 번 (1·2 키, 🍑·🍋 버튼, 가방의 "먹기"). 보냈으면 true.
+ * 회복량·쿨다운·가득 찼는지는 서버가 다시 확인한다. 여기서는 헛된 요청을 줄이고 바로 안내만 한다.
+ * fromBag: 가방 창의 "먹기" 버튼 — 가방이 열려 있어도 먹을 수 있다.
+ */
+export function tryEat(itemId: ConsumableId, { fromBag = false, now = performance.now() }: { fromBag?: boolean; now?: number } = {}): boolean {
+  const net = useNetworkStore.getState();
+  if (!isAdventureSpace(net.selfSpace)) {
+    eatToast(EAT_OUTSIDE_MESSAGE, now);
+    return false;
+  }
+  if (net.status === 'replaced') return false;
+  const ui = useUiStore.getState();
+  if (ui.menuOpen || ui.adminOpen || (ui.bagOpen && !fromBag) || ui.shopOpen || ui.smithOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
+  if (useActivityStore.getState().dialogue || useQuestStore.getState().panel) return false;
+  if (isSpaceTransitioning() || isSelfFainted()) return false;
+  if (now - lastEatAt < EAT_COOLDOWN_MS - 40) return false;
+  const name = getCollectible(itemId)?.name ?? itemId;
+  if (consumableCount(itemId) <= 0) {
+    eatToast(`가방에 ${name}${itemId === 'peach' ? '가' : '이'} 없어요. 포근이 잡화점이나 텃밭에서 구할 수 있어요.`, now);
+    return false;
+  }
+  const self = useCombatStore.getState().self;
+  const full = self ? eatBlockedReason(itemId, self) : null;
+  if (full) {
+    eatToast(full, now);
+    return false;
+  }
+  if (!getVillageConnection()?.useItem({ requestId: newRequestId(), itemId })) return false;
+  lastEatAt = now;
+  return true;
 }

@@ -10,7 +10,10 @@
  */
 import type { Client } from '@colyseus/core';
 import {
+  COIN_SHOP_GREETING,
   EVENT,
+  isCoinShopItemId,
+  type CoinShopBuyMessage,
   SHOP_KEEPER_ID,
   SHOP_MAX_BUY,
   SHOP_MAX_SELL,
@@ -73,6 +76,8 @@ const ERRORS: Record<string, string> = {
   no_progress: '캐릭터 정보를 불러오지 못했어요.',
   bad_request: '거래 요청이 올바르지 않아요.',
   already_owned: '이미 함께하고 있는 친구예요.',
+  not_enough_coins: '은색 동전이 조금 모자라요.',
+  bag_full: '가방이 가득 찼어요. (종류마다 9999개까지)',
 };
 
 export class ShopSystem {
@@ -196,8 +201,49 @@ export class ShopSystem {
     } satisfies ShopResultEvent);
   }
 
+  /**
+   * 업데이트 8-4: 잡화(은색 동전) 사기. 가구 구매와 같은 확인(마을·포근이 곁·앉기/낚시 아님·한 번에 하나)을 거친 뒤
+   * DB(lf_coin_shop_buy)가 동전을 잠그고 확인한다. 결과는 SHOP_RESULT (type 'coin').
+   * 퀘스트 진행도는 오르지 않고 onTradeCompleted 이벤트도 내지 않는다 (가구 구매 퀘스트와 섞이지 않게).
+   */
+  async buyWithCoins(client: Client, player: PlayerState, msg: CoinShopBuyMessage): Promise<void> {
+    const fail = (code: string, message: string) =>
+      client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code, message } satisfies ShopResultEvent);
+    const why = this.blocked(player);
+    if (why) return fail('not_allowed', why);
+    if (!Number.isInteger(msg.quantity) || msg.quantity < 1 || msg.quantity > SHOP_MAX_BUY) return fail('bad_quantity', ERRORS.bad_quantity);
+    if (!isCoinShopItemId(msg.itemId)) return fail('not_for_sale', ERRORS.not_for_sale);
+    const userId = player.userId;
+    if (this.pending.has(userId)) return fail('busy', '앞의 거래를 처리하는 중이에요.');
+    this.pending.add(userId);
+    let r: ShopTradeResult;
+    try {
+      r = await this.host.repo.coinBuy(userId, this.host.villageId, msg.requestId, msg.itemId, msg.quantity);
+    } catch (e) {
+      console.error(`[village ${this.host.villageId}] 잡화 구매 저장 실패:`, e);
+      return fail('save_failed', '거래를 저장하지 못했어요. 은색 동전은 그대로예요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.pending.delete(userId);
+    }
+    if (!r.ok) return fail(r.code, ERRORS[r.code] ?? '거래하지 못했어요.');
+    const t = r.trade;
+    this.host.sendProgress(userId, r.progress);
+    const item = getCollectible(t.productId);
+    client.send(EVENT.SHOP_RESULT, {
+      ok: true,
+      requestId: t.requestId,
+      type: 'coin',
+      productId: t.productId,
+      quantity: t.quantity,
+      unitPrice: t.unitPrice,
+      total: t.total,
+      duplicate: t.duplicate,
+      message: `${item?.emoji ?? ''} ${item?.name ?? t.productId} ${t.quantity}개를 은색 동전 ${t.total}개에 샀어요. ${COIN_SHOP_GREETING}`,
+    } satisfies ShopResultEvent);
+  }
+
   private emit(userId: string, t: ShopTradeRecord): void {
-    if (t.type === 'pet') return;
+    if (t.type === 'pet' || t.type === 'coin') return;
     // 실제로 반영된 거래만 (같은 요청 id 를 다시 받은 경우는 이미 한 번 낸 이벤트라 다시 내지 않는다)
     if (!t.duplicate) {
       const { requestId, productId, quantity, unitPrice, total } = t;

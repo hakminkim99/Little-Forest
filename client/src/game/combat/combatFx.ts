@@ -16,7 +16,8 @@ const lastHitPos = new Map<string, { x: number; z: number }>();
 /** 내가 마지막으로 쓴 시각 (쿨다운 표시·연타 막기, 진짜 확인은 서버) */
 export const lastLocalUse: Partial<Record<CombatMove, number>> = {};
 
-export type PopupKind = 'damage' | 'hurt' | 'coin' | 'poof';
+/** heal·mana: 업데이트 8-4 복숭아·레몬을 먹었을 때 머리 위 💗/💙 반짝 */
+export type PopupKind = 'damage' | 'hurt' | 'coin' | 'poof' | 'heal' | 'mana';
 export interface Popup {
   id: number;
   kind: PopupKind;
@@ -29,7 +30,7 @@ export interface Popup {
 
 /** 떠 있는 팝업 (오래된 것은 그리는 쪽이 지운다) */
 export const popups: Popup[] = [];
-export const POPUP_SECONDS = { damage: 0.9, hurt: 1.0, coin: 1.6, poof: 0.7 } as const;
+export const POPUP_SECONDS = { damage: 0.9, hurt: 1.0, coin: 1.6, poof: 0.7, heal: 1.3, mana: 1.3 } as const;
 const MAX_POPUPS = 40;
 let popupSeq = 0;
 
@@ -75,6 +76,14 @@ export function receiveHurt(event: PlayerHurtEvent, selfSessionId: string | null
 export function receiveReward(event: MonsterRewardEvent, now: number): void {
   const pos = lastHitPos.get(event.monsterId) ?? monsterShown.get(event.monsterId);
   if (pos) pushPopup('coin', `🪙 +${event.coins}`, pos.x, 1.4, pos.z, now);
+}
+
+/** 업데이트 8-4: 내가 먹었다 — 머리 위 💗 +40 / 💙 +25 (서버가 정한 회복량 그대로) */
+export function showEatSparkle(gainedHp: number, gainedMp: number, now: number): void {
+  const pose = ownerPoses.get(SELF_POSE_KEY);
+  if (!pose) return;
+  if (gainedHp > 0) pushPopup('heal', `💗 +${gainedHp}`, pose.x, pose.y + 1.7, pose.z, now);
+  if (gainedMp > 0) pushPopup('mana', `💙 +${gainedMp}`, pose.x, pose.y + (gainedHp > 0 ? 2.0 : 1.7), pose.z, now);
 }
 
 export function clearCombatFx(): void {

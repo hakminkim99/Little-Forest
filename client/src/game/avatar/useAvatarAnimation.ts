@@ -376,9 +376,9 @@ function applyJumpPose(rig: AvatarRig, j: number, t: number) {
 
 type BodyEmote = 'wave' | 'laugh' | 'dance' | 'sit';
 /** 활동·주민 행동 자세 (8단계) */
-type ActionPose = 'fish' | 'gather' | 'chop' | 'throwCoin' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap';
+type ActionPose = 'fish' | 'gather' | 'chop' | 'throwCoin' | 'plant' | 'water' | 'cheer' | 'hop' | 'stretch' | 'spin' | 'sniff' | 'nap' | 'eat';
 type Pose = BodyEmote | ActionPose;
-const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'chop', 'throwCoin', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap'];
+const POSES: Pose[] = ['wave', 'laugh', 'dance', 'sit', 'fish', 'gather', 'chop', 'throwCoin', 'plant', 'water', 'cheer', 'hop', 'stretch', 'spin', 'sniff', 'nap', 'eat'];
 
 /** 서버가 보낸 action 이름 → 자세 */
 const ACTION_POSE: Record<string, Pose | undefined> = {
@@ -392,6 +392,8 @@ const ACTION_POSE: Record<string, Pose | undefined> = {
   plant: 'plant',
   water: 'water',
   harvest: 'cheer',
+  // 업데이트 8-4: 복숭아·레몬 먹기
+  eat: 'eat',
   hop: 'hop',
   stretch: 'stretch',
   spin: 'spin',
@@ -561,6 +563,22 @@ function applyActionPoses(rig: AvatarRig, pose: Record<Pose, number>, t: number,
       armR.rotation.z = mix(armR.rotation.z, 0.1, wa);
     }
     if (head) head.rotation.x = mix(head.rotation.x, 0.22, wa);
+  }
+
+  // 업데이트 8-4 냠냠: 두 손을 입가로 모으고 고개를 끄덕끄덕 (작게)
+  const et = pose.eat;
+  if (et > 0.001) {
+    const chew = Math.sin(since * 16);
+    if (armL) {
+      armL.rotation.x = mix(armL.rotation.x, -1.5, et);
+      armL.rotation.z = mix(armL.rotation.z, 0.45, et);
+    }
+    if (armR) {
+      armR.rotation.x = mix(armR.rotation.x, -1.5, et);
+      armR.rotation.z = mix(armR.rotation.z, -0.45, et);
+    }
+    if (head) head.rotation.x = mix(head.rotation.x, 0.12 + chew * 0.06, et);
+    if (root) root.position.y = mix(root.position.y, Math.abs(chew) * 0.025, et);
   }
 
   // 얻었다! 두 팔을 번쩍 들고 통통

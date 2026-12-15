@@ -512,6 +512,8 @@ function contextLine(id: VillagerId, have: (item: CollectibleId) => number, gotR
   if (id === 'gomdol') {
     if (gotRefill) return ['어디 보자… 꽃씨가 다 떨어졌구나~', '자, 두 알 더 줄게~ 천천히 키워 보렴.'];
     if (have('sunflower') > 0) return ['오호~ 해바라기를 피웠구나~', '…정말 잘했다~ 꽃이 너를 닮아서 환하구나~'];
+    // 업데이트 8-4
+    if (have('peach_seed') + have('lemon_seed') > 0) return ['복숭아 씨앗도 심어 봤어~? 물 두 번이면 쑥쑥 자란다~', '레몬 나무도 똑같아~ 천천히 기다려 주렴~'];
     if (have('flower_seed') > 0) return ['가방에 꽃씨가 있구나~', '텃밭 빈칸에 심고~ 물 주는 거 잊지 말고~'];
   }
   if (id === 'yeoul') {
