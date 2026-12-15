@@ -12,6 +12,7 @@ import { LowPolyMaterial } from '../theme/materials';
  *  - 쫓아올 때(angry): 눈썹이 생기고, 버섯도깨비는 갓이 부푼다
  *  - 공격 몸짓(attackAt 부터 0.4초): 앞으로 콩! 박치기
  *  - 강한 몬스터: 도토리 기사(창과 나뭇잎 방패, 씩씩한 걸음), 이끼 거인(크고 느릿느릿 쿵쿵)
+ *  - 업데이트 17 보스: 숲지기 고목왕 (커다란 고목 그루터기, 나뭇잎 왕관, 이끼 수염, 흔들흔들)
  */
 export interface MonsterAnim {
   /** 걷는 빠르기 (유닛/초, 화면 기준) */
@@ -51,6 +52,10 @@ export function MonsterModel({ kind, anim, seed }: { kind: MonsterKind; anim: Mu
         b.position.y = hop;
         const squash = 1 + Math.sin(t * 3) * 0.04 - (hop < 0.03 ? 0.08 * walk : 0);
         b.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+      } else if (kind === 'elderoak') {
+        // 고목왕: 아주 느리게 좌우로 흔들흔들, 걸을 때 쿵쿵 들썩
+        b.rotation.z = Math.sin(t * 2) * 0.06 * walk + Math.sin(t * 0.9) * 0.02;
+        b.position.y = Math.abs(Math.sin(t * 2)) * 0.09 * walk;
       } else if (kind === 'mossgiant') {
         // 쿵쿵: 느리게 좌우로 기우뚱, 걸을 때 살짝 들썩
         b.rotation.z = Math.sin(t * 2.6) * 0.08 * walk + Math.sin(t * 1.2) * 0.015;
@@ -96,13 +101,14 @@ export function MonsterModel({ kind, anim, seed }: { kind: MonsterKind; anim: Mu
         {kind === 'pebblem' && <Pebblem browsRef={brows} />}
         {kind === 'acornknight' && <AcornKnight browsRef={brows} legL={legL} legR={legR} />}
         {kind === 'mossgiant' && <MossGiant browsRef={brows} />}
+        {kind === 'elderoak' && <ElderOak browsRef={brows} />}
       </group>
     </group>
   );
 }
 
 /** 바닥 그림자 반지름 (몸 크기) */
-const SHADOW_R: Record<MonsterKind, number> = { jelly: 0.42, thornbean: 0.42, shroomkin: 0.42, pebblem: 0.55, acornknight: 0.6, mossgiant: 0.85 };
+const SHADOW_R: Record<MonsterKind, number> = { jelly: 0.42, thornbean: 0.42, shroomkin: 0.42, pebblem: 0.55, acornknight: 0.6, mossgiant: 0.85, elderoak: 1.35 };
 
 type GroupRef = MutableRefObject<THREE.Group | null>;
 type ObjRef = MutableRefObject<THREE.Object3D | null>;
@@ -395,6 +401,90 @@ function MossGiant({ browsRef }: { browsRef: GroupRef }) {
         </mesh>
       </group>
       <Face y={1.1} z={0.62} gap={0.2} size={0.085} browsRef={browsRef} />
+    </group>
+  );
+}
+
+/** 업데이트 17 보스 숲지기 고목왕: 커다란 고목 그루터기 몸 + 뿌리 발 + 가지 팔 + 나뭇잎 왕관 + 이끼 수염 */
+function ElderOak({ browsRef }: { browsRef: GroupRef }) {
+  return (
+    <group>
+      {/* 뿌리 발 (여섯 갈래) */}
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        return (
+          <mesh key={i} position={[Math.sin(a) * 0.95, 0.14, Math.cos(a) * 0.95]} rotation={[Math.cos(a) * 1.1, 0, -Math.sin(a) * 1.1]}>
+            <coneGeometry args={[0.2, 0.6, 5]} />
+            <LowPolyMaterial color={palette.monster.oakBarkDark} />
+          </mesh>
+        );
+      })}
+      {/* 줄기 몸 */}
+      <mesh position-y={1.15}>
+        <cylinderGeometry args={[0.78, 1.0, 2.0, 9]} />
+        <LowPolyMaterial color={palette.monster.oakBark} />
+      </mesh>
+      {/* 세로 나무껍질 무늬 */}
+      {[0.5, 1.6, 2.7, 3.9, 5.1].map((a, i) => (
+        <mesh key={i} position={[Math.sin(a) * 0.9, 1.05 + (i % 2) * 0.15, Math.cos(a) * 0.9]} rotation-y={a}>
+          <boxGeometry args={[0.1, 1.2, 0.08]} />
+          <LowPolyMaterial color={palette.monster.oakBarkDark} />
+        </mesh>
+      ))}
+      {/* 잘린 그루터기 윗면 (나이테 색) */}
+      <mesh position-y={2.16}>
+        <cylinderGeometry args={[0.74, 0.78, 0.08, 9]} />
+        <LowPolyMaterial color={palette.monster.oakCut} />
+      </mesh>
+      {/* 나뭇잎 왕관: 둘레에 뾰족한 잎 다섯 + 가운데 수북한 잎 */}
+      {[0, 1, 2, 3, 4].map((i) => {
+        const a = (i / 5) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.sin(a) * 0.55, 2.45, Math.cos(a) * 0.55]} rotation={[Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3]}>
+            <coneGeometry args={[0.2, 0.62, 5]} />
+            <LowPolyMaterial color={i % 2 ? palette.monster.oakCrownLight : palette.monster.oakCrown} />
+          </mesh>
+        );
+      })}
+      <mesh position-y={2.4} scale={[1, 0.55, 1]}>
+        <icosahedronGeometry args={[0.5, 0]} />
+        <LowPolyMaterial color={palette.monster.oakCrown} />
+      </mesh>
+      {/* 굵은 가지 팔 + 끝에 잎 뭉치 */}
+      {[-1, 1].map((s) => (
+        <group key={s} position={[s * 0.85, 1.35, 0.1]} rotation-z={s * -0.9}>
+          <mesh position-y={0.4}>
+            <cylinderGeometry args={[0.12, 0.2, 0.85, 6]} />
+            <LowPolyMaterial color={palette.monster.oakBark} />
+          </mesh>
+          <mesh position-y={0.9}>
+            <icosahedronGeometry args={[0.32, 0]} />
+            <LowPolyMaterial color={palette.monster.oakCrownLight} />
+          </mesh>
+        </group>
+      ))}
+      {/* 이끼 수염 */}
+      <mesh position={[0, 0.98, 0.82]} scale={[1.2, 0.7, 0.45]}>
+        <icosahedronGeometry args={[0.32, 0]} />
+        <LowPolyMaterial color={palette.monster.oakBeard} />
+      </mesh>
+      {/* 옆구리 작은 버섯 둘 */}
+      {[
+        [-0.75, 0.75, 0.45],
+        [0.8, 0.55, -0.4],
+      ].map(([x, y, z], i) => (
+        <group key={i} position={[x, y, z]} rotation-z={x < 0 ? 0.6 : -0.6}>
+          <mesh position-y={0.05}>
+            <cylinderGeometry args={[0.05, 0.06, 0.12, 6]} />
+            <LowPolyMaterial color={palette.monster.shroomStem} />
+          </mesh>
+          <mesh position-y={0.12} scale={[1, 0.6, 1]}>
+            <sphereGeometry args={[0.15, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <LowPolyMaterial color={palette.monster.shroomCap} />
+          </mesh>
+        </group>
+      ))}
+      <Face y={1.5} z={0.86} gap={0.3} size={0.12} browsRef={browsRef} />
     </group>
   );
 }

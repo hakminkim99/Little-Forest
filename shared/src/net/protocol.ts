@@ -714,7 +714,25 @@ export const EVENT = {
   COLLECTION_STATE: 'collectionState',
   /** 업데이트 10: 도감 보상 받기·칭호 고르기 결과 (CollectionResultEvent) — 요청한 사람에게만 */
   COLLECTION_RESULT: 'collectionResult',
+  /** 업데이트 17: 보스가 땅 쿵을 준비한다 (BossSlamEvent) — 모험의 숲 안 모두에게. 빨간 원을 그린다 */
+  BOSS_SLAM: 'bossSlam',
+  /** 업데이트 17: 보스 안내 한 줄 (BossNoticeEvent) — 받은 사람에게만 (보상을 오늘 이미 받음 등) */
+  BOSS_NOTICE: 'bossNotice',
 } as const;
+
+/** S→C 보스 땅 쿵 준비: (x, z) 둘레 radius 안이 windupMs 뒤 쿵! */
+export interface BossSlamEvent {
+  monsterId: string;
+  x: number;
+  z: number;
+  radius: number;
+  windupMs: number;
+}
+
+/** S→C 보스 안내 */
+export interface BossNoticeEvent {
+  message: string;
+}
 
 /** S→C 요리 결과 (요리는 DB 가 가방에 넣은 뒤에만 ok) */
 export type CookResultEvent =
@@ -763,6 +781,8 @@ export interface MonsterRewardEvent {
   /** 도감에 처음 오른 아이템 */
   newEntries: string[];
   message: string;
+  /** 업데이트 17: 보스 보상의 도토리 (보스일 때만) */
+  acorns?: number;
 }
 
 /** S→C 기절 (phase 'faint': reviveAt 에 깨어남) / 깨어남 (phase 'revive': 분수 옆으로 옮겨졌다) */

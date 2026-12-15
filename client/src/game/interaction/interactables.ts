@@ -30,6 +30,8 @@ import {
   MINE_ENTER_MESSAGE,
   mineEntrancePoint,
   ADVENTURE_ENTER_MESSAGE,
+  BOSS_ID,
+  bossEnterNotice,
   adventureGatePoint,
   isAdventureSpace,
   isAtAdventureExit,
@@ -60,6 +62,7 @@ import { isSpaceTransitioning, runSpaceTransition } from '../space/spaceTransiti
 import { FURNITURE_PREFIX, STAND_TARGET, furnitureTarget, parseFurnitureTarget, type TakenSeat } from './furnitureTargets';
 import { isFurniturePending, markFurniturePending } from './furniturePending';
 import { petPoses } from '../pets/ownerPoses';
+import { monsterTargets } from '../monsters/monsterTargets';
 import { openKitchen } from '../../cooking/cookingActions';
 import { serverNow } from '../environment/gameClock';
 
@@ -474,7 +477,11 @@ function openDoor(what: string): boolean {
   // 업데이트 8-3A: 모험의 숲 (들어가면 나에게만 안내)
   if (what === 'adventure') {
     void runSpaceTransition(() => connection.enterAdventure()).then((ok) => {
-      if (ok) useSocialStore.getState().toast(ADVENTURE_ENTER_MESSAGE);
+      if (!ok) return;
+      useSocialStore.getState().toast(ADVENTURE_ENTER_MESSAGE);
+      // 업데이트 17: 오늘 보스가 깨어 있는지 (서버가 보낸 몬스터 상태로)
+      const boss = monsterTargets.get(BOSS_ID);
+      if (boss) useSocialStore.getState().toast(bossEnterNotice(boss.state !== 'dead'));
     });
     return true;
   }

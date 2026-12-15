@@ -10,6 +10,9 @@
  *    → FAINT.reviveDelayMs 뒤 마을 분수 옆에서 HP·MP 50% 로 깨어난다 (아이템·동전은 잃지 않는다)
  *  - 마을(집·광산 포함)에 있으면 REGEN.intervalMs 마다 최대치의 3% 회복. 모험의 숲 안에서는 자동 회복 없음.
  *
+ * 업데이트 17: 보스(숲지기 고목왕)를 잡으면 때린 사람 모두에게 bossReward (한 사람당 하루 한 번 — DB 가 막는다).
+ *   BOSS_TOGETHER_MIN 명 이상이 때렸으면 함께 보너스. 보스의 땅 쿵은 bossSlam 이 둘레 모두에게 데미지를 준다.
+ *
  * 능력치(공격력·최대 HP·방어력)는 장비 등급(PlayerState.weaponTier/armorTier, 업데이트 8-3C)으로 combatStatsFor 가 계산한다.
  *
  * HP·MP 는 DB 에 저장하지 않는다 (방 상태에만 있다). 다시 접속하면 가득 찬다 —
@@ -21,6 +24,12 @@ import type { Client } from '@colyseus/core';
 import {
   ADVENTURE_SPACE,
   BASIC_ATTACK,
+  BOSS_ALREADY_MESSAGE,
+  BOSS_RULES,
+  BOSS_TOGETHER_MIN,
+  bossDayKey,
+  bossReward,
+  bossRewardMessage,
   COMBAT_FAINTED_MESSAGE,
   COMBAT_OUTSIDE_MESSAGE,
   COMBAT_SEATED_MESSAGE,
@@ -40,6 +49,8 @@ import {
   monsterReward,
   regenTick,
   reviveValue,
+  type BossNoticeEvent,
+  type BossSlamEvent,
   type CombatHitEvent,
   type CombatMove,
   type FaintEvent,
@@ -163,7 +174,13 @@ export class CombatSystem {
       targets.push({ monsterId: id, damage, killed: r.killed });
       if (r.killed) {
         this.hitters.delete(id);
-        for (const userId of set) this.reward(userId, id, r.kind);
+        if (MONSTERS[r.kind].boss) {
+          const together = set.size >= BOSS_TOGETHER_MIN;
+          const day = bossDayKey(now);
+          for (const userId of set) this.bossReward(userId, id, r.kind, day, together);
+        } else {
+          for (const userId of set) this.reward(userId, id, r.kind);
+        }
       }
     }
     host.sendToSpace(ADVENTURE_SPACE, EVENT.COMBAT_HIT, { attacker: sessionId, move, targets } satisfies CombatHitEvent);
@@ -181,6 +198,30 @@ export class CombatSystem {
     player.hp = Math.max(0, player.hp - damage);
     host.sendToSpace(ADVENTURE_SPACE, EVENT.PLAYER_HURT, { sessionId, monsterId, damage, hp: player.hp } satisfies PlayerHurtEvent);
     if (player.hp === 0) this.faint(sessionId, player);
+  }
+
+  /** 업데이트 17: 보스가 땅 쿵 준비 → 숲 안 모두에게 빨간 원 */
+  bossSlamStart(monsterId: string, x: number, z: number): void {
+    this.host.sendToSpace(ADVENTURE_SPACE, EVENT.BOSS_SLAM, {
+      monsterId,
+      x,
+      z,
+      radius: BOSS_RULES.slam.radius,
+      windupMs: BOSS_RULES.slam.windupMs,
+    } satisfies BossSlamEvent);
+  }
+
+  /** 업데이트 17: 보스가 땅을 쿵! — (x, z) 둘레 radius 안 숲 속 사람 모두 데미지 (방어력만큼 줄어든다) */
+  bossSlam(monsterId: string, x: number, z: number): void {
+    const { host } = this;
+    for (const [sessionId, player] of host.players()) {
+      if (!player.connected || !isAdventureSpace(player.space) || player.hp <= 0 || this.faintUntil.has(sessionId)) continue;
+      if (Math.hypot(player.x - x, player.z - z) > BOSS_RULES.slam.radius) continue;
+      const damage = incomingDamage(BOSS_RULES.slam.damage, combatStatsFor(player.weaponTier, player.armorTier).defense);
+      player.hp = Math.max(0, player.hp - damage);
+      host.sendToSpace(ADVENTURE_SPACE, EVENT.PLAYER_HURT, { sessionId, monsterId, damage, hp: player.hp } satisfies PlayerHurtEvent);
+      if (player.hp === 0) this.faint(sessionId, player);
+    }
   }
 
   private faint(sessionId: string, player: PlayerState): void {
@@ -246,6 +287,44 @@ export class CombatSystem {
         host.afterTrackedEvent?.(userId);
       } catch (e) {
         console.error('[combat] 보상 저장 실패', e);
+        if (retry) host.setTimeout(() => this.enqueue(userId, () => run(false)), REWARD_RETRY_MS);
+      }
+    };
+    this.enqueue(userId, () => run(true));
+  }
+
+  /** 업데이트 17: 보스 보상 한 사람 (하루 한 번 — 이미 받았으면 안내만) */
+  private bossReward(userId: string, monsterId: string, kind: MonsterKind, day: string, together: boolean): void {
+    const { host } = this;
+    if (!host.repo) return;
+    const reward = bossReward(together, () => host.random());
+    const eventId = randomUUID();
+    const run = async (retry: boolean): Promise<void> => {
+      try {
+        const r = await host.repo!.grantBossReward(userId, host.villageId, day, kind, reward, together, eventId);
+        if (!r.ok) {
+          console.error(`[combat] 보스 보상 거절 (${kind}): ${r.code}`);
+          return;
+        }
+        if (r.already) {
+          host.sendToUser(userId, EVENT.BOSS_NOTICE, { message: BOSS_ALREADY_MESSAGE } satisfies BossNoticeEvent);
+          return;
+        }
+        host.sendProgress(userId, r.progress);
+        host.sendToUser(userId, EVENT.MONSTER_REWARD, {
+          monsterId,
+          kind,
+          coins: reward.coins,
+          acorns: reward.currency,
+          items: reward.items,
+          newEntries: r.newEntries,
+          message: bossRewardMessage(reward),
+        } satisfies MonsterRewardEvent);
+        if (r.quest) host.sendToUser(userId, EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
+        host.afterTrackedEvent?.(userId);
+      } catch (e) {
+        console.error('[combat] 보스 보상 저장 실패', e);
+        // 같은 사건이라도 하루 한 번 규칙이 중복을 막는다
         if (retry) host.setTimeout(() => this.enqueue(userId, () => run(false)), REWARD_RETRY_MS);
       }
     };

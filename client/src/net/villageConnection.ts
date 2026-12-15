@@ -8,7 +8,7 @@
 import { chopTargetOf, setChoppingTrees } from '../game/world/props/chopState';
 import { Client, type Room } from '@colyseus/sdk';
 import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
-import { clearCombatFx, receiveHit, receiveHurt, receiveReward } from '../game/combat/combatFx';
+import { clearCombatFx, receiveHit, receiveHurt, receiveReward, receiveSlam } from '../game/combat/combatFx';
 import { useCombatStore } from '../game/combat/combatStore';
 import { receiveEatResult } from '../game/combat/eatResult';
 import { useSmithStore } from '../smith/smithStore';
@@ -33,6 +33,8 @@ import {
   type CombatHitEvent,
   type FaintEvent,
   type MonsterRewardEvent,
+  type BossNoticeEvent,
+  type BossSlamEvent,
   type PlayerHurtEvent,
   type SkillId,
   getCollectible,
@@ -823,6 +825,13 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.PLAYER_HURT, (event: PlayerHurtEvent) => {
       receiveHurt(event, room.sessionId, performance.now());
+    });
+    // 업데이트 17: 보스 땅 쿵 경고 · 보스 안내
+    room.onMessage(EVENT.BOSS_SLAM, (event: BossSlamEvent) => {
+      receiveSlam(event, performance.now());
+    });
+    room.onMessage(EVENT.BOSS_NOTICE, (event: BossNoticeEvent) => {
+      useSocialStore.getState().toast(event.message);
     });
     room.onMessage(EVENT.MONSTER_REWARD, (event: MonsterRewardEvent) => {
       receiveReward(event, performance.now());

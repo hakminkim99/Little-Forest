@@ -4231,3 +4231,47 @@ div.quest-tracker {
     bottom: calc(var(--controls-bottom) + 72px);
   }
 }
+
+/* 업데이트 17: 보스 체력바 (위쪽 가운데, 보스와 싸우는 동안) */
+.boss-bar {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 260px) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-color: #d9b8ff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+.boss-bar-name {
+  color: #6a3fa0;
+  white-space: nowrap;
+}
+.boss-bar-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: #efe6f5;
+  overflow: hidden;
+}
+.boss-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9b5cff, #d39bff);
+  transition: width 0.3s ease-out;
+}
+.boss-bar-num {
+  font-variant-numeric: tabular-nums;
+  color: #5a4c45;
+  white-space: nowrap;
+}
+.hud.compact .boss-bar {
+  grid-template-columns: auto minmax(80px, 1fr);
+  font-size: 0.75rem;
+  padding: 4px 10px;
+}
+.hud.compact .boss-bar-num {
+  display: none;
+}

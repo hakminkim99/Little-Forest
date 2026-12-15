@@ -6,7 +6,7 @@
 import { ADVENTURE_ALL_MONSTER_HOMES, ADVENTURE_ORIGIN, zoneAtLocal, type AdventureZone } from '../world/adventure';
 import { isCollectibleId, type CollectibleId, type Reward } from './items';
 
-export const MONSTER_KINDS = ['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant'] as const;
+export const MONSTER_KINDS = ['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant', 'elderoak'] as const;
 export type MonsterKind = (typeof MONSTER_KINDS)[number];
 
 /** 서버가 보내는 몬스터 상태 */
@@ -43,6 +43,11 @@ export interface MonsterDef {
    * 드물게 나오도록 다시 나타나기까지 MONSTER_STRONG_RESPAWN_MS 가 걸린다.
    */
   strong?: boolean;
+  /**
+   * 업데이트 17: 보스 (숲지기 고목왕, data/boss.ts). 자리 목록(MONSTER_SPAWNS)에는 없고 BOSS_SPAWN 에 따로 있다.
+   * 하루 한 번 나오고, 보상은 monsterReward 가 아니라 bossReward 로 준다 (drops 는 비워 둔다).
+   */
+  boss?: boolean;
 }
 
 export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
@@ -144,6 +149,23 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
       { itemId: 'diamond', quantity: 1, chance: 0.05 },
     ],
     strong: true,
+  },
+  // ── 업데이트 17: 보스 — 강한 몬스터보다 한 단계 위. 하루 한 번, 함께 잡으면 보너스 (data/boss.ts) ──
+  elderoak: {
+    id: 'elderoak',
+    name: '숲지기 고목왕',
+    emoji: '👑',
+    look: '아주 오래된 커다란 고목 그루터기 몸, 머리에 나뭇잎 왕관, 뿌리 다리와 굵은 가지 팔, 반딧불 같은 노란 눈, 등에 이끼와 버섯',
+    zones: ['deep'],
+    hp: 1500,
+    attack: 26,
+    speed: 1.5,
+    radius: 1.2,
+    // 보상은 bossReward (여기 값은 표시·테스트용으로 같은 범위)
+    coins: [15, 20],
+    drops: [],
+    strong: true,
+    boss: true,
   },
 };
 

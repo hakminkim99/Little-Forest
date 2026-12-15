@@ -10,11 +10,18 @@
  *  - 이동은 공용 이동 규칙(stepMovement)에 숲의 충돌체·범위를 넣어서 → 나무·울타리를 뚫지 않는다 (밀어내기).
  *  - 업데이트 8-3B: 공격 몸짓 순간 onAttack(몬스터, 대상) 으로 알린다 (데미지는 CombatSystem 이 계산).
  *    맞으면(hit) 잠깐 움찔(hurt)하고 때린 사람을 쫓는다. HP 0 이면 'dead' → 20~40초 뒤 자기 자리에서 다시 나타난다.
+ *  - 업데이트 17: 보스 "숲지기 고목왕"(BOSS_SPAWN)도 같은 방식으로 움직인다. 다른 점:
+ *    쫓는 거리·돌아가는 거리·공격 간격은 BOSS_RULES, 가끔 땅 쿵!(onSlamStart → windup 뒤 onSlamHit),
+ *    잡히면 다음 날 0시(KST)에 다시 나타난다. 오늘 이미 잡혔으면(DB) markBossDefeated 로 처음부터 잠들어 있다.
  * 시각(now)·난수(random)는 밖에서 넣는다 (테스트에서 시계 주입).
  */
 import type { MapSchema } from '@colyseus/schema';
 import {
   ADVENTURE,
+  BOSS_ID,
+  BOSS_RULES,
+  BOSS_SPAWN,
+  nextBossAt,
   MONSTERS,
   MONSTER_ATTACK_COOLDOWN_MS,
   MONSTER_AGGRO_RANGE,
@@ -76,6 +83,19 @@ interface Brain {
   aggroId: string | null;
   /** 지금 쫓는 사람 */
   preyId: string | null;
+  /** 업데이트 17 (보스): 다음 땅 쿵을 시작할 시각 (0 = 아직 싸움 전) */
+  nextSlamAt: number;
+  /** 업데이트 17 (보스): 땅 쿵 준비 중이면 실제로 쿵 하는 시각 (0 = 준비 중 아님) */
+  slamHitAt: number;
+}
+
+/** 쫓기 시작하는 거리 */
+function aggroOf(def: MonsterDef): number {
+  return def.boss ? BOSS_RULES.aggroRange : MONSTER_AGGRO_RANGE;
+}
+/** 자리에서 이만큼 멀어지면 포기 */
+function leashOf(def: MonsterDef): number {
+  return def.boss ? BOSS_RULES.leashRange : MONSTER_LEASH_RANGE;
 }
 
 export class MonsterSystem {
@@ -85,6 +105,10 @@ export class MonsterSystem {
   active = false;
   /** 3-B: 공격 몸짓 순간 (몬스터 id, 맞을 사람 id) — 데미지는 받는 쪽이 계산한다 */
   onAttack: ((monsterId: string, preyId: string) => void) | null = null;
+  /** 업데이트 17: 보스가 땅 쿵을 준비한다 (빨간 원을 보여 줄 때) */
+  onSlamStart: ((monsterId: string, x: number, z: number) => void) | null = null;
+  /** 업데이트 17: 보스가 땅을 쿵! (둘레 사람에게 데미지 — CombatSystem 이 계산) */
+  onSlamHit: ((monsterId: string, x: number, z: number) => void) | null = null;
 
   constructor(
     private monsters: MapSchema<MonsterState>,
@@ -92,13 +116,14 @@ export class MonsterSystem {
   ) {}
 
   init(now: number): void {
-    for (const spawn of MONSTER_SPAWNS.slice(0, MONSTER_MAX)) {
+    const spawns: MonsterSpawn[] = [...MONSTER_SPAWNS.slice(0, MONSTER_MAX), BOSS_SPAWN];
+    for (const spawn of spawns) {
       const def = MONSTERS[spawn.kind];
       this.monsters.set(
         spawn.id,
         new MonsterState({ id: spawn.id, kind: spawn.kind, x: spawn.x, z: spawn.z, rotY: this.random() * Math.PI * 2, hp: def.hp, maxHp: def.hp, state: 'idle', seq: 0 }),
       );
-      this.brains.set(spawn.id, { spawn, def, until: now + 500 + this.random() * 2500, target: null, returning: false, returnSince: 0, nextAttackAt: 0, respawnAt: 0, hurtUntil: 0, aggroId: null, preyId: null });
+      this.brains.set(spawn.id, { spawn, def, until: now + 500 + this.random() * 2500, target: null, returning: false, returnSince: 0, nextAttackAt: 0, respawnAt: 0, hurtUntil: 0, aggroId: null, preyId: null, nextSlamAt: 0, slamHitAt: 0 });
     }
   }
 
@@ -133,6 +158,26 @@ export class MonsterSystem {
     return out;
   }
 
+  /**
+   * 업데이트 17: 오늘 이미 잡힌 보스 (서버가 다시 켜졌을 때 DB 를 보고) → 다음 날 0시까지 잠들어 있다.
+   * 이미 누가 싸우는 중이어도 그대로 잠든다 (오늘 보상은 DB 가 한 번만 주니 공평하다).
+   */
+  markBossDefeated(now: number): void {
+    const b = this.brains.get(BOSS_ID);
+    const m = this.monsters.get(BOSS_ID);
+    if (!b || !m) return;
+    m.state = 'dead';
+    m.hp = 0;
+    b.respawnAt = nextBossAt(now);
+    this.calm(b);
+  }
+
+  /** 업데이트 17: 보스가 지금 깨어 있는지 */
+  bossAlive(): boolean {
+    const m = this.monsters.get(BOSS_ID);
+    return !!m && m.state !== 'dead';
+  }
+
   kindOf(id: string): MonsterKind | null {
     return this.brains.get(id)?.def.id ?? null;
   }
@@ -148,15 +193,16 @@ export class MonsterSystem {
     m.hp = Math.max(0, m.hp - Math.max(0, Math.round(damage)));
     if (m.hp === 0) {
       m.state = 'dead';
-      b.respawnAt = now + rollMonsterRespawnMs(this.random, b.def.id);
-      b.returning = false;
-      b.target = null;
-      b.aggroId = null;
-      b.preyId = null;
+      // 보스는 다음 날 0시(KST)에, 나머지는 잠깐 뒤에
+      b.respawnAt = b.def.boss ? nextBossAt(now) : now + rollMonsterRespawnMs(this.random, b.def.id);
+      this.calm(b);
       return { killed: true, kind: b.def.id };
     }
-    m.state = 'hurt';
-    b.hurtUntil = now + MONSTER_HURT_MS;
+    // 업데이트 17: 보스는 여럿이 때려도 꼼짝 못 하는 일이 없게 움찔하지 않는다 (번쩍임만)
+    if (!b.def.boss) {
+      m.state = 'hurt';
+      b.hurtUntil = now + MONSTER_HURT_MS;
+    }
     b.aggroId = attackerId;
     // 돌아가던 중이어도 맞으면 다시 돌아본다 (자리에서 너무 멀면 다음 생각에서 다시 포기)
     b.returning = false;
@@ -168,6 +214,15 @@ export class MonsterSystem {
     const home = b.spawn;
     if (m.state === 'dead') {
       if (now >= b.respawnAt) this.reset(b, m, now);
+      return;
+    }
+    // 업데이트 17: 보스의 땅 쿵 준비 중 — 멈춰 있다가 시간이 되면 쿵! (맞아도 멈추지 않는다)
+    if (b.slamHitAt > 0) {
+      if (now < b.slamHitAt) return;
+      b.slamHitAt = 0;
+      b.nextSlamAt = now + BOSS_RULES.slam.everyMs;
+      m.seq += 1;
+      this.onSlamHit?.(m.id, m.x, m.z);
       return;
     }
     // 3-B: 맞고 움찔하는 동안은 가만히
@@ -190,12 +245,10 @@ export class MonsterSystem {
     }
 
     // 자리에서 너무 멀어지면 포기
-    if (Math.hypot(m.x - home.x, m.z - home.z) > MONSTER_LEASH_RANGE) {
+    if (Math.hypot(m.x - home.x, m.z - home.z) > leashOf(b.def)) {
+      this.calm(b);
       b.returning = true;
       b.returnSince = now;
-      b.target = null;
-      b.aggroId = null;
-      b.preyId = null;
       m.state = 'wander';
       return;
     }
@@ -207,6 +260,16 @@ export class MonsterSystem {
       m.rotY = Math.atan2(prey.x - m.x, prey.z - m.z);
       b.target = null;
       const reach = monsterAttackRange(b.def);
+      // 업데이트 17: 보스는 싸우는 동안 가끔 땅 쿵 (빨간 원 → windup 뒤 쿵)
+      if (b.def.boss) {
+        if (b.nextSlamAt === 0) b.nextSlamAt = now + BOSS_RULES.slam.firstDelayMs;
+        else if (now >= b.nextSlamAt) {
+          b.slamHitAt = now + BOSS_RULES.slam.windupMs;
+          m.state = 'attack';
+          this.onSlamStart?.(m.id, m.x, m.z);
+          return;
+        }
+      }
       if (d <= reach) {
         if (m.state !== 'attack') {
           // 맞고 바로 반격하지 않게 첫 몸짓까지는 살짝 뜸을 둔다
@@ -216,7 +279,7 @@ export class MonsterSystem {
         if (now >= b.nextAttackAt) {
           // 몸짓은 모두에게 (seq), 데미지는 받는 쪽(CombatSystem)이 계산한다
           m.seq += 1;
-          b.nextAttackAt = now + MONSTER_ATTACK_COOLDOWN_MS;
+          b.nextAttackAt = now + (b.def.boss ? BOSS_RULES.attackCooldownMs : MONSTER_ATTACK_COOLDOWN_MS);
           if (prey.id) this.onAttack?.(m.id, prey.id);
         }
         return;
@@ -228,6 +291,7 @@ export class MonsterSystem {
 
     // 쫓던 사람이 없어졌으면 잠깐 두리번거리다 다시 어슬렁 (어슬렁 목적지는 늘 자리 둘레라 자연히 돌아간다)
     if (m.state === 'chase' || m.state === 'attack' || m.state === 'hurt') {
+      b.nextSlamAt = 0;
       this.rest(b, m, now);
       return;
     }
@@ -260,14 +324,15 @@ export class MonsterSystem {
   private pickPrey(b: Brain, m: MonsterState, home: Vec2, players: readonly MonsterPrey[]): MonsterPrey | null {
     if (b.aggroId) {
       const p = players.find((q) => q.id === b.aggroId);
-      if (p && Math.hypot(p.x - home.x, p.z - home.z) <= MONSTER_LEASH_RANGE && Math.hypot(p.x - m.x, p.z - m.z) <= AGGRO_LOCK_RANGE) return p;
+      if (p && Math.hypot(p.x - home.x, p.z - home.z) <= leashOf(b.def) && Math.hypot(p.x - m.x, p.z - m.z) <= AGGRO_LOCK_RANGE) return p;
       b.aggroId = null;
     }
-    const range = m.state === 'chase' || m.state === 'attack' ? LOSE_RANGE : MONSTER_AGGRO_RANGE;
+    const aggro = aggroOf(b.def);
+    const range = m.state === 'chase' || m.state === 'attack' ? aggro + (LOSE_RANGE - MONSTER_AGGRO_RANGE) : aggro;
     let best: MonsterPrey | null = null;
     let bestD = range;
     for (const p of players) {
-      if (Math.hypot(p.x - home.x, p.z - home.z) > MONSTER_LEASH_RANGE) continue;
+      if (Math.hypot(p.x - home.x, p.z - home.z) > leashOf(b.def)) continue;
       const d = Math.hypot(p.x - m.x, p.z - m.z);
       if (d <= bestD) {
         best = p;
@@ -319,11 +384,19 @@ export class MonsterSystem {
     m.x = b.spawn.x;
     m.z = b.spawn.z;
     m.hp = m.maxHp;
-    b.returning = false;
     b.nextAttackAt = 0;
+    this.calm(b);
+    this.rest(b, m, now);
+  }
+
+  /** 싸움 기억을 지운다 (쫓던 사람·때린 사람·땅 쿵 준비) */
+  private calm(b: Brain): void {
+    b.returning = false;
+    b.target = null;
     b.aggroId = null;
     b.preyId = null;
-    this.rest(b, m, now);
+    b.nextSlamAt = 0;
+    b.slamHitAt = 0;
   }
 
   private setState(m: MonsterState, state: MonsterStateName): void {

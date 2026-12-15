@@ -65,6 +65,9 @@ from (values
     (21, '20261228000000_quest_start_from_bag.sql', '함수 lf_quest_bag_start (가방 수량부터 세기)',
      exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_quest_bag_start')),
     (22, '20261229000000_cooking_collection_titles.sql', '표 cook_recipes (요리) · collection_rewards (도감 보상)',
-     to_regclass('public.cook_recipes') is not null and to_regclass('public.collection_rewards') is not null)
+     to_regclass('public.cook_recipes') is not null and to_regclass('public.collection_rewards') is not null),
+    (23, '20261230000000_forest_boss.sql', '표 boss_rewards (보스 보상) · 함수 lf_boss_reward',
+     to_regclass('public.boss_rewards') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_boss_reward'))
 ) as t(n, migration, what, ok)
 order by t.n;
