@@ -13,13 +13,14 @@
 | 4 | 온라인 멀티플레이 | ✅ 완료 — 실제 게임 서버로 친구들과 같은 마을에서 만남 |
 | 5 | 상호작용·소셜 | ✅ 완료 — 채팅·인사·감정 표현을 친구들과 주고받음 |
 | 6 | 로그인·초대 | ✅ 완료 — 초대받은 사람만 가입·입장, 마을 관리자 메뉴 |
-| 7 | 데이터 저장 (Supabase) | ✅ 완료 — 캐릭터·위치·가방·도감·장식물·설정이 계정/마을에 저장됨 (로컬 DB로 검증) |
-| 8 | 동물 주민·힐링 활동 | ✅ 완료 — 주민과 대화, 낚시·채집·꽃 키우기, 자연 소리 (로컬 DB로 검증) |
+| 7 | 데이터 저장 (Supabase) | ✅ 완료 — 캐릭터·위치·가방·도감·장식물·설정이 계정/마을에 저장됨 (운영 Supabase 에서 사용 중) |
+| 8 | 동물 주민·힐링 활동 | ✅ 완료 — 주민과 대화, 낚시·채집·꽃 키우기, 자연 소리 (운영 Supabase 에서 사용 중) |
 | 추가 | 동전·광산·나무 베기·새 퀘스트 | ✅ 완료 — 은색 동전과 분수 소원, 광산 광질, 나무 베기, 여울·모모·곰돌의 퀘스트 6개 |
 | 업데이트 6 | 반려동물·퀘스트 창·새 주민 | ✅ 완료 — Q 퀘스트 창, 새 주민 4명과 퀘스트 4개, 반려동물 구매·따라다니기·쓰다듬기 |
 | 업데이트 7 | 아침·낮·밤과 시간대별 음악 | ✅ 완료 — 내 기기 시계로 아침·낮·밤, 밤에는 어두운 하늘·별·달·가로등 불빛, 아침·밤 새 배경음악 |
 | 업데이트 8 | 미니맵·오늘의 부탁·모험과 대장장이·복숭아와 레몬 | ✅ 완료 — 미니맵(`M`), 매일 바뀌는 주민 부탁, 모험의 숲 몬스터와 전투·HP·MP, 대장장이 뚝딱의 칼·갑옷, 복숭아·레몬 회복과 은색 동전 잡화점 |
-| 9 | 출시 점검·배포 준비 | 🟡 코드·테스트·배포 설정 완료, **실제 클라우드 배포는 계정 연결 후** ([docs/DEPLOY.md](docs/DEPLOY.md)) |
+| 9 | 출시 점검·배포 | ✅ 완료 — 2026-12-10 부터 실제 운영 중 (https://little-forest-6yns.vercel.app, [docs/DEPLOY.md](docs/DEPLOY.md)) |
+| 업데이트 9 | 운영 점검과 정리 | ✅ 완료 — 문서 바로잡기, 주민·장식물에 부딪히기, 운영 점검 도구(`supabase/check_migrations.sql`, 버전 표시) |
 
 자세한 내용:
 - 설계: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
@@ -27,6 +28,10 @@
 - 배포·운영 안내: [docs/DEPLOY.md](docs/DEPLOY.md)
 
 ### 지금 되는 것 (2~9단계)
+- **운영 점검과 정리 (업데이트 9)**
+  - 주민·장식물에 부딪히기: 마을에서 주민(모모·곰돌·뚝딱 등)과 놓은 장식물이 나무처럼 길을 막아요. 걸어가면 앞에서 멈추고 비스듬히 가면 옆으로 미끄러져요. 주민은 나를 밀고 지나가지 않고, 걷다가 사람이 앞에 있으면 잠깐 멈춰요 (3초 넘게 막히면 다른 곳으로). 반려동물·다른 플레이어는 지금처럼 통과
+  - 장식물은 문 앞·다리·길 한가운데·분수 둘레·광산과 모험의 숲 입구, 누가 서 있는 자리에는 놓을 수 없어요 ("여기는 지나다니는 길이라 놓을 수 없어요")
+  - 운영 점검: `Esc` 메뉴 맨 아래에 작게 `화면 abc1234 · 서버 def5678` (둘이 다르면 "새 버전으로 바뀌는 중" 안내), `/api/health` 에 `version`·`commit`, Supabase SQL Editor 에서 `supabase/check_migrations.sql` 을 실행하면 마이그레이션마다 ✅/❌
 - **미니맵·오늘의 부탁·모험과 대장장이·복숭아와 레몬 (업데이트 8)**
   - 미니맵 (업데이트 8-1): 오른쪽 위 동그란 미니맵에 마을 섬·광산·집 안·모험의 숲 모양. 나는 초록 점(+방향), 같은 공간 친구는 연한 초록, 주민은 노랑, 몬스터는 빨강. `M` 또는 미니맵을 누르면 큰 지도(장소 이름, `M`·`Esc` 로 닫기). 메뉴의 "🗺️ 미니맵 보기"로 끄고 켤 수 있고 계정에 저장
   - 모험의 숲 (업데이트 8-3A): 마을 북쪽 숲 가장자리의 나무 아치 "⚔️ 모험의 숲" 에서 `E` → 풀밭·숲·깊은 숲 세 구역. 말랑이·가시콩·버섯도깨비·돌돌이가 돌아다니다 가까이 가면 쫓아와요. 미니맵에 몬스터가 빨간 점으로
@@ -106,18 +111,15 @@
 
 ### 아직 임시인 것
 - **로컬 개발 모드**(`LOCAL_SUPABASE=true`, 기본값): Supabase 프로젝트 없이 시험할 수 있도록 게임 서버가 Supabase 로그인을 흉내 내고(`/auth/v1`), 같은 마이그레이션을 PGlite(브라우저·Node 용 진짜 Postgres)로 `server/.local-data` 에 적용해 쓴다. **메일은 보내지 않고** 가입은 바로 확인 처리, 비밀번호 재설정 링크는 서버 콘솔에 찍힌다. 운영(`NODE_ENV=production`)에서는 켜지지 않는다
-- **아직 클라우드에 배포하지 않았다.** Supabase·Vercel·Render 계정이 필요하다 ([docs/DEPLOY.md](docs/DEPLOY.md)). 실제 Supabase 프로젝트로도 아직 시험하지 않았다 (모든 검증은 로컬 PGlite + 운영 모드 빌드로 함)
 - 위치는 1분 간격 + 나갈 때 저장하므로, **게임 서버 자체가 갑자기 꺼지면** 최대 1분 전 위치로 돌아갈 수 있다 (가방·장식물·설정은 바뀔 때마다 바로 저장)
-- 상점(도토리 쓰기·팔기)은 아직 없다. 도토리는 모으기만 한다
-- 주민·장식물은 캐릭터가 통과할 수 있다 (걷기를 막지 않음)
 - 주민의 아침·낮·저녁 인사는 **내 컴퓨터 시계**의 시각을 쓴다 (서버가 0~23 범위만 확인. 인사말만 바뀌고 보상과는 무관)
 - 채팅 기록은 서버 메모리에 최근 30개만 (방이 닫히면 사라짐). 욕설 필터·신고 기능은 아직 없음
 - 캐릭터·건물·나무는 기본 도형으로 만든 임시 모델 (나중에 GLB 모델로 교체 가능한 구조)
 
 ## 게임 주소 · 친구 초대 · 운영 (요약)
 
-**게임 주소**: 아직 배포 전이라 공개 주소가 없다. [docs/DEPLOY.md](docs/DEPLOY.md) 1~3단계(Supabase → Render → Vercel)를 마치면
-`https://<프로젝트>.vercel.app` (또는 연결한 내 도메인)이 **친구에게 공유할 주소**가 된다. 로컬 시험 주소는 http://localhost:5173.
+**게임 주소**: https://little-forest-6yns.vercel.app — **친구에게 공유할 주소**다 (2026-12-10 부터 운영 중).
+게임 서버는 https://little-forest-server.onrender.com, 로그인·DB 는 Supabase(싱가포르). `main` 에 병합하면 Render·Vercel 이 자동으로 새 버전을 올린다. 자세한 내용과 새 업데이트를 올리는 순서는 [docs/DEPLOY.md](docs/DEPLOY.md). 로컬 시험 주소는 http://localhost:5173.
 
 **관리자 초대 링크 발급**
 1. 관리자 계정으로 로그인 → 마을 입장 → `Esc`(또는 ☰) → **🔑 마을 관리 (초대·구성원)**
@@ -127,7 +129,7 @@
 
 처음 관리자: 빈 DB 에서 **처음 가입한 사람**(또는 서버 환경변수 `VILLAGE_CREATOR_EMAILS` 에 적은 이메일)이 첫 마을을 만들고 관리자가 된다.
 
-**운영**: 서버 상태 `https://<서버>/api/health`, 로그는 Render 대시보드, 구성원 내보내기는 **마을 구성원** 탭의 "접근 권한 해제"(접속 중이어도 즉시 퇴장).
+**운영**: 서버 상태 https://little-forest-server.onrender.com/api/health, 로그는 Render 대시보드, 구성원 내보내기는 **마을 구성원** 탭의 "접근 권한 해제"(접속 중이어도 즉시 퇴장).
 백업·재시작·새 버전 배포·키 교체 방법은 [docs/DEPLOY.md 의 운영 안내](docs/DEPLOY.md#운영-안내).
 
 ## 실행 방법
@@ -160,13 +162,13 @@ npm run dev
 | `npm run build` | 배포용 빌드 (`client/dist`) |
 | `npm run preview` | 배포용 빌드를 http://localhost:4173 에서 실행해 보기 (`server/.env` 의 `CLIENT_ORIGINS` 에 이 주소 추가) |
 | `npm run typecheck` | 타입 검사 |
-| `npm test` | 공용 규칙 테스트 363개 + 서버 테스트 629개 + 화면 테스트 326개 (실제 서버 + 실제 WebSocket 클라이언트 + 실제 Postgres(PGlite)로 2·4·8명 동시 접속·퇴장·끊김·재접속·위치 동기화·채팅·인사·로그인 검사·초대(만료·폐기)·권한·모든 표의 RLS·운영 환경변수 검사·주민 대화·낚시·채집·꽃밭 확인) |
+| `npm test` | 공용 규칙 테스트 381개 + 서버 테스트 652개 + 화면 테스트 330개 (실제 서버 + 실제 WebSocket 클라이언트 + 실제 Postgres(PGlite)로 2·4·8명 동시 접속·퇴장·끊김·재접속·위치 동기화·채팅·인사·로그인 검사·초대(만료·폐기)·권한·모든 표의 RLS·운영 환경변수 검사·주민 대화·낚시·채집·꽃밭 확인) |
 
-### 실제 Supabase 연결하기 (운영 준비)
-> 클라우드 배포 전체 순서(Supabase + Render + Vercel + 도메인)는 [docs/DEPLOY.md](docs/DEPLOY.md). 아래는 **내 PC 의 서버를 실제 Supabase 에 붙여 보는** 방법.
+### 실제 Supabase 연결하기 (내 PC 에서 시험)
+> 클라우드에 처음부터 새로 배포하는 순서(Supabase + Render + Vercel + 도메인)는 [docs/DEPLOY.md](docs/DEPLOY.md). 아래는 **내 PC 의 서버를 실제 Supabase 에 붙여 보는** 방법.
 
 1. https://supabase.com 에서 프로젝트를 만든다 (직접 해야 함)
-2. SQL Editor 에서 `supabase/migrations/` 의 파일을 **이름 순서대로** 전부 실행한다: `20261208000000_auth_invites.sql` → `20261209000000_player_data.sql` → `20261210000000_villagers_activities.sql` (또는 Supabase CLI `supabase db push`)
+2. SQL Editor 에서 `supabase/migrations/` 의 파일을 **이름 순서대로** 전부 실행한다 (지금 21개, 목록은 [docs/DEPLOY.md](docs/DEPLOY.md)) (또는 Supabase CLI `supabase db push`)
 3. Authentication → URL Configuration: Site URL 에 게임 주소, Redirect URLs 에 `http://localhost:5173/**` 와 배포 주소를 추가
 4. Project Settings → API Keys 에서 키 두 개를 확인한다
    - **publishable 키**(`sb_publishable_…`, 공개용) → `client/.env` 의 `VITE_SUPABASE_PUBLISHABLE_KEY`, 프로젝트 주소 → `VITE_SUPABASE_URL`
@@ -198,7 +200,7 @@ npm run dev
 | `client/` | React 기반 3D 게임 프런트엔드 (Vercel 배포) |
 | `shared/` | 클라이언트·서버 공용 규칙 (맵 배치, 충돌체, 이동, 통신 규약, 예측·보간) |
 | `server/` | Colyseus 멀티플레이 서버 + 로그인 확인·초대·관리 API (`/api`) |
-| `supabase/` | DB 마이그레이션 (표·RLS·서버 전용 함수) |
+| `supabase/` | DB 마이그레이션 (표·RLS·서버 전용 함수), 운영 DB 점검용 `check_migrations.sql` (읽기만 함) |
 | `docs/` | 설계 문서 |
 
 캐릭터 모양은 `client/src/game/avatar/models/PrimitiveAnimal.tsx`, 색상 목록은 `shared/src/avatar/avatar.ts` 에 있다. 나중에 GLB 모델로 바꿀 때는 `client/src/game/avatar/avatarRegistry.ts` 한 곳만 고치면 된다.
