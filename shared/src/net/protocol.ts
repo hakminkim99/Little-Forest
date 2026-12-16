@@ -364,6 +364,24 @@ export const MESSAGE = {
    */
   USE_ITEM: 'useItem',
   /**
+   * 업데이트 19-A: 내 반려동물에게 간식 주기 (PetFeedMessage). 요청 id·아이템 id 만 읽는다.
+   * 좋아함·친밀도·하루 한도는 서버가 정하고, 1개 차감은 DB(lf_pet_feed)가 요청 id 로 한 번만.
+   * 결과는 보낸 사람에게만 PET_CARE_RESULT, 바뀐 가방은 PLAYER_DATA, 친밀도는 MY_PETS, 반응은 같은 공간에 PET_REACTION.
+   */
+  PET_FEED: 'petFeed',
+  /** 업데이트 19-A: 내 반려동물 이름 짓기 (PetRenameMessage, 빈 이름 = 지우기). 서버가 캐릭터 이름과 같은 규칙으로 다시 검사 */
+  PET_RENAME: 'petRename',
+  /**
+   * 업데이트 19-B: 공놀이 (PetPlayMessage). 의도만 — 서버가 쿨다운을 확인하고 seed 를 정해 같은 공간에 PET_REACTION fetch 로 알린다.
+   * 친밀도 +2 (하루 한도, 찬 뒤에도 놀 수는 있다).
+   */
+  PET_PLAY: 'petPlay',
+  /**
+   * 업데이트 19-B: 반려동물이 찾은 보물 줍기 (PetTreasureClaimMessage). 요청 id·보물 자리 id 만 읽는다.
+   * 내 보물인지·만료·거리·하루 한도·보상은 서버와 DB(lf_pet_treasure)가 정한다 — 보상·좌표 필드는 보내도 읽지 않는다.
+   */
+  PET_TREASURE_CLAIM: 'petTreasureClaim',
+  /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
    */
@@ -416,6 +434,42 @@ export interface UseItemMessage {
   /** 같은 요청을 두 번 보내도 한 번만 먹게 하는 요청 id (UUID) */
   requestId: string;
   itemId: string;
+}
+
+/** C→S 반려동물에게 간식 주기 (의도만 — 친밀도·좋아함은 서버가 정한다) */
+export interface PetFeedMessage {
+  /** 같은 요청을 두 번 보내도 간식이 한 번만 줄게 하는 요청 id (UUID) */
+  requestId: string;
+  itemId: string;
+}
+
+/** C→S 반려동물 이름 짓기 ('' 이면 이름 지우기) */
+export interface PetRenameMessage {
+  kind: PetKind;
+  name: string;
+}
+
+/** C→S 공놀이 (의도만) */
+export interface PetPlayMessage {
+  requestId: string;
+}
+
+/** C→S 보물 줍기 (보상·좌표는 서버가 정한다) */
+export interface PetTreasureClaimMessage {
+  requestId: string;
+  spotId: string;
+}
+
+/** S→C 간식 주기·이름 짓기 결과 */
+export interface PetCareResultEvent {
+  ok: boolean;
+  /** feed 간식 · rename 이름 · touch 쓰다듬기로 친밀도 단계가 오름 (알림만) */
+  action: 'feed' | 'rename' | 'touch' | 'play' | 'treasure';
+  message: string;
+  /** 친밀도 단계가 올랐으면 새 단계 */
+  levelUp?: number;
+  /** 같은 요청 id 를 이미 처리했다 (이번에는 간식이 줄지 않았다) */
+  duplicate?: boolean;
 }
 
 /** C→S 잡화 사기 */
@@ -723,6 +777,10 @@ export const EVENT = {
   SMITH_RESULT: 'smithResult',
   /** 업데이트 8-4: 먹기 결과 (UseItemResultEvent) — 보낸 사람에게만 */
   USE_ITEM_RESULT: 'useItemResult',
+  /** 업데이트 19-A: 간식 주기·이름 짓기 결과 (PetCareResultEvent) — 요청한 사람에게만 */
+  PET_CARE_RESULT: 'petCareResult',
+  /** 업데이트 19-B: 내 반려동물이 보물을 찾았다 (PetTreasureEvent) — 주인에게만. 60초 안에 가서 주우면 된다 */
+  PET_TREASURE: 'petTreasure',
   /** 업데이트 10: 요리 결과 (CookResultEvent) — 보낸 사람에게만 */
   COOK_RESULT: 'cookResult',
   /** 업데이트 10: 받은 도감 보상·지금 칭호 (CollectionStateEvent) — 나에게만. 입장할 때·받거나 바꿀 때 */
@@ -825,6 +883,17 @@ export interface PetReactionEvent {
   /** 쓰다듬은 사람 */
   bySessionId: string;
   byName: string;
+  /** 업데이트 19-B: 공놀이(fetch) — 서버가 정한 숫자. 모든 화면이 같은 모습의 공놀이를 그린다 */
+  seed?: number;
+}
+
+/** S→C 보물 자리 (주인에게만) */
+export interface PetTreasureEvent {
+  spotId: string;
+  x: number;
+  z: number;
+  /** epoch ms */
+  expiresAt: number;
 }
 
 /** S→C 내 반려동물 (DB 에서 읽은 값 그대로) */

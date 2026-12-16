@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PetBuyMessage, PetKind } from '@little-forest/shared';
+import type { OwnedPet, PetBuyMessage, PetKind } from '@little-forest/shared';
 
 // 실제 서버 대신 "무엇을 보냈는지"만 기록한다 (서버·DB 검증은 server/src/rooms/shop.test.ts · db/petRepo.test.ts)
 const petBuy = vi.fn((_m: PetBuyMessage) => true);
@@ -70,9 +70,12 @@ describe('반려동물 사기 (업데이트 6-1A)', () => {
   });
 });
 
+/** 테스트용 내 반려동물 한 마리 (업데이트 19-A: 친밀도 칸 포함) */
+const pet = (kind: PetKind): OwnedPet => ({ kind, nickname: null, acquiredAt: '', affinity: 0, treatsToday: 0, touchToday: 0, playsToday: 0, digsToday: 0 });
+
 describe('데리고 다닐 반려동물 고르기', () => {
   it('서버 값(MY_PETS)이 올 때까지 바뀐 척하지 않고, 기다리는 동안 다른 고르기는 막힌다', () => {
-    usePetStore.getState().receive({ pets: [{ kind: 'puppy', nickname: null, acquiredAt: '' }, { kind: 'chick', nickname: null, acquiredAt: '' }], activePet: 'puppy' });
+    usePetStore.getState().receive({ pets: [pet('puppy'), pet('chick')], activePet: 'puppy' });
     expect(setActivePet('puppy')).toBe(false); // 이미 데리고 다님
     expect(setActivePet('chick')).toBe(true);
     expect(setActive).toHaveBeenCalledWith('chick');
@@ -85,7 +88,7 @@ describe('데리고 다닐 반려동물 고르기', () => {
   });
 
   it('서버가 거절하면 안내를 보여 주고 값은 그대로, 연결이 없으면 보내지 않는다', () => {
-    usePetStore.getState().receive({ pets: [{ kind: 'puppy', nickname: null, acquiredAt: '' }], activePet: 'puppy' });
+    usePetStore.getState().receive({ pets: [pet('puppy')], activePet: 'puppy' });
     expect(setActivePet(null)).toBe(true);
     usePetStore.getState().receiveResult({ ok: false, message: '저장하지 못했어요.' });
     expect(usePetStore.getState()).toMatchObject({ busy: false, activePet: 'puppy', notice: '저장하지 못했어요.' });

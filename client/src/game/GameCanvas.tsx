@@ -13,6 +13,7 @@ import { CameraRig } from './camera/CameraRig';
 import { LocalPlayer } from './player/LocalPlayer';
 import { RemotePlayers } from './player/RemotePlayers';
 import { Pets } from './pets/Pets';
+import { TreasureSparkle } from './pets/TreasureSparkle';
 import { Villagers } from './villagers/Villagers';
 import { ColliderDebug } from './debug/ColliderDebug';
 import { PerfProbe } from './debug/PerfProbe';
@@ -115,6 +116,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       <RemotePlayers />
       {/* 업데이트 6-1B: 데리고 다니는 반려동물 (주인보다 뒤에: 같은 프레임의 주인 위치를 따라간다) */}
       <Pets />
+      {/* 업데이트 19-B: 반려동물이 찾은 보물 ✨ */}
+      <TreasureSparkle />
       {/* 주민은 마을에만 (숨기기만 해서 나왔을 때 그 자리 그대로) */}
       <group visible={!indoors}>
         <Villagers />

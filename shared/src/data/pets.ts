@@ -69,15 +69,30 @@ export const PET_SHOP_THANKS = '새 친구가 생겼네! 잘 돌봐 줘~ 🐾';
 // ───────────── 내 반려동물 (서버 → 나에게만) ─────────────
 export interface OwnedPet {
   kind: PetKind;
-  /** 별명 (아직 정하는 기능은 없다) */
+  /** 별명 (업데이트 19-A: 이름 짓기. 없으면 null) */
   nickname: string | null;
   acquiredAt: string;
+  /** 업데이트 19-A: 친밀도 점수 (단계는 affinityLevel) */
+  affinity: number;
+  /** 업데이트 19-A: 오늘(한국 시간) 간식으로 친밀도가 오른 횟수 */
+  treatsToday: number;
+  /** 업데이트 19-A: 오늘 쓰다듬기로 오른 친밀도 점수 */
+  touchToday: number;
+  /** 업데이트 19-B: 오늘 공놀이로 오른 친밀도 점수 */
+  playsToday: number;
+  /** 업데이트 19-B: 오늘 보물을 주운 횟수 */
+  digsToday: number;
 }
 
 export interface MyPets {
   pets: OwnedPet[];
   /** 데리고 다니는 반려동물 (null = 모두 쉬는 중) */
   activePet: PetKind | null;
+}
+
+/** 0 이상 정수만 (없거나 이상한 값은 0). 예전 서버가 보낸 값에는 이 칸들이 없다 */
+function count(v: unknown, max: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0;
 }
 
 /** DB 함수(lf_my_pets 등)가 돌려준 값을 안전하게 읽는다. 모르는 종류는 버린다 */
@@ -91,6 +106,11 @@ export function parseMyPets(raw: unknown): MyPets {
         kind: p.kind,
         nickname: typeof p.nickname === 'string' ? p.nickname : null,
         acquiredAt: typeof p.acquiredAt === 'string' ? p.acquiredAt : '',
+        affinity: count(p.affinity, 100000),
+        treatsToday: count(p.treatsToday, 99),
+        touchToday: count(p.touchToday, 99),
+        playsToday: count(p.playsToday, 99),
+        digsToday: count(p.digsToday, 99),
       });
     }
   }
@@ -100,11 +120,16 @@ export function parseMyPets(raw: unknown): MyPets {
 }
 
 // ───────────── 업데이트 6-1C: 쓰다듬기 ─────────────
-// 간식 주기(사과·산딸기 1개)는 아직 없다: 아이템을 줄이는 DB 함수(새 마이그레이션)가 필요하고, 그 아이템이
-// 퀘스트 11번 목표·판매 상품이라 함께 확인할 것이 많아 쓰다듬기만 먼저 넣었다.
+// 간식 주기·이름·친밀도는 업데이트 19-A (petCare.ts) 에서 넣었다.
 /** 쓰다듬었을 때 반응 (서버가 무작위로 고른다): 하트 뿅 · 폴짝 · 꼬리 흔들기 · 울음소리 */
 export const PET_REACTIONS = ['heart', 'hop', 'wag', 'sound'] as const;
-export type PetReaction = (typeof PET_REACTIONS)[number];
+/**
+ * 업데이트 19-A: 돌봄 반응. 간식 = eat(냠냠, 보통) · love(냠냠 + 큰 하트, 좋아하는 간식),
+ * 업데이트 19-B: dig(땅 파기) · fetch(공놀이, seed 와 함께). 친밀도 단계가 오르면 내 반려동물 쓰다듬기에 spin(♥2) · sit(♥3) · shower(♥4, 단계가 오를 때도) · special(♥5) 이 더해진다.
+ * 예전 화면은 모르는 반응을 isPetReaction 으로 걸러 무시한다.
+ */
+export const PET_CARE_REACTIONS = ['eat', 'love', 'spin', 'sit', 'shower', 'special', 'dig', 'fetch'] as const;
+export type PetReaction = (typeof PET_REACTIONS)[number] | (typeof PET_CARE_REACTIONS)[number];
 
 export const PET_SOUNDS: Record<PetKind, string> = {
   puppy: '멍멍!',
@@ -123,10 +148,38 @@ export const PET_INTERACT_COOLDOWN_MS = 1500;
 export const PET_INTERACT_SERVER_RANGE = PET_INTERACT_RANGE + PET_FOLLOW_DISTANCE + 0.8;
 
 export function isPetReaction(v: unknown): v is PetReaction {
-  return typeof v === 'string' && (PET_REACTIONS as readonly string[]).includes(v);
+  return typeof v === 'string' && ((PET_REACTIONS as readonly string[]).includes(v) || (PET_CARE_REACTIONS as readonly string[]).includes(v));
 }
 
-/** 반응 말풍선 글자: 하트는 💕, 나머지는 그 종류의 울음소리 */
+/** ♥5 특별한 한마디 (종류마다) */
+export const PET_SPECIAL_LINES: Record<PetKind, string> = {
+  puppy: '멍! (제일 좋아해요!)',
+  kitten: '야옹~ (…곁에 있을게)',
+  chick: '삐약! (최고예요!)',
+  hamster: '찍찍! (단짝이에요!)',
+  duckling: '꽥! (함께라서 좋아요!)',
+};
+
+/** 반응 말풍선 글자: 하트는 💕, 간식은 😋💕·💖, 하트 샤워는 💕💕💕, 나머지는 그 종류의 울음소리 */
 export function petReactionLine(kind: PetKind, reaction: PetReaction): string {
-  return reaction === 'heart' ? '💕' : PET_SOUNDS[kind];
+  switch (reaction) {
+    case 'heart':
+      return '💕';
+    case 'eat':
+      return '😋💕';
+    case 'love':
+      return '💖';
+    case 'shower':
+      return '💕💕💕';
+    case 'spin':
+      return '✨';
+    case 'dig':
+      return '🔍';
+    case 'fetch':
+      return '🎾';
+    case 'special':
+      return PET_SPECIAL_LINES[kind];
+    default:
+      return PET_SOUNDS[kind];
+  }
 }

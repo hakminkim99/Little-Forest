@@ -87,3 +87,83 @@ describe('반려동물 따라다니기 (업데이트 6-1B)', () => {
     expect(isCircleBlocked(sim.x, sim.z, PET_RADIUS - 0.01, [wall])).toBe(false);
   });
 });
+
+// ───────────── 업데이트 19-B: 공놀이 ─────────────
+import { FETCH_MAX_S } from '@little-forest/shared';
+import { FETCH_ABANDON_DISTANCE, startFetch } from './petFollow';
+
+describe('공놀이 (업데이트 19-B)', () => {
+  const settled = () => {
+    const sim = stepPet(newPetSim(), owner(), 1 / 60, open);
+    run(sim, owner(), 1, open);
+    return sim;
+  };
+
+  it('던지면 달려가 물고 → 가져와 → 내려놓고 → 끝나면 다시 따라다닌다', () => {
+    const sim = settled();
+    startFetch(sim, owner(), 'puppy', 123, open);
+    expect(sim.fetch?.phase).toBe('run');
+    const seen = new Set<string>();
+    for (let t = 0; t < FETCH_MAX_S && sim.fetch; t += 1 / 60) {
+      stepPet(sim, owner(), 1 / 60, open);
+      if (sim.fetch) seen.add(sim.fetch.phase);
+    }
+    expect(sim.fetch).toBeNull();
+    expect([...seen]).toEqual(expect.arrayContaining(['run', 'grab', 'return', 'drop']));
+  });
+
+  it('같은 seed 면 공이 같은 곳에 떨어진다 (모든 화면이 같은 모습)', () => {
+    const a = settled();
+    const b = settled();
+    startFetch(a, owner({ rotY: 0.4 }), 'hamster', 777, open);
+    startFetch(b, owner({ rotY: 0.4 }), 'hamster', 777, open);
+    expect(a.fetch?.points).toEqual(b.fetch?.points);
+    for (let i = 0; i < 60; i++) {
+      stepPet(a, owner({ rotY: 0.4 }), 1 / 60, open);
+      stepPet(b, owner({ rotY: 0.4 }), 1 / 60, open);
+    }
+    expect(a.fetch?.ball).toEqual(b.fetch?.ball);
+  });
+
+  it('공은 벽 안에 박히지 않는다 (충돌체 밖으로 밀어낸다)', () => {
+    const wall: Collider = { type: 'circle', x: 0, z: 5, r: 2, tag: 'rock' };
+    const sim = settled();
+    startFetch(sim, owner(), 'puppy', 5, { colliders: [wall] });
+    const f = sim.fetch!;
+    for (const p of [f.points.landing, f.points.final]) expect(isCircleBlocked(p.x, p.z, 0.12, [wall])).toBe(false);
+  });
+
+  it('주인이 멀리 가면 공을 놓고 따라온다', () => {
+    const sim = settled();
+    startFetch(sim, owner(), 'puppy', 9, open);
+    stepPet(sim, owner({ x: FETCH_ABANDON_DISTANCE + 2 }), 1 / 60, open);
+    expect(sim.fetch).toBeNull();
+  });
+
+  it('순간이동하면 공놀이는 접고 주인 곁으로 바로 옮겨진다', () => {
+    const sim = settled();
+    startFetch(sim, owner(), 'puppy', 9, open);
+    stepPet(sim, owner({ x: 20, z: 20 }), 1 / 60, open);
+    expect(sim.fetch).toBeNull();
+    expect(Math.hypot(sim.x - 20, sim.z - 20)).toBeLessThan(2);
+  });
+
+  it('고양이는 딴짓하는 seed 에서 dawdle 단계를 거친다', () => {
+    let seed = 0;
+    // 딴짓하는 seed 하나를 찾는다
+    for (; seed < 200; seed++) {
+      const s = settled();
+      startFetch(s, owner(), 'kitten', seed, open);
+      if (s.fetch!.plan.dawdle > 0) break;
+    }
+    const sim = settled();
+    startFetch(sim, owner(), 'kitten', seed, open);
+    const seen = new Set<string>();
+    for (let t = 0; t < FETCH_MAX_S + 3 && sim.fetch; t += 1 / 60) {
+      stepPet(sim, owner(), 1 / 60, open);
+      if (sim.fetch) seen.add(sim.fetch.phase);
+    }
+    expect(seen.has('dawdle')).toBe(true);
+    expect(sim.fetch).toBeNull();
+  });
+});

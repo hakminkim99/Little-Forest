@@ -71,6 +71,11 @@ from (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_boss_reward')),
     (24, '20261231000000_friends_gifts_board.sql', '함수 lf_send_gift (선물) · 표 board_posts (마을 게시판)',
      to_regclass('public.board_posts') is not null
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_send_gift'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_send_gift')),
+    (25, '20270101000000_pet_care.sql', '표 pet_care_daily (반려동물 돌봄) · 함수 lf_pet_feed (간식)',
+     to_regclass('public.pet_care_daily') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_pet_feed')),
+    (26, '20270102000000_pet_treasure.sql', '함수 lf_pet_treasure (반려동물 보물 찾기)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_pet_treasure'))
 ) as t(n, migration, what, ok)
 order by t.n;

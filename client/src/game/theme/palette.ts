@@ -19,6 +19,13 @@ export const palette = {
   sand: '#f6e3b8',
   cliff: '#c99b74',
 
+  // 업데이트 19-B: 반려동물 공놀이 · 보물 찾기
+  petBall: '#ff8fa8',
+  petBallStripe: '#fff6e8',
+  treasureSparkle: '#fff2a8',
+  treasureGlow: '#ffd76a',
+  digDust: '#c9a47c',
+
   // 잔디
   grass: '#a6d886',
   grassLight: '#c0e69d',
