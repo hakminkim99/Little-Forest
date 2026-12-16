@@ -62,7 +62,7 @@ export function LoadingOverlay({ onLeave }: { onLeave: () => void }) {
                 </li>
               ))}
             </ul>
-            {slow && <p className="loading-hint">조금 오래 걸리고 있어요. 인터넷 연결을 확인하거나 잠시만 기다려 주세요.</p>}
+            {slow && <p className="loading-hint">조금 오래 걸리고 있어요. 숲이 잠들어 있었다면 깨어나는 데 1분쯤 걸려요. 잠시만 기다려 주세요.</p>}
           </>
         ) : status === 'rejected' ? (
           <>

@@ -1464,6 +1464,65 @@ button {
   }
 }
 
+/* 잠든 무료 서버를 깨우는 동안 (WakingForest) */
+.wake-moon {
+  font-size: 2.4rem;
+  text-align: center;
+  animation: wake-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes wake-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.wake-bar {
+  height: 12px;
+  border-radius: 999px;
+  background: #f0dcc4;
+  overflow: hidden;
+}
+
+.wake-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--mint);
+  transition: width 0.9s linear;
+}
+
+.wake-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--brown-soft);
+}
+
+.wake-seconds {
+  font-weight: 700;
+}
+
+.wake-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--brown-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wake-moon {
+    animation: none;
+  }
+}
+
 .village-pick {
   display: flex;
   flex-direction: column;

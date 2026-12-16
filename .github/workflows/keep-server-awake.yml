@@ -1,0 +1,55 @@
+# 무료 게임 서버(Render)가 덜 잠들게 하는 자동 호출 — 돈이 들지 않는다.
+#
+# 왜: Render 무료 서버는 15분 동안 아무도 오지 않으면 잠들고, 다음 사람이 들어올 때 깨어나는 데 1분쯤 걸린다.
+#     10분마다 /api/health 를 한 번 불러서 잠들기 전에 깨워 둔다.
+#
+# 무료 한도 계산 (꼭 지켜야 하는 것):
+#   - Render 무료 시간은 "계정(워크스페이스) 전체"에 한 달 750시간. 다 쓰면 그달 남은 기간 동안 모든 무료 서버가 멈춘다.
+#   - 하루 종일 깨워 두면 한 달 최대 744시간이라 750시간에 너무 가깝다 (다른 무료 서비스가 하나라도 있으면 넘는다).
+#   - 그래서 한국 시간 새벽 2시~아침 8시(6시간)는 부르지 않는다 → 하루 18시간 × 31일 = 약 560시간 + 새벽 접속분.
+#     이 시간에 들어오면 "숲을 깨우는 중" 화면이 1분쯤 나온다.
+#   - 저장소가 공개(public)라서 GitHub Actions 사용 시간은 무료·무제한이다.
+#     (비공개로 바꾸면 한 달 2,000분 무료 한도에 걸리니 이 파일을 지우거나 끄자)
+#
+# 알아 둘 것:
+#   - GitHub 의 예약 실행은 붐비는 시간에 몇 분~수십 분 늦거나 가끔 빠질 수 있다. 그래도 대부분 잠들기 전에 깨운다.
+#   - 공개 저장소에서 60일 동안 커밋이 없으면 GitHub 가 예약 실행을 스스로 끈다.
+#     그때는 GitHub → Actions → "무료 서버 깨워 두기" → "Enable workflow" 를 누르면 다시 켜진다.
+#   - 서버 주소가 바뀌면 GitHub → Settings → Secrets and variables → Actions → Variables 에
+#     GAME_SERVER_URL 을 새 주소로 넣는다 (없으면 아래 기본 주소를 쓴다).
+#   - 잠깐 끄고 싶으면 GitHub → Actions → "무료 서버 깨워 두기" → ··· → "Disable workflow".
+name: 무료 서버 깨워 두기
+
+on:
+  schedule:
+    # UTC 기준. 23시~다음날 16시(UTC) = 한국 시간 아침 8시~새벽 2시, 10분마다
+    - cron: '*/10 0-16,23 * * *'
+  # Actions 화면에서 손으로 한 번 실행해 볼 수 있다
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-server-awake
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: 서버 상태 확인 (/api/health)
+        env:
+          SERVER_URL: ${{ vars.GAME_SERVER_URL || 'https://little-forest-server.onrender.com' }}
+        run: |
+          url="${SERVER_URL%/}/api/health"
+          # 잠들어 있었다면 깨어나는 데 1분쯤 걸리니 넉넉히 기다리며 몇 번 다시 묻는다
+          for i in 1 2 3 4 5 6; do
+            if body=$(curl -fsS --max-time 30 "$url"); then
+              echo "깨어 있어요: $body"
+              exit 0
+            fi
+            echo "아직 대답이 없어요 (${i}번째). 10초 뒤 다시 물어볼게요."
+            sleep 10
+          done
+          echo "::warning::서버가 대답하지 않았어요. Render 대시보드에서 서버 상태를 확인해 주세요."
