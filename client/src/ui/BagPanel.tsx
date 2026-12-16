@@ -5,6 +5,7 @@ import {
   CURRENCY,
   DECORATIONS,
   PETS,
+  type OwnedPet,
   VILLAGER_COLLIDER_RADIUS,
   checkDecorationSpot,
   getCollectible,
@@ -27,6 +28,7 @@ import { splitBagSections } from './bagSections';
 import { useGear } from '../game/combat/combatStore';
 import { equipmentSummary } from '../smith/smithModel';
 import { setActivePet } from '../pets/petActions';
+import { petCareView } from '../pets/petCareModel';
 import { usePetStore } from '../pets/petStore';
 import { useCollectionStore } from '../collection/collectionStore';
 import { claimCollectionReward, setTitle } from '../collection/collectionActions';
@@ -397,6 +399,24 @@ export function SettingsTab() {
   );
 }
 
+/** 업데이트 19-A: 친밀도 ♥ 와 다음 단계까지의 막대, 오늘 준 간식 수 (서버가 보낸 값) */
+function PetAffinity({ pet }: { pet: OwnedPet }) {
+  const v = petCareView(pet);
+  return (
+    <span className="pet-affinity">
+      <span className="pet-affinity-hearts" aria-label={`친밀도 ${v.level}단계`}>
+        {v.hearts}
+      </span>
+      <span className="pet-affinity-bar" aria-hidden>
+        <span style={{ width: `${Math.round(v.ratio * 100)}%` }} />
+      </span>
+      <span>
+        {v.toNext === null ? '가장 가까워요!' : `다음까지 ${v.toNext}`} · 간식 {v.treatsToday}/{v.treatsMax}
+      </span>
+    </span>
+  );
+}
+
 /** 업데이트 6-1A: 내 반려동물 — 데리고 다닐 한 마리 고르기 (바뀐 값은 서버 답으로만) */
 function PetsTab({ online }: { online: boolean }) {
   const pets = usePetStore((s) => s.pets);
@@ -422,6 +442,8 @@ function PetsTab({ online }: { online: boolean }) {
               <div className="bag-row-main">
                 <strong>{p.nickname ?? def.name}</strong>
                 <span className="admin-meta">{withMe ? '함께 다니는 중 💕' : '집에서 쉬는 중'}</span>
+                {/* 업데이트 19-A: 친밀도 ♥ · 다음 단계까지 · 오늘 간식 */}
+                <PetAffinity pet={p} />
               </div>
               {withMe ? (
                 <button type="button" className="small-button" disabled={disabled} onClick={() => setActivePet(null)}>

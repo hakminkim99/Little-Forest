@@ -88,8 +88,12 @@ import {
   type JoinOptions,
   type PlayerDataEvent,
   type PetBuyMessage,
+  type PetFeedMessage,
+  type PetRenameMessage,
   type PetResultEvent,
   type PetReactionEvent,
+  type PetReaction,
+  type PetCareResultEvent,
   PET_INTERACT_COOLDOWN_MS,
   PET_INTERACT_SERVER_RANGE,
   PET_REACTIONS,
@@ -144,6 +148,7 @@ import { ShopSystem } from './systems/shopSystem';
 import { QuestSystem } from './systems/questSystem';
 import { DailyQuestSystem } from './systems/dailyQuestSystem';
 import { PetSystem } from './systems/petSystem';
+import { PetCareSystem } from './systems/petCareSystem';
 import { HouseSystem } from './systems/houseSystem';
 import { FurnitureSystem, isSeated } from './systems/furnitureSystem';
 import { VillagerSystem } from './systems/villagerSystem';
@@ -189,6 +194,9 @@ const QuestNpcSchema = z.object({ villagerId: z.string().min(1).max(40) });
 // 업데이트 6-1A: 반려동물 (종류가 맞는지는 시스템·DB 가 다시 확인)
 const PetBuySchema = z.object({ requestId: z.string().uuid(), kind: z.string().min(1).max(20) });
 const SetActivePetSchema = z.object({ kind: z.string().min(1).max(20).nullable() });
+// 업데이트 19-A: 반려동물 돌봄 (간식 표·이름 규칙은 시스템이 다시 검사한다 — 여기서는 터무니없는 값만 거른다)
+const PetFeedSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
+const PetRenameSchema = z.object({ kind: z.string().min(1).max(20), name: z.string().max(40) });
 const ShopTradeSchema = z.object({
   requestId: z.string().uuid(),
   type: z.enum(['sell', 'buy']),
@@ -410,6 +418,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   /** 업데이트 8-2: 오늘의 부탁 (dailyQuestRepo 가 없으면 null) */
   private daily: DailyQuestSystem | null = null;
   private pets: PetSystem | null = null;
+  private petCare: PetCareSystem | null = null;
   /** 내 개인 집 요청: 처리 중인 사용자 (같은 요청이 겹쳐 DB 를 여러 번 부르지 않게) + 마지막 요청 시각 */
   private homeRequestsInFlight = new Set<string>();
   /** 개인 집에 들어가는 중인 사용자 (DB 를 기다리는 동안 겹친 요청 무시) */
@@ -614,6 +623,19 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!player) return;
       if (!this.pets) return client.send(EVENT.PET_RESULT, { ok: false, message: '지금은 반려동물을 바꿀 수 없어요.' } satisfies PetResultEvent);
       void this.pets.setActive(client, player, kind).catch((e) => console.error('[setActivePet]', e));
+    }),
+    // ── 업데이트 19-A: 반려동물 돌봄 ──
+    [MESSAGE.PET_FEED]: validate(PetFeedSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.petCare) return client.send(EVENT.PET_CARE_RESULT, { ok: false, action: 'feed', message: '지금은 반려동물을 돌볼 수 없어요.' } satisfies PetCareResultEvent);
+      void this.petCare.feed(client, player, msg as PetFeedMessage).catch((e) => console.error('[petFeed]', e));
+    }),
+    [MESSAGE.PET_RENAME]: validate(PetRenameSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.petCare) return client.send(EVENT.PET_CARE_RESULT, { ok: false, action: 'rename', message: '지금은 반려동물을 돌볼 수 없어요.' } satisfies PetCareResultEvent);
+      void this.petCare.rename(client, player, msg as PetRenameMessage).catch((e) => console.error('[petRename]', e));
     }),
     [MESSAGE.QUEST_START]: validate(QuestNpcSchema, (client: Client, { villagerId }) => {
       const player = this.activePlayer(client);
@@ -908,11 +930,23 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         villageId: this.villageId,
         repo: VillageRoom.petRepo,
         sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
-        showPet: (userId, kind) => {
+        showPet: (userId, kind, name) => {
           this.state.players.forEach((p) => {
-            if (p.userId === userId) p.pet = kind ?? '';
+            if (p.userId !== userId) return;
+            p.pet = kind ?? '';
+            p.petName = kind ? name : '';
           });
         },
+      });
+      // 업데이트 19-A: 간식·이름·친밀도 (내 반려동물 목록은 PetSystem 이 들고 있다)
+      const pets = this.pets;
+      this.petCare = new PetCareSystem({
+        repo: VillageRoom.petRepo,
+        now: () => Date.now(),
+        isFainted: (sessionId) => this.combat.isFainted(sessionId),
+        pets,
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        react: (ownerSessionId, owner, reaction) => this.sendPetReaction(ownerSessionId, owner, reaction, ownerSessionId, owner.name),
       });
     }
     try {
@@ -1180,6 +1214,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.activities.removeSession(sessionId);
     this.combat.removeSession(sessionId);
     this.consumables?.removeSession(sessionId);
+    this.petCare?.removeSession(sessionId);
     console.log(`[village ${this.villageId}] 퇴장: ${player.name} — ${this.state.players.size}명`);
   }
 
@@ -1450,8 +1485,18 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     const since = now - (this.lastPetAt.get(client.sessionId) ?? 0);
     if (since < PET_INTERACT_COOLDOWN_MS) return; // 연타는 조용히 무시
     this.lastPetAt.set(client.sessionId, now);
-    const reaction = PET_REACTIONS[Math.floor(Math.random() * PET_REACTIONS.length)];
-    const event: PetReactionEvent = { ownerSessionId: targetSessionId, kind: owner.pet, reaction, bySessionId: client.sessionId, byName: from.name };
+    // 업데이트 19-A: 내 반려동물이면 친밀도 단계가 오를수록 반응이 늘어나고 친밀도가 오른다. 남의 반려동물은 예전 그대로
+    const own = targetSessionId === client.sessionId && this.petCare !== null;
+    const pool: readonly PetReaction[] = own ? this.petCare!.touchReactions(from) : PET_REACTIONS;
+    const reaction = pool[Math.floor(Math.random() * pool.length)];
+    this.sendPetReaction(targetSessionId, owner, reaction, client.sessionId, from.name);
+    if (own) void this.petCare!.afterTouch(client, from).catch((e) => console.error('[petTouch]', e));
+  }
+
+  /** 업데이트 19-A: 반려동물 반응을 그 반려동물과 같은 공간에 있는 사람들에게 (쓰다듬기·간식 공용) */
+  private sendPetReaction(ownerSessionId: string, owner: PlayerState, reaction: PetReaction, bySessionId: string, byName: string) {
+    if (!isPetKind(owner.pet)) return;
+    const event: PetReactionEvent = { ownerSessionId, kind: owner.pet, reaction, bySessionId, byName };
     for (const c of this.clients) {
       if (this.state.players.get(c.sessionId)?.space === owner.space) c.send(EVENT.PET_REACTION, event);
     }

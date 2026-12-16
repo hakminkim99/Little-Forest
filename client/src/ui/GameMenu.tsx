@@ -97,6 +97,7 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             <li>
               <kbd>B</kbd> — 가방 (가방·도감·장식물·반려동물·설정)
             </li>
+            <li>🐾 반려동물을 데리고 다니면 왼쪽 아래 막대로 🍎 간식 주기 · ✏️ 이름 짓기 (가까이에서 <kbd>E</kbd> 는 쓰다듬기)</li>
             <li>친구 목록의 🔈 — 그 친구의 채팅 숨기기 (음소거)</li>
             <li>
               <kbd>M</kbd> 또는 오른쪽 위 미니맵 누르기 — 큰 지도 (나는 초록 점)

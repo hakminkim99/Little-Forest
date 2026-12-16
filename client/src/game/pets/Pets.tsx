@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PET_SCALE, approachHeight, groundHeightAt, movementOptionsFor, petReactionLine, type PetKind } from '@little-forest/shared';
 import { usePetReactionStore, type PetReactionView } from '../../pets/petReactionStore';
@@ -7,6 +7,7 @@ import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
 import { BIRD_PETS, PetModel, createPetRig, type PetRig } from './PetModel';
 import { SELF_POSE_KEY, ownerPoses, petPoses } from './ownerPoses';
 import { newPetSim, stepPet, type PetSim } from './petFollow';
+import { NameTag } from '../avatar/NameTag';
 
 /**
  * 업데이트 6-1B: 데리고 다니는 반려동물들.
@@ -43,6 +44,8 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
   const reaction = usePetReactionStore((s) => s.byOwner[owner.sessionId]);
   const shown = reaction && reaction.kind === kind ? reaction : null;
   const hop = useRef<{ seq: number; t: number }>({ seq: shown?.seq ?? 0, t: -1 });
+  // 업데이트 19-A: 빙글빙글(spin)·냠냠(nibble) 타이머 (-1 = 쉬는 중)
+  const fx = useRef({ spin: -1, nibble: -1 });
   // 이 반려동물이 나타나기 전에 온 반응은 다시 보여 주지 않는다
   const firstSeq = useRef(shown?.seq ?? 0).current;
   const sessionId = owner.sessionId;
@@ -63,9 +66,12 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
     y.current = first ? ground : approachHeight(y.current, ground, dt);
     // 새 반응: 꼬리 흔들기·폴짝은 한동안, 하트·울음소리도 살짝 꼬리를 흔든다
     if (shown && shown.seq !== hop.current.seq) {
-      hop.current = { seq: shown.seq, t: shown.reaction === 'hop' ? 0 : -1 };
-      s.pose = 'wag';
-      s.poseLeft = shown.reaction === 'wag' ? 2 : 1.2;
+      const r = shown.reaction;
+      hop.current = { seq: shown.seq, t: HOP_REACTIONS.has(r) ? 0 : -1 };
+      fx.current.spin = r === 'spin' ? 0 : -1;
+      fx.current.nibble = r === 'eat' || r === 'love' ? 0 : -1;
+      s.pose = r === 'sit' ? 'sit' : 'wag';
+      s.poseLeft = r === 'wag' ? 2 : r === 'sit' ? 3.5 : 1.2;
     }
     let jump = 0;
     if (hop.current.t >= 0) {
@@ -81,9 +87,22 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
       pp.x = s.x;
       pp.z = s.z;
     } else petPoses.set(sessionId, { x: s.x, z: s.z });
-    g.rotation.y = s.rotY;
+    let spinAngle = 0;
+    if (fx.current.spin >= 0) {
+      fx.current.spin += dt;
+      const k = fx.current.spin / 0.9;
+      spinAngle = Math.min(1, k) * Math.PI * 2;
+      if (k >= 1) fx.current.spin = -1;
+    }
+    g.rotation.y = s.rotY + spinAngle;
     g.visible = true;
     animate(rig, s, clock.elapsedTime, bird);
+    // 냠냠: 고개를 까딱까딱
+    if (fx.current.nibble >= 0) {
+      fx.current.nibble += dt;
+      if (rig.head) rig.head.rotation.x = 0.35 + Math.sin(fx.current.nibble * 22) * 0.22;
+      if (fx.current.nibble > 1.1) fx.current.nibble = -1;
+    }
   });
 
   return (
@@ -91,6 +110,7 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
       <group scale={PET_SCALE}>
         <PetModel kind={kind} rig={rig} />
       </group>
+      {owner.petName && <PetNameTag name={owner.petName} />}
       {shown && shown.seq !== firstSeq && <PetBubble key={shown.seq} view={shown} />}
     </group>
   );
@@ -128,12 +148,35 @@ function animate(rig: PetRig, s: PetSim, t: number, bird: boolean) {
   }
 }
 
+/** 이 반응에서는 폴짝 뛴다 (hop 은 원래부터, 업데이트 19-A: 큰 하트·하트 샤워·한마디도) */
+const HOP_REACTIONS: ReadonlySet<string> = new Set(['hop', 'love', 'shower', 'special']);
+/** 반려동물 이름표가 보이는 거리 (이보다 멀면 숨긴다) */
+const PET_NAME_RANGE = 14;
+
+/** 업데이트 19-A: 반려동물 머리 위 작은 이름표 (이름을 지은 반려동물만, 주인 이름표보다 작게) */
+function PetNameTag({ name }: { name: string }) {
+  const group = useRef<THREE.Group>(null);
+  const { camera } = useThree();
+  const world = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    const g = group.current;
+    if (!g) return;
+    g.getWorldPosition(world);
+    g.visible = world.distanceTo(camera.position) < PET_NAME_RANGE;
+  });
+  return (
+    <group ref={group} scale={0.6}>
+      <NameTag name={name} height={0.95} />
+    </group>
+  );
+}
+
 const BUBBLE_SIZE = 0.085;
 const BUBBLE_SECONDS = 1.8;
 
 /** 업데이트 6-1C: 반려동물 머리 위 반응 말풍선 (💕 또는 울음소리). 잠깐 톡 튀어나왔다가 사라진다 */
 function PetBubble({ view }: { view: PetReactionView }) {
-  const texture = useMemo(() => drawPetBubble(petReactionLine(view.kind, view.reaction)), [view.kind, view.reaction]);
+  const { texture, aspect } = useMemo(() => drawPetBubble(petReactionLine(view.kind, view.reaction)), [view.kind, view.reaction]);
   useEffect(() => () => texture.dispose(), [texture]);
   const sprite = useRef<THREE.Sprite>(null);
   const age = useRef(0);
@@ -145,7 +188,7 @@ function PetBubble({ view }: { view: PetReactionView }) {
     const out = t > BUBBLE_SECONDS ? Math.max(0, 1 - (t - BUBBLE_SECONDS) / 0.25) : 1;
     const pop = t < 0.2 ? Math.sin((t / 0.2) * (Math.PI / 2)) * 1.2 : 1 + 0.2 * Math.exp(-(t - 0.2) * 10);
     const scale = BUBBLE_SIZE * Math.min(pop, 1.2) * out;
-    sp.scale.set(scale * 1.6, scale, 1);
+    sp.scale.set(scale * aspect, scale, 1);
     sp.visible = out > 0;
     sp.position.y = 0.75 + t * 0.08;
   });
@@ -156,9 +199,13 @@ function PetBubble({ view }: { view: PetReactionView }) {
   );
 }
 
-function drawPetBubble(text: string): THREE.CanvasTexture {
-  const w = 192;
+function drawPetBubble(text: string): { texture: THREE.CanvasTexture; aspect: number } {
+  const font = (px: number) => `bold ${px}px 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif`;
   const h = 120;
+  const measure = document.createElement('canvas').getContext('2d')!;
+  measure.font = font(40);
+  // 짧은 글(💕·울음소리)은 예전 크기 그대로, 긴 글(♥5 한마디)은 말풍선을 옆으로 늘린다
+  const w = Math.min(520, Math.max(192, Math.ceil(measure.measureText(text).width) + 56));
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -175,11 +222,11 @@ function drawPetBubble(text: string): THREE.CanvasTexture {
   ctx.roundRect(10, 10, w - 20, h - 42, 34);
   ctx.fill();
   ctx.fillStyle = '#6b4a3a';
-  ctx.font = "bold 40px 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif";
+  ctx.font = font(40);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, w / 2, (h - 26) / 2 + 2);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
+  return { texture, aspect: w / (h * 0.8) };
 }

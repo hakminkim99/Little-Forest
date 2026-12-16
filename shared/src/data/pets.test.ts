@@ -60,8 +60,8 @@ describe('반려동물 정의 (업데이트 6-1A)', () => {
       }),
     ).toEqual({
       pets: [
-        { kind: 'puppy', nickname: '바둑이', acquiredAt: '2026-12-13T00:00:00Z' },
-        { kind: 'hamster', nickname: null, acquiredAt: '2026-12-14T00:00:00Z' },
+        { kind: 'puppy', nickname: '바둑이', acquiredAt: '2026-12-13T00:00:00Z', affinity: 0, treatsToday: 0, touchToday: 0 },
+        { kind: 'hamster', nickname: null, acquiredAt: '2026-12-14T00:00:00Z', affinity: 0, treatsToday: 0, touchToday: 0 },
       ],
       activePet: 'hamster',
     });

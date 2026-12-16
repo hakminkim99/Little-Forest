@@ -17,8 +17,11 @@ export interface PetHost {
   repo: PetRepo;
   /** 같은 사용자의 모든 창에 보내기 */
   sendToUser: (userId: string, type: string, payload: unknown) => void;
-  /** 업데이트 6-1B: 그 사람(모든 창)의 캐릭터에 데리고 다니는 반려동물을 표시 (모두에게 동기화) */
-  showPet: (userId: string, kind: PetKind | null) => void;
+  /**
+   * 업데이트 6-1B: 그 사람(모든 창)의 캐릭터에 데리고 다니는 반려동물을 표시 (모두에게 동기화).
+   * 업데이트 19-A: 그 반려동물의 이름도 함께 ('' = 이름 없음)
+   */
+  showPet: (userId: string, kind: PetKind | null, name: string) => void;
 }
 
 const ERRORS: Record<string, string> = {
@@ -29,15 +32,33 @@ const ERRORS: Record<string, string> = {
 
 export class PetSystem {
   private pending = new Set<string>();
+  /** 업데이트 19-A: 사용자별로 마지막에 보낸 내 반려동물 (돌봄 시스템이 한도·친밀도를 읽는다) */
+  private latest = new Map<string, MyPets>();
 
   constructor(private host: PetHost) {}
+
+  /** 마지막으로 읽거나 보낸 내 반려동물 (아직 모르면 null) */
+  current(userId: string): MyPets | null {
+    return this.latest.get(userId) ?? null;
+  }
+
+  /** 알림 없이 기억만 바꾼다 (오늘 한도가 찼음을 알게 됐을 때 등 — 화면에 보낼 것이 없다) */
+  remember(userId: string, pets: MyPets): void {
+    this.latest.set(userId, pets);
+  }
+
+  private show(userId: string, pets: MyPets): void {
+    const active = pets.activePet ? pets.pets.find((p) => p.kind === pets.activePet) : undefined;
+    this.host.showPet(userId, pets.activePet, active?.nickname ?? '');
+  }
 
   /** 입장·재접속 때: DB 에서 읽은 내 반려동물을 이 연결에. 읽은 값을 돌려준다 (못 읽으면 null) */
   async sendState(client: Client, userId: string): Promise<MyPets | null> {
     try {
       const pets = await this.host.repo.myPets(userId);
+      this.latest.set(userId, pets);
       client.send(EVENT.MY_PETS, pets satisfies MyPetsEvent);
-      this.host.showPet(userId, pets.activePet);
+      this.show(userId, pets);
       return pets;
     } catch (e) {
       console.error(`[village ${this.host.villageId}] 반려동물 읽기 실패:`, e);
@@ -47,8 +68,9 @@ export class PetSystem {
 
   /** 사거나 바뀐 뒤: 그 사람의 모든 창에 */
   publish(userId: string, pets: MyPets): void {
+    this.latest.set(userId, pets);
     this.host.sendToUser(userId, EVENT.MY_PETS, pets satisfies MyPetsEvent);
-    this.host.showPet(userId, pets.activePet);
+    this.show(userId, pets);
   }
 
   async setActive(client: Client, player: PlayerState, kind: unknown): Promise<void> {

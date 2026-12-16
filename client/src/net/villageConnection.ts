@@ -48,6 +48,9 @@ import {
   type ShopResultEvent,
   type MyPetsEvent,
   type PetBuyMessage,
+  type PetFeedMessage,
+  type PetRenameMessage,
+  type PetCareResultEvent,
   type PetKind,
   type PetResultEvent,
   type SetActivePetMessage,
@@ -106,6 +109,7 @@ import {
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
 import { usePetReactionStore } from '../pets/petReactionStore';
+import { receivePetCareResult } from '../pets/petCareResult';
 import { useSocialStore } from '../social/socialStore';
 import { GAME_SERVER_URL } from './config';
 import { getAccessToken } from '../auth/supabaseClient';
@@ -146,6 +150,8 @@ interface PlayerView {
   furnitureSpot?: number;
   /** 업데이트 6-1B: 데리고 다니는 반려동물 ('' = 없음) */
   pet?: string;
+  /** 업데이트 19-A: 그 반려동물의 이름 ('' = 없음) */
+  petName?: string;
   /** 업데이트 8-3B: 체력·마력 (서버만 바꾼다) */
   hp?: number;
   maxHp?: number;
@@ -425,6 +431,16 @@ export class VillageConnection {
   /** 업데이트 6-1A: 데리고 다닐 반려동물 (null = 모두 쉬기) */
   setActivePet(kind: PetKind | null): boolean {
     return this.sendIfConnected(MESSAGE.SET_ACTIVE_PET, { kind } satisfies SetActivePetMessage);
+  }
+
+  /** 업데이트 19-A: 데리고 다니는 반려동물에게 간식 주기 (요청 id·아이템 id 만 — 친밀도·좋아함은 서버가 정한다) */
+  petFeed(msg: PetFeedMessage): boolean {
+    return this.sendIfConnected(MESSAGE.PET_FEED, msg);
+  }
+
+  /** 업데이트 19-A: 반려동물 이름 짓기 ('' = 지우기). 글자 규칙은 서버가 다시 검사한다 */
+  petRename(msg: PetRenameMessage): boolean {
+    return this.sendIfConnected(MESSAGE.PET_RENAME, msg);
   }
 
   /** 업데이트 6-1C: 반려동물 쓰다듬기 (주인의 연결 id 만, 반응은 서버가 고른다) */
@@ -840,6 +856,10 @@ export class VillageConnection {
     room.onMessage(EVENT.PET_RESULT, (event: PetResultEvent) => {
       usePetStore.getState().receiveResult(event);
     });
+    // 업데이트 19-A: 간식 주기·이름 짓기 결과 (요청한 사람에게만)
+    room.onMessage(EVENT.PET_CARE_RESULT, (event: PetCareResultEvent) => {
+      receivePetCareResult(event);
+    });
     // 업데이트 6-1C: 같은 공간의 반려동물 반응 (모두에게)
     room.onMessage(EVENT.PET_REACTION, (event: PetReactionEvent) => {
       usePetReactionStore.getState().receive(event);
@@ -1173,6 +1193,7 @@ export class VillageConnection {
         furnitureId,
         furnitureSpot,
         pet: isPetKind(p.pet) ? p.pet : '',
+        petName: typeof p.petName === 'string' ? p.petName : '',
         title: isCollectionRewardId(p.title) ? p.title : '',
         isSelf,
       });
@@ -1208,7 +1229,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.title ?? ''}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });

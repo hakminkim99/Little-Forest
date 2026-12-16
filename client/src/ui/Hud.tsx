@@ -29,6 +29,7 @@ import { BossBar, CombatBars, CombatButtons, useInAdventure } from './CombatHud'
 import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
+import { PetBar } from './PetBar';
 import { CURRENCY } from '@little-forest/shared';
 import { GiftPanel, ReceivedGifts } from './GiftPanel';
 import { BoardPanel } from './BoardPanel';
@@ -174,6 +175,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
             </span>
             <span className="player-card-name">{appearance.name}</span>
           </div>
+          {/* 업데이트 19-A: 데리고 다니는 반려동물이 있을 때만 🍎 간식 · ✏️ 이름 */}
+          <PetBar />
           <ControlsHelp />
           </div>
         </div>
