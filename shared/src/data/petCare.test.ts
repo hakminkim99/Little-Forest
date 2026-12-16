@@ -157,3 +157,120 @@ describe('MyPets 읽기 (친밀도 칸)', () => {
     expect(parseMyPets({ pets: [{ kind: 'kitten', affinity: 1e9 }] }).pets[0].affinity).toBe(100000);
   });
 });
+
+// ───────────── 업데이트 19-B ─────────────
+import { COLLECTIBLES as TREASURE_ITEMS_CHECK } from './items';
+import {
+  FETCH_FLIGHT_S,
+  FETCH_ROLL_S,
+  PET_TREASURE_TABLE,
+  TREASURE_DAILY_CAP,
+  ballAt,
+  fetchPlan,
+  fetchPoints,
+  rollTreasure,
+  seededRandom,
+  treasureChance,
+  treasureDailyCap,
+  treasureRewardLabel,
+} from './petCare';
+
+describe('보물 찾기 표 (19-B)', () => {
+  it('보상은 모두 실제 아이템이고 가중치가 있다', () => {
+    const ids = new Set((TREASURE_ITEMS_CHECK as readonly { id: string }[]).map((i) => i.id));
+    let total = 0;
+    for (const e of PET_TREASURE_TABLE) {
+      total += e.weight;
+      expect(e.weight).toBeGreaterThan(0);
+      for (const id of e.items ?? []) expect(ids.has(id)).toBe(true);
+    }
+    expect(total).toBe(100);
+  });
+
+  it('줍기 한도 표는 ♥ 5단계와 길이가 같고 단계가 오를수록 줄지 않는다', () => {
+    expect(TREASURE_DAILY_CAP).toHaveLength(MAX_AFFINITY_LEVEL);
+    for (let i = 1; i < TREASURE_DAILY_CAP.length; i++) expect(TREASURE_DAILY_CAP[i]).toBeGreaterThanOrEqual(TREASURE_DAILY_CAP[i - 1]);
+    expect(treasureDailyCap(1)).toBe(3);
+    expect(treasureDailyCap(5)).toBe(6);
+    expect(treasureDailyCap(99)).toBe(6);
+  });
+
+  it('발견 확률은 0.30 + 0.05 × (♥ - 1)', () => {
+    expect(treasureChance(1)).toBeCloseTo(0.3);
+    expect(treasureChance(3)).toBeCloseTo(0.4);
+    expect(treasureChance(5)).toBeCloseTo(0.5);
+  });
+
+  it('rollTreasure: 난수에 따라 표의 보상이 나온다 (도토리 · 씨앗 · 선물 · 은색 동전 · 클로버)', () => {
+    expect(rollTreasure(() => 0)).toEqual({ items: [], currency: 10 });
+    const acorn = rollTreasure(() => 0.4999);
+    expect(acorn.items).toEqual([]);
+    expect(acorn.currency).toBeGreaterThanOrEqual(10);
+    expect(acorn.currency).toBeLessThanOrEqual(30);
+    // 가중치 50 + 20 구간 = 씨앗
+    const seq = (...v: number[]) => {
+      let i = 0;
+      return () => v[Math.min(i++, v.length - 1)];
+    };
+    expect(rollTreasure(seq(0.55, 0)).items[0].itemId).toBe('flower_seed');
+    expect(rollTreasure(seq(0.75, 0.99)).items[0].itemId).toBe('maple_leaf');
+    const coin = rollTreasure(seq(0.9, 0, 0.99));
+    expect(coin.items[0]).toEqual({ itemId: 'silver_coin', quantity: 2 });
+    expect(rollTreasure(seq(0.995, 0)).items[0]).toEqual({ itemId: 'clover', quantity: 1 });
+    // 아주 많이 굴려도 항상 올바른 모양
+    const r = seededRandom(7);
+    for (let i = 0; i < 500; i++) {
+      const t = rollTreasure(r);
+      expect(t.items.length === 1 || t.currency > 0).toBe(true);
+      expect(t.currency).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it('보상 글자', () => {
+    expect(treasureRewardLabel({ items: [], currency: 12 })).toContain('12');
+    expect(treasureRewardLabel({ items: [{ itemId: 'silver_coin', quantity: 2 }], currency: 0 })).toContain('×2');
+  });
+});
+
+describe('공놀이 계획 (19-B)', () => {
+  it('같은 종류·seed 면 어느 화면에서나 같다', () => {
+    expect(fetchPlan('puppy', 12345)).toEqual(fetchPlan('puppy', 12345));
+    expect(fetchPlan('puppy', 1)).not.toEqual(fetchPlan('puppy', 2));
+    const owner = { x: 3, z: -2, rotY: 1 };
+    expect(fetchPoints(fetchPlan('kitten', 9), owner)).toEqual(fetchPoints(fetchPlan('kitten', 9), owner));
+  });
+
+  it('공은 던진 자리에서 떨어지는 자리로 날아가 굴러서 멈춘다', () => {
+    const plan = fetchPlan('puppy', 42);
+    const pts = fetchPoints(plan, { x: 0, z: 0, rotY: 0 });
+    expect(ballAt(pts, 0)).toMatchObject({ x: pts.start.x, z: pts.start.z });
+    const land = ballAt(pts, FETCH_FLIGHT_S);
+    expect(land.x).toBeCloseTo(pts.landing.x);
+    expect(land.z).toBeCloseTo(pts.landing.z);
+    const end = ballAt(pts, FETCH_FLIGHT_S + FETCH_ROLL_S);
+    expect(end.x).toBeCloseTo(pts.final.x);
+    expect(end.z).toBeCloseTo(pts.final.z);
+    expect(ballAt(pts, 99).y).toBeGreaterThan(0);
+    // 던진 방향은 주인이 보는 쪽 (rotY 0 = +z)
+    expect(pts.final.z).toBeGreaterThan(pts.start.z + 3);
+  });
+
+  it('고양이만 가끔 딴짓을 한다', () => {
+    for (let s = 0; s < 40; s++) {
+      expect(fetchPlan('puppy', s).dawdle).toBe(0);
+      expect(fetchPlan('chick', s).dawdle).toBe(0);
+    }
+    expect([...Array(40).keys()].some((s) => fetchPlan('kitten', s).dawdle > 0)).toBe(true);
+  });
+
+  it('새 반응(dig·fetch)을 알고, 모르는 반응은 여전히 거른다', () => {
+    expect(isPetReaction('dig')).toBe(true);
+    expect(isPetReaction('fetch')).toBe(true);
+    expect(isPetReaction('explode')).toBe(false);
+  });
+
+  it('예전 서버가 보낸 값에 playsToday·digsToday 가 없으면 0', () => {
+    const r = parseMyPets({ pets: [{ kind: 'puppy', nickname: null, acquiredAt: 'x', affinity: 1 }], activePet: null });
+    expect(r.pets[0]).toMatchObject({ playsToday: 0, digsToday: 0 });
+  });
+});

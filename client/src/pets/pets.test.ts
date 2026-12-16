@@ -71,7 +71,7 @@ describe('반려동물 사기 (업데이트 6-1A)', () => {
 });
 
 /** 테스트용 내 반려동물 한 마리 (업데이트 19-A: 친밀도 칸 포함) */
-const pet = (kind: PetKind): OwnedPet => ({ kind, nickname: null, acquiredAt: '', affinity: 0, treatsToday: 0, touchToday: 0 });
+const pet = (kind: PetKind): OwnedPet => ({ kind, nickname: null, acquiredAt: '', affinity: 0, treatsToday: 0, touchToday: 0, playsToday: 0, digsToday: 0 });
 
 describe('데리고 다닐 반려동물 고르기', () => {
   it('서버 값(MY_PETS)이 올 때까지 바뀐 척하지 않고, 기다리는 동안 다른 고르기는 막힌다', () => {

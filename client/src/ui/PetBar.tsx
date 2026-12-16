@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NAME_MAX_LENGTH, PET_TREAT_DAILY_MAX, PETS, petDisplayName } from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
-import { feedPet, renamePet } from '../pets/petCareActions';
+import { feedPet, playPet, renamePet } from '../pets/petCareActions';
 import { petCareView, treatOptions } from '../pets/petCareModel';
 import { usePetStore } from '../pets/petStore';
 import { useProgressStore } from '../progress/progressStore';
@@ -53,6 +53,18 @@ export function PetBar() {
         onClick={() => setMode(mode === 'treat' ? 'none' : 'treat')}
       >
         🍎
+      </button>
+      <button
+        type="button"
+        className="pet-bar-button"
+        aria-label="공놀이"
+        title={`공놀이 (오늘 친밀도 ${view.playsToday}/${view.playsMax})`}
+        onClick={() => {
+          setMode('none');
+          playPet();
+        }}
+      >
+        🎾
       </button>
       <button
         type="button"

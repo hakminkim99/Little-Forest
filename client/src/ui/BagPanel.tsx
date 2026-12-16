@@ -411,7 +411,7 @@ function PetAffinity({ pet }: { pet: OwnedPet }) {
         <span style={{ width: `${Math.round(v.ratio * 100)}%` }} />
       </span>
       <span>
-        {v.toNext === null ? '가장 가까워요!' : `다음까지 ${v.toNext}`} · 간식 {v.treatsToday}/{v.treatsMax}
+        {v.toNext === null ? '가장 가까워요!' : `다음까지 ${v.toNext}`} · 간식 {v.treatsToday}/{v.treatsMax} · 보물 {v.digsToday}/{v.digsMax}
       </span>
     </span>
   );

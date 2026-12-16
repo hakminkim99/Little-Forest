@@ -49,7 +49,11 @@ import {
   BOARD_READ_RANGE,
   type GardenSeedId,
   type VillagerId,
+  petDisplayName,
 } from '@little-forest/shared';
+import { claimTreasure } from '../../pets/petCareActions';
+import { usePetStore } from '../../pets/petStore';
+import { reachableTreasure, usePetTreasureStore } from '../../pets/petTreasureStore';
 import { cropWords, ownedSeeds, plantChoice, plotActionLabel } from './gardenSeeds';
 import { startLocalMining } from '../world/mine/miningState';
 import { useActivityStore, villagerShown } from '../../activity/activityStore';
@@ -128,6 +132,7 @@ const WISH_PREFIX = 'wish:';
 const DOOR_PREFIX = 'door:';
 /** 업데이트 6-1C: 반려동물 쓰다듬기 ("pet:<주인 sessionId>") */
 const PET_PREFIX = 'pet:';
+const TREASURE_PREFIX = 'treasure:';
 /** 문은 같은 거리의 표지판·장식물보다 먼저 */
 const DOOR_PRIORITY = 1.0;
 
@@ -408,6 +413,14 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
 export function nearestPet(x: number, z: number, space: string): InteractTarget | null {
   const { status, players } = useNetworkStore.getState();
   if (status !== 'connected') return null;
+  // 업데이트 19-B: 내 반려동물이 찾은 보물이 손에 닿으면 쓰다듬기보다 먼저 (다른 대상이 없을 때만 여기까지 온다)
+  const treasure = space === '' ? reachableTreasure(usePetTreasureStore.getState().spot, x, z, Date.now()) : null;
+  if (treasure) {
+    const mine = usePetStore.getState();
+    const pet = mine.pets.find((p) => p.kind === mine.activePet);
+    const name = pet ? petDisplayName(pet.kind, pet.nickname) : '반려동물';
+    return { id: TREASURE_PREFIX + treasure.spotId, actionLabel: `✨ ${withJosa(name, '이/가')} 찾은 것 확인하기` };
+  }
   let found: InteractTarget | null = null;
   let best = PET_INTERACT_RANGE;
   for (const p of players) {
@@ -468,6 +481,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(DOOR_PREFIX)) return openDoor(target.id.slice(DOOR_PREFIX.length));
   if (target.id.startsWith(FURNITURE_PREFIX)) return useFurniture(target.id);
   if (target.id.startsWith(PLAYER_PREFIX)) return greet(target.id.slice(PLAYER_PREFIX.length));
+  if (target.id.startsWith(TREASURE_PREFIX)) return claimTreasure(target.id.slice(TREASURE_PREFIX.length));
   if (target.id.startsWith(PET_PREFIX)) return petPet(target.id.slice(PET_PREFIX.length));
   if (target.id.startsWith(DECORATION_PREFIX)) return handleDecoration(target.id.slice(DECORATION_PREFIX.length), target.id);
   if (target.id.startsWith(VILLAGER_PREFIX)) return talkTo(target.id.slice(VILLAGER_PREFIX.length) as VillagerId);

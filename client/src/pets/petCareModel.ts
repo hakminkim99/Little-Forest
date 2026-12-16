@@ -4,12 +4,14 @@
  */
 import {
   PET_TREATS,
+  PET_PLAY_DAILY_MAX,
   PET_TREAT_DAILY_MAX,
   PETS,
   affinityProgress,
   getCollectible,
   heartsText,
   petDisplayName,
+  treasureDailyCap,
   treatTaste,
   type OwnedPet,
   type TreatTaste,
@@ -51,6 +53,12 @@ export interface PetCareView {
   treatsMax: number;
   /** 오늘 더 줄 수 있는지 (하루 한도) */
   canFeedMore: boolean;
+  /** 업데이트 19-B: 오늘 주운 보물 / 오늘 한도 (♥ 단계마다 다르다) */
+  digsToday: number;
+  digsMax: number;
+  /** 오늘 공놀이로 오른 점수 / 한도 (한도가 차도 놀 수는 있다) */
+  playsToday: number;
+  playsMax: number;
 }
 
 export function petCareView(pet: OwnedPet): PetCareView {
@@ -65,5 +73,9 @@ export function petCareView(pet: OwnedPet): PetCareView {
     treatsToday: pet.treatsToday,
     treatsMax: PET_TREAT_DAILY_MAX,
     canFeedMore: pet.treatsToday < PET_TREAT_DAILY_MAX,
+    digsToday: pet.digsToday,
+    digsMax: treasureDailyCap(p.level),
+    playsToday: pet.playsToday,
+    playsMax: PET_PLAY_DAILY_MAX,
   };
 }

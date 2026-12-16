@@ -25,7 +25,7 @@ const { usePetStore } = await import('./petStore');
 const { useSocialStore } = await import('../social/socialStore');
 const { usePetReactionStore } = await import('./petReactionStore');
 
-const pet = (kind: PetKind, extra: Partial<OwnedPet> = {}): OwnedPet => ({ kind, nickname: null, acquiredAt: '', affinity: 0, treatsToday: 0, touchToday: 0, ...extra });
+const pet = (kind: PetKind, extra: Partial<OwnedPet> = {}): OwnedPet => ({ kind, nickname: null, acquiredAt: '', affinity: 0, treatsToday: 0, touchToday: 0, playsToday: 0, digsToday: 0, ...extra });
 const toasts = () => useSocialStore.getState().toasts.map((t) => t.text);
 
 beforeEach(() => {

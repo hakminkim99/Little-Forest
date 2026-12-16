@@ -10,7 +10,7 @@
  */
 import { validateName } from '../avatar/avatar';
 import { withJosa } from '../text';
-import type { CollectibleId } from './items';
+import { CURRENCY, getCollectible, type CollectibleId } from './items';
 import { PET_REACTIONS, PETS, type PetKind, type PetReaction } from './pets';
 
 // ───────────── 간식 ─────────────
@@ -131,6 +131,7 @@ export const PET_CARE_TEXT = {
   pending: '앞의 일을 처리하는 중이에요.',
   saveFailed: '저장하지 못했어요. 가방은 그대로예요. 잠시 후 다시 해 주세요.',
   renameCooldown: '이름은 조금 있다가 다시 바꿀 수 있어요.',
+  playCooldown: '조금 쉬었다가 놀아요~',
 } as const;
 
 export function petNotTreatMessage(kind: PetKind, nickname: string | null | undefined): string {
@@ -153,4 +154,195 @@ export function petTreatMessage(kind: PetKind, nickname: string | null | undefin
 /** 친밀도 단계가 오를 때 */
 export function petLevelUpMessage(kind: PetKind, nickname: string | null | undefined, level: number): string {
   return `✨ ${withJosa(petDisplayName(kind, nickname), '와/과')} 더 가까워졌어요! ${heartsText(level)}`;
+}
+
+// ───────────── 업데이트 19-B: 보물 찾기 ─────────────
+// 반려동물 위치는 서버가 모른다 → 마을 야외에서 "주인이 걸은 거리"로 판정하고, 보물은 주인 앞쪽에 놓는다.
+/** 마을 야외에서 이만큼 걸을 때마다 한 번 굴린다 */
+export const TREASURE_WALK_DISTANCE = 80;
+/** 줍을 수 있는 시간 (지나면 조용히 사라지고, 한도는 주운 순간에만 깎인다) */
+export const TREASURE_LIFETIME_MS = 60000;
+/** 줍는 거리 (서버는 여유를 조금 더 준다) */
+export const TREASURE_CLAIM_RANGE = 2.5;
+/** 주인 앞쪽 이만큼에 보물 자리를 만든다 */
+export const TREASURE_SPOT_FORWARD = 1.8;
+/** ♥ 1~5 단계별 하루 줍기 한도 */
+export const TREASURE_DAILY_CAP: readonly number[] = [3, 3, 4, 5, 6];
+/** 오늘 발견만 하고 못 주운 것까지 합쳐 메모리로 세는 상한 = 줍기 한도 + 이만큼 */
+export const TREASURE_DISCOVERY_SLACK = 2;
+/** 보물 하나를 주울 때 오르는 친밀도 */
+export const PET_TREASURE_GAIN = 3;
+
+export function treasureDailyCap(level: number): number {
+  return TREASURE_DAILY_CAP[Math.min(TREASURE_DAILY_CAP.length, Math.max(1, level)) - 1];
+}
+
+/** 걸은 거리마다 발견할 확률: 0.30 + 0.05 × (♥ - 1) */
+export function treasureChance(level: number): number {
+  return 0.3 + 0.05 * (Math.min(MAX_AFFINITY_LEVEL, Math.max(1, level)) - 1);
+}
+
+export interface TreasureReward {
+  items: { itemId: CollectibleId; quantity: number }[];
+  /** 도토리 */
+  currency: number;
+}
+
+interface TreasureEntry {
+  weight: number;
+  /** 도토리 양 범위 */
+  acorns?: readonly [number, number];
+  /** 아이템 후보 (하나를 고른다) / 수량 범위 */
+  items?: readonly CollectibleId[];
+  quantity?: readonly [number, number];
+}
+
+/** 보물 보상표 (가중치). 전부 실제 아이템이어야 한다 (테스트) */
+export const PET_TREASURE_TABLE: readonly TreasureEntry[] = [
+  { weight: 50, acorns: [10, 30] },
+  { weight: 20, items: ['flower_seed', 'peach_seed', 'lemon_seed'], quantity: [1, 1] },
+  { weight: 18, items: ['pinecone', 'shell', 'maple_leaf'], quantity: [1, 1] },
+  { weight: 10, items: ['silver_coin'], quantity: [1, 2] },
+  { weight: 2, items: ['clover'], quantity: [1, 1] },
+];
+
+function between(range: readonly [number, number], random: () => number): number {
+  return range[0] + Math.floor(random() * (range[1] - range[0] + 1));
+}
+
+/** 서버가 보물 보상을 뽑는다 (random 은 0..1, 테스트에서 고정값을 넣는다). 클라가 정하는 값은 없다 */
+export function rollTreasure(random: () => number): TreasureReward {
+  const total = PET_TREASURE_TABLE.reduce((s, e) => s + e.weight, 0);
+  let r = random() * total;
+  let entry = PET_TREASURE_TABLE[PET_TREASURE_TABLE.length - 1];
+  for (const e of PET_TREASURE_TABLE) {
+    if (r < e.weight) {
+      entry = e;
+      break;
+    }
+    r -= e.weight;
+  }
+  if (entry.acorns) return { items: [], currency: between(entry.acorns, random) };
+  const ids = entry.items ?? [];
+  const itemId = ids[Math.min(ids.length - 1, Math.floor(random() * ids.length))];
+  return { items: [{ itemId, quantity: between(entry.quantity ?? [1, 1], random) }], currency: 0 };
+}
+
+const TREASURE_LINES: Record<PetKind, string> = {
+  puppy: '멍! 이거 봐!',
+  kitten: '…야옹. (슬쩍 내민다)',
+  chick: '삐약! 찾았다!',
+  hamster: '찍찍! 볼에서 꺼냈어요!',
+  duckling: '꽥꽥! 이거 어때요?',
+};
+
+export const TREASURE_TEXT = {
+  full: '오늘은 더 못 찾을 것 같아요~ 내일 또 같이 걸어요. 🐾',
+  gone: '보물이 사라졌어요. 다음에 또 찾을 수 있어요!',
+  far: '조금 더 가까이 가 주세요.',
+  busy: '지금은 확인할 수 없어요.',
+} as const;
+
+/** "🌰 도토리 12개" · "🐚 조개껍데기" · "🪙 은색 동전 ×2" */
+export function treasureRewardLabel(reward: TreasureReward): string {
+  if (reward.items.length === 0) return `${CURRENCY.emoji} ${CURRENCY.name} ${reward.currency}개`;
+  return reward.items
+    .map((i) => {
+      const c = getCollectible(i.itemId);
+      return `${c?.emoji ?? ''} ${c?.name ?? i.itemId}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`.trim();
+    })
+    .join(', ');
+}
+
+/** 보물을 주웠을 때 한마디 */
+export function petTreasureMessage(kind: PetKind, nickname: string | null | undefined, reward: TreasureReward): string {
+  return `✨ ${petDisplayName(kind, nickname)}: ${TREASURE_LINES[kind]} 찾았어요! ${treasureRewardLabel(reward)} (♥ +${PET_TREASURE_GAIN})`;
+}
+
+// ───────────── 업데이트 19-B: 공놀이 ─────────────
+export const PET_PLAY_GAIN = 2;
+/** 공놀이로 오르는 친밀도의 하루 한도 (차도 놀 수는 있고 점수만 안 오른다) */
+export const PET_PLAY_DAILY_MAX = 10;
+export const PET_PLAY_COOLDOWN_MS = 6000;
+
+/** 공이 날아가는 시간 / 굴러서 멈추는 시간 (초) */
+export const FETCH_FLIGHT_S = 0.8;
+export const FETCH_ROLL_S = 0.9;
+/** 반려동물이 공을 물고 쉬었다 오는 시간 / 내려놓고 꼬리 흔드는 시간 (초) */
+export const FETCH_GRAB_S = 0.35;
+export const FETCH_DROP_S = 1.2;
+/** 이만큼 지나도 끝나지 않으면 공놀이를 접는다 (초) */
+export const FETCH_MAX_S = 8;
+
+export interface FetchPlan {
+  /** 던지는 방향: 주인이 보는 방향에서 옆으로 틀어진 각도 (라디안) */
+  angle: number;
+  /** 떨어지는 곳까지 / 거기서 더 굴러가는 거리 */
+  distance: number;
+  roll: number;
+  /** 반려동물이 달리는 속도 (m/s) */
+  speed: number;
+  /** 고양이처럼 가끔 공을 한 번 툭 치고 딴짓하는 시간 (초, 0 = 안 함) */
+  dawdle: number;
+}
+
+/** seed 한 숫자로 정해지는 난수 (모든 화면이 같은 값을 얻는다) */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FETCH_SPEED: Record<PetKind, number> = { puppy: 5.2, kitten: 4.6, chick: 3.4, hamster: 3.8, duckling: 3.6 };
+
+/** 공놀이 계획 (순수 함수 — 같은 종류·seed 면 같은 결과) */
+export function fetchPlan(kind: PetKind, seed: number): FetchPlan {
+  const rnd = seededRandom(seed);
+  const angle = (rnd() - 0.5) * 1.0;
+  const distance = 4 + rnd() * 2.5;
+  const roll = 0.8 + rnd() * 1.2;
+  const dawdle = kind === 'kitten' && rnd() < 0.5 ? 1.0 + rnd() * 0.8 : 0;
+  return { angle, distance, roll, speed: FETCH_SPEED[kind], dawdle };
+}
+
+export interface FetchOwner {
+  x: number;
+  z: number;
+  rotY: number;
+}
+
+export interface FetchPoints {
+  start: { x: number; z: number };
+  landing: { x: number; z: number };
+  final: { x: number; z: number };
+}
+
+/** 던지는 곳·떨어지는 곳·멈추는 곳 (벽 보정 전. 화면이 resolveCollisions 로 밀어낸다) */
+export function fetchPoints(plan: FetchPlan, owner: FetchOwner): FetchPoints {
+  const dir = owner.rotY + plan.angle;
+  const sx = Math.sin(dir);
+  const sz = Math.cos(dir);
+  const start = { x: owner.x + Math.sin(owner.rotY) * 0.5, z: owner.z + Math.cos(owner.rotY) * 0.5 };
+  const landing = { x: start.x + sx * plan.distance, z: start.z + sz * plan.distance };
+  return { start, landing, final: { x: landing.x + sx * plan.roll, z: landing.z + sz * plan.roll } };
+}
+
+/** 던진 지 t 초 뒤 공의 자리와 높이 (포물선 → 통통 → 굴러서 멈춤) */
+export function ballAt(points: FetchPoints, t: number): { x: number; y: number; z: number } {
+  const { start, landing, final } = points;
+  if (t <= 0) return { x: start.x, y: 1, z: start.z };
+  if (t < FETCH_FLIGHT_S) {
+    const k = t / FETCH_FLIGHT_S;
+    return { x: start.x + (landing.x - start.x) * k, y: 1 + 1.6 * 4 * k * (1 - k) * (1 - k * 0.5) - k * 0.85, z: start.z + (landing.z - start.z) * k };
+  }
+  const k = Math.min(1, (t - FETCH_FLIGHT_S) / FETCH_ROLL_S);
+  const ease = 1 - (1 - k) * (1 - k);
+  // 한 번 작게 통통
+  const hop = k < 1 ? Math.abs(Math.sin(k * Math.PI * 1.5)) * 0.22 * (1 - k) : 0;
+  return { x: landing.x + (final.x - landing.x) * ease, y: 0.15 + hop, z: landing.z + (final.z - landing.z) * ease };
 }

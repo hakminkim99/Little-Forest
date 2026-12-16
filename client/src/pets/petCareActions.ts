@@ -45,3 +45,25 @@ export function renamePet(kind: PetKind, name: string): boolean {
   if (!getVillageConnection()?.petRename({ kind, name })) return abort('마을 서버와 연결되어 있을 때만 바꿀 수 있어요.');
   return true;
 }
+
+/** 마지막 공놀이 요청 시각 (서버 쿨다운과 별개로 버튼 연타를 줄인다) */
+let lastPlayAt = 0;
+
+/** 업데이트 19-B: 공놀이. seed·친밀도·쿨다운은 서버가 정한다 — 연출은 서버가 보내는 PET_REACTION fetch 로 모두에게 같게 */
+export function playPet(): boolean {
+  const now = Date.now();
+  if (now - lastPlayAt < 1000) return false;
+  if (!getVillageConnection()?.petPlay({ requestId: newRequestId() })) {
+    useSocialStore.getState().toast('마을 서버와 연결되어 있을 때만 놀 수 있어요.', 'warn');
+    return false;
+  }
+  lastPlayAt = now;
+  return true;
+}
+
+/** 업데이트 19-B: 보물 줍기. 보상·한도는 서버·DB 가 정한다. 결과는 PET_CARE_RESULT (+ MY_PETS · PLAYER_DATA) 로 온다 */
+export function claimTreasure(spotId: string): boolean {
+  if (!begin()) return false;
+  if (!getVillageConnection()?.petTreasureClaim({ requestId: newRequestId(), spotId })) return abort('마을 서버와 연결되어 있을 때만 주울 수 있어요.');
+  return true;
+}

@@ -17,6 +17,9 @@ import {
   EVENT,
   PET_CARE_TEXT,
   PET_FEED_COOLDOWN_MS,
+  PET_PLAY_COOLDOWN_MS,
+  PET_PLAY_DAILY_MAX,
+  PET_PLAY_GAIN,
   PET_RENAME_COOLDOWN_MS,
   PET_TOUCH_DAILY_MAX,
   PET_TOUCH_GAIN,
@@ -37,6 +40,7 @@ import {
   type OwnedPet,
   type PetCareResultEvent,
   type PetFeedMessage,
+  type PetPlayMessage,
   type PetKind,
   type PetReaction,
   type PetRenameMessage,
@@ -58,7 +62,9 @@ export interface PetCareHost {
   };
   sendProgress(userId: string, progress: PlayerProgress): void;
   /** 이 사람의 반려동물 반응을 같은 공간 사람들에게 */
-  react(ownerSessionId: string, owner: PlayerState, reaction: PetReaction): void;
+  react(ownerSessionId: string, owner: PlayerState, reaction: PetReaction, seed?: number): void;
+  /** 0..1 (테스트에서 고정값을 넣는다) */
+  random(): number;
 }
 
 const ERRORS: Record<string, string> = {
@@ -73,6 +79,7 @@ const ERRORS: Record<string, string> = {
 export class PetCareSystem {
   private lastFeed = new Map<string, number>();
   private lastRename = new Map<string, number>();
+  private lastPlay = new Map<string, number>();
   /** DB 응답을 기다리는 사용자 (간식·이름) / 쓰다듬기 친밀도 */
   private pending = new Set<string>();
   private touching = new Set<string>();
@@ -82,6 +89,7 @@ export class PetCareSystem {
   removeSession(sessionId: string): void {
     this.lastFeed.delete(sessionId);
     this.lastRename.delete(sessionId);
+    this.lastPlay.delete(sessionId);
   }
 
   private find(userId: string, kind: PetKind): OwnedPet | undefined {
@@ -195,44 +203,73 @@ export class PetCareSystem {
     } satisfies PetCareResultEvent);
   }
 
+  /** 내 반려동물을 쓰다듬은 뒤: 친밀도 +1 (하루 PET_TOUCH_DAILY_MAX 점까지) */
+  afterTouch(client: Client, player: PlayerState): Promise<void> {
+    return this.earn(client, player, 'touch');
+  }
+
   /**
-   * 내 반려동물을 쓰다듬은 뒤: 친밀도 +1 (하루 PET_TOUCH_DAILY_MAX 점까지). 응답을 기다리지 않는 부가 일이라
-   * 실패해도 쓰다듬기 자체는 이미 끝났다. 오늘 한도가 찼음을 알면 DB 를 부르지 않는다.
+   * 업데이트 19-B: 공놀이. 연출(반응 fetch + seed)은 한도와 상관없이 먼저 보내고 (한도가 차도 놀 수는 있다),
+   * 친밀도 +2 는 하루 PET_PLAY_DAILY_MAX 점까지만 — 한도가 찼음을 알면 DB 를 부르지 않는다.
    */
-  async afterTouch(client: Client, player: PlayerState): Promise<void> {
+  async play(client: Client, player: PlayerState, _msg: PetPlayMessage): Promise<void> {
+    const { host } = this;
+    const sessionId = client.sessionId;
+    const fail = (message: string) => client.send(EVENT.PET_CARE_RESULT, { ok: false, action: 'play', message } satisfies PetCareResultEvent);
+    const kind = player.pet;
+    if (!isPetKind(kind) || !this.find(player.userId, kind)) return fail(PET_CARE_TEXT.noPet);
+    if (player.hp <= 0 || host.isFainted(sessionId)) return fail(PET_CARE_TEXT.fainted);
+    if (player.furnitureAction || player.action === 'fishing' || player.action === 'fishBite') return fail(PET_CARE_TEXT.busy);
+    const now = host.now();
+    const last = this.lastPlay.get(sessionId);
+    if (last !== undefined && now - last < PET_PLAY_COOLDOWN_MS) return fail(PET_CARE_TEXT.playCooldown);
+    this.lastPlay.set(sessionId, now);
+    if (player.connected) host.react(sessionId, player, 'fetch', Math.floor(host.random() * 0x7fffffff));
+    await this.earn(client, player, 'play');
+  }
+
+  /**
+   * 쓰다듬기(touch)·공놀이(play) 친밀도. 응답을 기다리지 않는 부가 일이라 실패해도 놀이 자체는 이미 끝났다.
+   * 오늘 한도가 찼음을 알면 DB 를 부르지 않는다.
+   */
+  private async earn(client: Client, player: PlayerState, how: 'touch' | 'play'): Promise<void> {
     const { host } = this;
     const kind = player.pet;
     if (!isPetKind(kind)) return;
     const userId = player.userId;
     const pet = this.find(userId, kind);
-    if (!pet || pet.touchToday >= PET_TOUCH_DAILY_MAX || this.touching.has(userId)) return;
-    this.touching.add(userId);
+    const gain = how === 'touch' ? PET_TOUCH_GAIN : PET_PLAY_GAIN;
+    const cap = how === 'touch' ? PET_TOUCH_DAILY_MAX : PET_PLAY_DAILY_MAX;
+    const usedNow = pet ? (how === 'touch' ? pet.touchToday : pet.playsToday) : 0;
+    const lockKey = `${userId}:${how}`;
+    if (!pet || usedNow >= cap || this.touching.has(lockKey)) return;
+    this.touching.add(lockKey);
     try {
-      const r = await host.repo.touch(userId, kind, 'touch', PET_TOUCH_GAIN, PET_TOUCH_DAILY_MAX);
+      const r = await host.repo.touch(userId, kind, how, gain, cap);
       if (!r.ok) return;
       const all = host.pets.current(userId);
       if (!all) return;
       const next: MyPets = {
         ...all,
-        pets: all.pets.map((p) => (p.kind === kind ? { ...p, affinity: r.affinity, touchToday: r.used } : p)),
+        pets: all.pets.map((p) => (p.kind === kind ? { ...p, affinity: r.affinity, ...(how === 'touch' ? { touchToday: r.used } : { playsToday: r.used }) } : p)),
       };
       if (r.gain <= 0) return host.pets.remember(userId, next); // 한도가 찼다 — 화면에 보낼 것이 없다
       host.pets.publish(userId, next);
       const before = affinityLevel(pet.affinity);
       const after = affinityLevel(r.affinity);
       if (after > before) {
-        if (player.connected) host.react(client.sessionId, player, 'shower');
+        if (how === 'touch' && player.connected) host.react(client.sessionId, player, 'shower');
         client.send(EVENT.PET_CARE_RESULT, {
           ok: true,
-          action: 'touch',
+          action: how,
           message: petLevelUpMessage(kind, pet.nickname, after),
           levelUp: after,
         } satisfies PetCareResultEvent);
       }
     } catch (e) {
-      console.error('[petCare] 쓰다듬기 친밀도 저장 실패', e);
+      console.error('[petCare] 친밀도 저장 실패', e);
     } finally {
-      this.touching.delete(userId);
+      this.touching.delete(lockKey);
     }
   }
 }

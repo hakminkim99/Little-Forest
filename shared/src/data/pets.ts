@@ -78,6 +78,10 @@ export interface OwnedPet {
   treatsToday: number;
   /** 업데이트 19-A: 오늘 쓰다듬기로 오른 친밀도 점수 */
   touchToday: number;
+  /** 업데이트 19-B: 오늘 공놀이로 오른 친밀도 점수 */
+  playsToday: number;
+  /** 업데이트 19-B: 오늘 보물을 주운 횟수 */
+  digsToday: number;
 }
 
 export interface MyPets {
@@ -105,6 +109,8 @@ export function parseMyPets(raw: unknown): MyPets {
         affinity: count(p.affinity, 100000),
         treatsToday: count(p.treatsToday, 99),
         touchToday: count(p.touchToday, 99),
+        playsToday: count(p.playsToday, 99),
+        digsToday: count(p.digsToday, 99),
       });
     }
   }
@@ -119,10 +125,10 @@ export function parseMyPets(raw: unknown): MyPets {
 export const PET_REACTIONS = ['heart', 'hop', 'wag', 'sound'] as const;
 /**
  * 업데이트 19-A: 돌봄 반응. 간식 = eat(냠냠, 보통) · love(냠냠 + 큰 하트, 좋아하는 간식),
- * 친밀도 단계가 오르면 내 반려동물 쓰다듬기에 spin(♥2) · sit(♥3) · shower(♥4, 단계가 오를 때도) · special(♥5) 이 더해진다.
+ * 업데이트 19-B: dig(땅 파기) · fetch(공놀이, seed 와 함께). 친밀도 단계가 오르면 내 반려동물 쓰다듬기에 spin(♥2) · sit(♥3) · shower(♥4, 단계가 오를 때도) · special(♥5) 이 더해진다.
  * 예전 화면은 모르는 반응을 isPetReaction 으로 걸러 무시한다.
  */
-export const PET_CARE_REACTIONS = ['eat', 'love', 'spin', 'sit', 'shower', 'special'] as const;
+export const PET_CARE_REACTIONS = ['eat', 'love', 'spin', 'sit', 'shower', 'special', 'dig', 'fetch'] as const;
 export type PetReaction = (typeof PET_REACTIONS)[number] | (typeof PET_CARE_REACTIONS)[number];
 
 export const PET_SOUNDS: Record<PetKind, string> = {
@@ -167,6 +173,10 @@ export function petReactionLine(kind: PetKind, reaction: PetReaction): string {
       return '💕💕💕';
     case 'spin':
       return '✨';
+    case 'dig':
+      return '🔍';
+    case 'fetch':
+      return '🎾';
     case 'special':
       return PET_SPECIAL_LINES[kind];
     default:

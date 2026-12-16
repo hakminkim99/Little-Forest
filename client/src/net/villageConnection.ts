@@ -49,6 +49,9 @@ import {
   type MyPetsEvent,
   type PetBuyMessage,
   type PetFeedMessage,
+  type PetPlayMessage,
+  type PetTreasureClaimMessage,
+  type PetTreasureEvent,
   type PetRenameMessage,
   type PetCareResultEvent,
   type PetKind,
@@ -108,6 +111,7 @@ import {
 } from '@little-forest/shared';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
+import { usePetTreasureStore } from '../pets/petTreasureStore';
 import { usePetReactionStore } from '../pets/petReactionStore';
 import { receivePetCareResult } from '../pets/petCareResult';
 import { useSocialStore } from '../social/socialStore';
@@ -443,6 +447,16 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.PET_RENAME, msg);
   }
 
+  /** 업데이트 19-B: 공놀이 (의도만 — seed·친밀도는 서버가 정한다) */
+  petPlay(msg: PetPlayMessage): boolean {
+    return this.sendIfConnected(MESSAGE.PET_PLAY, msg);
+  }
+
+  /** 업데이트 19-B: 반려동물이 찾은 보물 줍기 (요청 id·자리 id 만 — 보상은 서버가 정한다) */
+  petTreasureClaim(msg: PetTreasureClaimMessage): boolean {
+    return this.sendIfConnected(MESSAGE.PET_TREASURE_CLAIM, msg);
+  }
+
   /** 업데이트 6-1C: 반려동물 쓰다듬기 (주인의 연결 id 만, 반응은 서버가 고른다) */
   petInteract(targetSessionId: string): boolean {
     return this.sendIfConnected(MESSAGE.PET_INTERACT, { targetSessionId } satisfies PetInteractMessage);
@@ -669,6 +683,7 @@ export class VillageConnection {
     useUiStore.getState().setCookOpen(false);
     usePetStore.getState().reset();
     usePetReactionStore.getState().reset();
+    usePetTreasureStore.getState().reset();
     useQuestStore.getState().reset();
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
@@ -859,6 +874,10 @@ export class VillageConnection {
     // 업데이트 19-A: 간식 주기·이름 짓기 결과 (요청한 사람에게만)
     room.onMessage(EVENT.PET_CARE_RESULT, (event: PetCareResultEvent) => {
       receivePetCareResult(event);
+    });
+    // 업데이트 19-B: 내 반려동물이 찾은 보물 자리 (주인에게만)
+    room.onMessage(EVENT.PET_TREASURE, (event: PetTreasureEvent) => {
+      usePetTreasureStore.getState().receive(event);
     });
     // 업데이트 6-1C: 같은 공간의 반려동물 반응 (모두에게)
     room.onMessage(EVENT.PET_REACTION, (event: PetReactionEvent) => {

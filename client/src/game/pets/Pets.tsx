@@ -6,7 +6,9 @@ import { usePetReactionStore, type PetReactionView } from '../../pets/petReactio
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
 import { BIRD_PETS, PetModel, createPetRig, type PetRig } from './PetModel';
 import { SELF_POSE_KEY, ownerPoses, petPoses } from './ownerPoses';
-import { newPetSim, stepPet, type PetSim } from './petFollow';
+import { newPetSim, startFetch, stepPet, type PetSim } from './petFollow';
+import { playSfx } from '../../sound/soundscape';
+import { palette } from '../theme/palette';
 import { NameTag } from '../avatar/NameTag';
 
 /**
@@ -45,7 +47,9 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
   const shown = reaction && reaction.kind === kind ? reaction : null;
   const hop = useRef<{ seq: number; t: number }>({ seq: shown?.seq ?? 0, t: -1 });
   // 업데이트 19-A: 빙글빙글(spin)·냠냠(nibble) 타이머 (-1 = 쉬는 중)
-  const fx = useRef({ spin: -1, nibble: -1 });
+  const fx = useRef({ spin: -1, nibble: -1, dig: -1 });
+  const ball = useRef<THREE.Mesh>(null);
+  const dust = useRef<THREE.Group>(null);
   // 이 반려동물이 나타나기 전에 온 반응은 다시 보여 주지 않는다
   const firstSeq = useRef(shown?.seq ?? 0).current;
   const sessionId = owner.sessionId;
@@ -61,7 +65,8 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
     }
     const s = sim.current;
     const first = !s.placed;
-    stepPet(s, { x: pose.x, z: pose.z, rotY: pose.rotY, speed: pose.speed, seated, fishing }, dt, move);
+    const ownerNow = { x: pose.x, z: pose.z, rotY: pose.rotY, speed: pose.speed, seated, fishing };
+    stepPet(s, ownerNow, dt, move);
     const ground = groundHeightAt(s.x, s.z);
     y.current = first ? ground : approachHeight(y.current, ground, dt);
     // 새 반응: 꼬리 흔들기·폴짝은 한동안, 하트·울음소리도 살짝 꼬리를 흔든다
@@ -72,6 +77,23 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
       fx.current.nibble = r === 'eat' || r === 'love' ? 0 : -1;
       s.pose = r === 'sit' ? 'sit' : 'wag';
       s.poseLeft = r === 'wag' ? 2 : r === 'sit' ? 3.5 : 1.2;
+      // 업데이트 19-B: 땅 파기(dig)는 고개를 숙이고 흙먼지, 공놀이(fetch)는 같은 seed 로 같은 모습
+      fx.current.dig = r === 'dig' ? 0 : -1;
+      if (r === 'dig' && owner.isSelf) playSfx('dig');
+      if (r === 'fetch' && shown.seed !== undefined && s.placed && !s.fetch) {
+        startFetch(s, ownerNow, kind, shown.seed, move);
+        if (owner.isSelf) playSfx('ball');
+      }
+    }
+    // 공 (공놀이 중에만 보인다): 그려진 반려동물과 별개로 세상 좌표에 놓는다
+    const bm = ball.current;
+    if (bm) {
+      const f = s.fetch;
+      bm.visible = !!f;
+      if (f) {
+        bm.position.set(f.ball.x, groundHeightAt(f.ball.x, f.ball.z) + f.ball.y, f.ball.z);
+        bm.rotation.x += dt * 9;
+      }
     }
     let jump = 0;
     if (hop.current.t >= 0) {
@@ -97,6 +119,25 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
     g.rotation.y = s.rotY + spinAngle;
     g.visible = true;
     animate(rig, s, clock.elapsedTime, bird);
+    // 땅 파기: 앞발로 사각사각 (고개를 숙이고 까딱) + 흙먼지
+    const dg = dust.current;
+    if (fx.current.dig >= 0) {
+      fx.current.dig += dt;
+      const t = fx.current.dig;
+      if (rig.head) rig.head.rotation.x = 0.6 + Math.sin(t * 24) * 0.18;
+      if (dg) {
+        dg.visible = true;
+        dg.children.forEach((c, i) => {
+          const k = (t * 1.4 + i * 0.25) % 1;
+          c.position.set(Math.sin(i * 2.1) * 0.16 * (0.4 + k), 0.06 + k * 0.28, 0.32 + Math.cos(i * 2.1) * 0.1);
+          c.scale.setScalar(0.07 * (1 - k * 0.6));
+        });
+      }
+      if (t > 1.6) {
+        fx.current.dig = -1;
+        if (dg) dg.visible = false;
+      }
+    }
     // 냠냠: 고개를 까딱까딱
     if (fx.current.nibble >= 0) {
       fx.current.nibble += dt;
@@ -106,13 +147,27 @@ function FollowingPet({ owner, kind }: { owner: NetPlayer; kind: PetKind }) {
   });
 
   return (
+    <>
+      <mesh ref={ball} visible={false} castShadow>
+        <sphereGeometry args={[0.12, 14, 10]} />
+        <meshStandardMaterial color={palette.petBall} roughness={0.6} />
+      </mesh>
     <group ref={group} visible={false}>
+      <group ref={dust} visible={false}>
+        {[0, 1, 2, 3].map((i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[1, 8, 6]} />
+            <meshBasicMaterial color={palette.digDust} transparent opacity={0.7} />
+          </mesh>
+        ))}
+      </group>
       <group scale={PET_SCALE}>
         <PetModel kind={kind} rig={rig} />
       </group>
       {owner.petName && <PetNameTag name={owner.petName} />}
       {shown && shown.seq !== firstSeq && <PetBubble key={shown.seq} view={shown} />}
     </group>
+    </>
   );
 }
 

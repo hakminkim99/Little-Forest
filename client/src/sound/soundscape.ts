@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -233,6 +233,20 @@ export function playSfx(kind: Sfx): void {
       tone(420, 300, t, 0.07, 0.07, 'triangle');
       tone(440, 320, t + 0.13, 0.07, 0.07, 'triangle');
       tone(620, 760, t + 0.3, 0.14, 0.05, 'sine');
+      break;
+    case 'dig': // 사각사각 (업데이트 19-B: 반려동물이 땅을 판다)
+      for (let i = 0; i < 4; i++) burst(t + i * 0.12, 0.09, 1800 + (i % 2) * 500, 0.07);
+      break;
+    case 'treasure': // 띠링~ 반짝 (보물을 주웠다)
+      tone(1047, 1080, t, 0.12, 0.06, 'triangle');
+      tone(1319, 1350, t + 0.09, 0.12, 0.06, 'triangle');
+      tone(1568, 1600, t + 0.18, 0.12, 0.06, 'triangle');
+      tone(2093, 2120, t + 0.28, 0.35, 0.05, 'sine');
+      break;
+    case 'ball': // 휙~ 통통 (공놀이)
+      burst(t, 0.1, 1500, 0.07);
+      tone(300, 180, t + 0.8, 0.09, 0.08, 'sine');
+      tone(280, 170, t + 1.15, 0.07, 0.05, 'sine');
       break;
     case 'levelUp': // 띠링 (업데이트 19-A: 친밀도 단계가 오름)
       tone(784, 800, t, 0.14, 0.07, 'triangle');

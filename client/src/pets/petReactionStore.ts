@@ -10,6 +10,8 @@ export interface PetReactionView {
   reaction: PetReaction;
   byName: string;
   seq: number;
+  /** 업데이트 19-B: 공놀이(fetch) 모습을 정하는 숫자 (서버가 정한다) */
+  seed?: number;
 }
 
 interface PetReactionState {
@@ -24,7 +26,7 @@ export const usePetReactionStore = create<PetReactionState>((set) => ({
   byOwner: {},
   receive: (e) => {
     if (!isPetKind(e.kind) || !isPetReaction(e.reaction) || typeof e.ownerSessionId !== 'string') return;
-    set((s) => ({ byOwner: { ...s.byOwner, [e.ownerSessionId]: { kind: e.kind, reaction: e.reaction, byName: e.byName, seq: ++seq } } }));
+    set((s) => ({ byOwner: { ...s.byOwner, [e.ownerSessionId]: { kind: e.kind, reaction: e.reaction, byName: e.byName, seq: ++seq, ...(typeof e.seed === 'number' && Number.isFinite(e.seed) ? { seed: e.seed } : {}) } } }));
   },
   reset: () => set({ byOwner: {} }),
 }));
