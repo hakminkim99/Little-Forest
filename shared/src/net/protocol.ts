@@ -20,6 +20,7 @@ import type { CombatMove, SkillId } from '../data/combat';
 import type { MonsterKind } from '../data/monsters';
 import type { Equipment, EquipmentSlot, EquipmentTier } from '../data/equipment';
 import type { BoardPost } from '../data/friends';
+import type { RpsPick, VisitGameEndReason, VisitGameKind, VisitOutcome } from '../data/visitGames';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -421,6 +422,18 @@ export const MESSAGE = {
   HIDE_SEARCH: 'hideSearch',
   /** 업데이트 21-B: 마을 이벤트 단계 보상 받기 (EventClaimMessage: 단계 번호만 — 이벤트·점수·보상은 서버가 정한다) */
   EVENT_CLAIM: 'eventClaim',
+  /** 업데이트 21-C: 내 집에서 둘이 노는 놀이 신청 (VisitGameInviteMessage: 놀이 종류만) */
+  VISIT_GAME_INVITE: 'visitGameInvite',
+  /** 업데이트 21-C: 받은 놀이 신청 수락 (내용 없음) */
+  VISIT_GAME_ACCEPT: 'visitGameAccept',
+  /** 업데이트 21-C: 받은 놀이 신청 거절 (내용 없음) */
+  VISIT_GAME_DECLINE: 'visitGameDecline',
+  /** 업데이트 21-C: 가위바위보 고르기 (VisitGamePickMessage: 가위·바위·보 중 하나 — 결과는 서버가 정한다) */
+  VISIT_GAME_PICK: 'visitGamePick',
+  /** 업데이트 21-C: 주사위 굴리기 의도 (내용 없음 — 눈은 서버가 굴린다) */
+  VISIT_GAME_ROLL: 'visitGameRoll',
+  /** 업데이트 21-C: 놀이 그만두기·신청 취소 (내용 없음) */
+  VISIT_GAME_LEAVE: 'visitGameLeave',
   /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
@@ -914,6 +927,10 @@ export const EVENT = {
   VILLAGE_EVENT: 'villageEvent',
   /** 업데이트 21-B: 이벤트 단계 보상 받기 결과 (EventResultEvent) — 요청한 사람에게만 */
   EVENT_RESULT: 'eventResult',
+  /** 업데이트 21-C: 방문 놀이 상태 (VisitGameEvent) — 놀이 중인 두 사람 각자에게, 자기 입장에 맞는 정보만 (공개 전 상대의 선택은 없다) */
+  VISIT_GAME: 'visitGame',
+  /** 업데이트 21-C: 놀이 보상 결과 (VisitGameRewardEvent) — 받은 사람에게만 */
+  VISIT_GAME_REWARD: 'visitGameReward',
   /** 업데이트 18: 마을 게시판 쪽지 목록 (BoardStateEvent) — 입장할 때 나에게, 바뀌면 마을 모두에게 */
   BOARD_STATE: 'boardState',
   /** 업데이트 18: 게시판 쓰기 결과 (BoardResultEvent) — 요청한 사람에게만 */
@@ -1076,6 +1093,50 @@ export interface VillageEventEvent {
 export type EventResultEvent =
   | { ok: true; stage: number; acorns: number; decoration: string | null; duplicate: boolean; message: string }
   | { ok: false; stage: number; code: string; message: string };
+
+/** C→S 놀이 신청 */
+export interface VisitGameInviteMessage {
+  kind: VisitGameKind;
+}
+
+/** C→S 가위바위보 고르기 */
+export interface VisitGamePickMessage {
+  pick: RpsPick;
+}
+
+/**
+ * S→C 방문 놀이 화면 (받는 사람 입장의 정보만).
+ * play 단계에는 "내가 골랐는지·상대가 골랐는지" 참/거짓만 있고 고른 값은 없다. 값은 둘 다 모였을 때 result 에서 같이 공개된다.
+ */
+export type VisitGameView =
+  /** 신청: mine = 내가 신청한 쪽 (기다리는 중), 아니면 받은 쪽 ([좋아요/다음에]) */
+  | { phase: 'invited'; kind: VisitGameKind; partnerName: string; mine: boolean; expiresAt: number }
+  | { phase: 'play'; kind: VisitGameKind; partnerName: string; round: number; maxRounds: number; myDone: boolean; partnerDone: boolean; expiresAt: number }
+  /** mine·theirs: 가위바위보는 'rock'|'paper'|'scissors', 주사위는 눈(1~6). final = 이 판이 끝났다 (false 면 비겨서 곧 다시) */
+  | {
+      phase: 'result';
+      kind: VisitGameKind;
+      partnerName: string;
+      round: number;
+      maxRounds: number;
+      mine: string | number;
+      theirs: string | number;
+      outcome: VisitOutcome;
+      final: boolean;
+      /** final 일 때 보상이 없는 이유 (메모리에서 알 수 있는 것만). 없으면 보상을 시도한다 */
+      noReward: 'cooldown' | 'daily_full' | null;
+    }
+  /** 놀이가 아무 일 없이 끝났다 (보상·벌칙 없음) */
+  | { phase: 'ended'; reason: VisitGameEndReason; message: string };
+
+export interface VisitGameEvent {
+  view: VisitGameView;
+  /** 서버 시계 (epoch ms) — 남은 시간 표시용 */
+  serverNow: number;
+}
+
+/** S→C 놀이 보상 결과 (도토리가 바뀌면 PLAYER_DATA 가 함께 간다) */
+export type VisitGameRewardEvent = { ok: true; acorns: number; message: string } | { ok: false; code: string; message: string };
 
 /** S→C 오늘의 부탁 (게시판 4명 + 각자의 내 진행) */
 export interface DailyStateEvent {

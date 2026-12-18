@@ -116,6 +116,8 @@ import {
   type HideStateEvent,
   type EventResultEvent,
   type VillageEventEvent,
+  type VisitGameEvent,
+  type VisitGameRewardEvent,
   type HideResultEvent,
   type HideFoundEvent,
   type HideMissEvent,
@@ -144,6 +146,7 @@ import { clearFurniturePending } from '../game/interaction/furniturePending';
 import { HOME_REQUEST_TIMEOUT_MS, useHomeStore } from './homeStore';
 import { useHomeFarmStore } from '../game/homeFarm/homeFarmStore';
 import { useEventStore } from '../game/event/eventStore';
+import { useVisitGameStore } from '../visitGame/visitGameStore';
 import { useGuestHomeStore } from './guestHomeStore';
 import { inviteFailText, useHomeInviteStore } from './homeInviteStore';
 import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
@@ -499,6 +502,25 @@ export class VillageConnection {
   eventClaim(stage: number): boolean {
     return this.sendIfConnected(MESSAGE.EVENT_CLAIM, { stage });
   }
+  /** 업데이트 21-C: 방문 놀이 — 의도만 보낸다 (판정·주사위 눈·보상은 서버가 정한다) */
+  visitGameInvite(kind: 'rps' | 'dice'): boolean {
+    return this.sendIfConnected(MESSAGE.VISIT_GAME_INVITE, { kind });
+  }
+  visitGameAccept(): boolean {
+    return this.sendIfConnected(MESSAGE.VISIT_GAME_ACCEPT);
+  }
+  visitGameDecline(): boolean {
+    return this.sendIfConnected(MESSAGE.VISIT_GAME_DECLINE);
+  }
+  visitGamePick(pick: 'rock' | 'paper' | 'scissors'): boolean {
+    return this.sendIfConnected(MESSAGE.VISIT_GAME_PICK, { pick });
+  }
+  visitGameRoll(): boolean {
+    return this.sendIfConnected(MESSAGE.VISIT_GAME_ROLL);
+  }
+  visitGameLeave(): boolean {
+    return this.sendIfConnected(MESSAGE.VISIT_GAME_LEAVE);
+  }
   homeHelpSet(enabled: boolean): boolean {
     return this.sendIfConnected(MESSAGE.HOME_HELP_SET, { enabled });
   }
@@ -777,6 +799,7 @@ export class VillageConnection {
     useGuestHomeStore.getState().reset();
     useHomeFarmStore.getState().reset();
     useEventStore.getState().reset();
+    useVisitGameStore.getState().reset();
     useHomeInviteStore.getState().reset();
     useHomeEditStore.getState().reset();
   }
@@ -984,6 +1007,19 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.EVENT_RESULT, (event: EventResultEvent) => {
       useEventStore.getState().receiveResult(event);
+      useSocialStore.getState().toast(event.message);
+      if (event.ok) playSfx('treasure');
+    });
+    // ── 업데이트 21-C: 방문 놀이 (서버가 나에게만 보낸 화면 — 공개 전의 상대 선택은 없다) ──
+    room.onMessage(EVENT.VISIT_GAME, (event: VisitGameEvent) => {
+      const before = useVisitGameStore.getState().view;
+      const r = useVisitGameStore.getState().receive(event);
+      if (r?.ended) useSocialStore.getState().toast(r.ended);
+      const after = useVisitGameStore.getState().view;
+      if (after && after.phase === 'invited' && !after.mine && before?.phase !== 'invited') playSfx('hideTick');
+      if (after && after.phase === 'result') playSfx('hideDing');
+    });
+    room.onMessage(EVENT.VISIT_GAME_REWARD, (event: VisitGameRewardEvent) => {
       useSocialStore.getState().toast(event.message);
       if (event.ok) playSfx('treasure');
     });

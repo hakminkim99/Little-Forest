@@ -50,3 +50,4 @@ export * from './data/cooking';
 export * from './data/collectionRewards';
 export * from './data/friends';
 export * from './data/hideSeek';
+export * from './data/visitGames';

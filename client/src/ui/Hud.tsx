@@ -33,6 +33,7 @@ import { useQuestStore } from '../quest/questStore';
 import { PetBar } from './PetBar';
 import { BalconyDecoPanel } from './BalconyDecoPanel';
 import { VillageEventBanner, VillageEventPanel } from './VillageEventUi';
+import { VisitGameButton, VisitGameWindow } from '../visitGame/VisitGameUi';
 import { HideSeekBanner, HideSeekLobby, HideSeekOverlay } from './HideSeekUi';
 import { CURRENCY } from '@little-forest/shared';
 import { GiftPanel, ReceivedGifts } from './GiftPanel';
@@ -109,6 +110,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           <ForestClock />
           {/* 개인 집 4-8단계: 내 집 안에서만 "손님 초대" */}
           <HomeGuestButton />
+          {/* 업데이트 21-C: 집에 친구가 있을 때 가위바위보·주사위 */}
+          <VisitGameButton />
           <button type="button" className="hud-card bag-button" aria-label="가방 열기 (B)" onClick={() => setBagOpen(true)}>
             🎒 <span className="bag-button-coins">{CURRENCY.emoji} {currency ?? '–'}</span>
             <span className="bag-button-coins bag-button-silver" title="은색 동전">
@@ -172,6 +175,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {/* 업데이트 20-C: 숨바꼭질 대기 정자 패널 · 화면 가리기 · 결과 */}
       <HideSeekLobby />
       <VillageEventPanel />
+      <VisitGameWindow />
       <HideSeekOverlay />
 
       <div className="hud-bottom">

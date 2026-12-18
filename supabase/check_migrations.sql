@@ -90,6 +90,9 @@ from (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_water_help')),
     (31, '20270107000000_village_events.sql', '표 event_progress (마을 이벤트) · 함수 lf_event_reward',
      to_regclass('public.event_progress') is not null
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_event_reward'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_event_reward')),
+    (32, '20270108000000_visit_games.sql', '표 visit_game_daily (방문 놀이 보상) · 함수 lf_visit_game_reward',
+     to_regclass('public.visit_game_daily') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_visit_game_reward'))
 ) as t(n, migration, what, ok)
 order by t.n;

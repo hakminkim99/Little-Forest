@@ -28,6 +28,9 @@ export interface HomeVisit {
 export class HomeVisitSystem {
   private byGuest = new Map<string, HomeVisit>();
 
+  /** 손님이 들어오거나 나갈 때마다 (방문 놀이가 둘뿐인지 바로 다시 확인하는 데 쓴다). 없어도 된다 */
+  onChange: (() => void) | null = null;
+
   constructor(private newId: () => string = () => randomBytes(18).toString('base64url')) {}
 
   /** 손님으로 등록. 주인 = 손님이거나 이미 어느 집의 손님이면 null */
@@ -37,6 +40,7 @@ export class HomeVisitSystem {
     while ([...this.byGuest.values()].some((x) => x.visitId === visitId)) visitId = this.newId();
     const visit: HomeVisit = { ...v, visitId };
     this.byGuest.set(v.guestUserId, visit);
+    this.onChange?.();
     return visit;
   }
 
@@ -75,6 +79,7 @@ export class HomeVisitSystem {
   remove(guestUserId: string): HomeVisit | undefined {
     const v = this.byGuest.get(guestUserId);
     this.byGuest.delete(guestUserId);
+    if (v) this.onChange?.();
     return v;
   }
 
