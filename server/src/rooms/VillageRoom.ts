@@ -16,6 +16,7 @@
  *  - 동물 주민 3명을 서버가 움직인다 (systems/villagerSystem.ts) → 모두에게 같은 자리로 보인다
  *  - 대화·낚시·채집·텃밭은 systems/activities.ts 가 처리 (거리·타이밍 확인 → DB 저장 → 결과 알림)
  */
+import { randomUUID } from 'node:crypto';
 import { Room, ServerError, ErrorCode, matchMaker, validate, type AuthContext, type Client, type Deferred } from '@colyseus/core';
 import { StateView } from '@colyseus/schema';
 import { z } from 'zod';
@@ -123,6 +124,7 @@ import {
   type HomeInviteCode,
   type HomeInvitePolicy,
   type HomeInviteResultEvent,
+  type ActivityResultEvent,
   type HomeLayoutUpdateEvent,
   type HomeVisitEndReason,
   type HomeVisitEndedEvent,
@@ -140,6 +142,7 @@ import type { WishRepo } from '../db/wishRepo';
 import type { QuestRepo } from '../db/questRepo';
 import type { DailyQuestRepo } from '../db/dailyQuestRepo';
 import type { PetRepo } from '../db/petRepo';
+import type { HomeFarmRepo } from '../db/homeFarmRepo';
 import type { PlacedDecorationRow, PlayerRepo } from '../db/playerRepo';
 import { DecorationState, PlayerState, VillageState } from './schema/VillageState';
 import { MovementSystem } from './systems/movementSystem';
@@ -152,6 +155,7 @@ import { DailyQuestSystem } from './systems/dailyQuestSystem';
 import { PetSystem } from './systems/petSystem';
 import { PetCareSystem } from './systems/petCareSystem';
 import { PetTreasureSystem } from './systems/petTreasureSystem';
+import { HomeFarmSystem } from './systems/homeFarmSystem';
 import { HouseSystem } from './systems/houseSystem';
 import { FurnitureSystem, isSeated } from './systems/furnitureSystem';
 import { VillagerSystem } from './systems/villagerSystem';
@@ -201,6 +205,10 @@ const SetActivePetSchema = z.object({ kind: z.string().min(1).max(20).nullable()
 const PetFeedSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
 const PetPlaySchema = z.object({ requestId: z.string().uuid() });
 const PetTreasureClaimSchema = z.object({ requestId: z.string().uuid(), spotId: z.string().min(1).max(60) });
+// 업데이트 20-A: 발코니 밭 (요청 id·칸·씨앗 id 만 — 그 밖의 필드는 스키마가 버린다. 작물·보상·시간·가격은 서버·DB 가 정한다)
+const HomeBalconyBuildSchema = z.object({ requestId: z.string().uuid() });
+const HomePlotSchema = z.object({ requestId: z.string().uuid(), plotId: z.string().min(1).max(8) });
+const HomePlotPlantSchema = z.object({ requestId: z.string().uuid(), plotId: z.string().min(1).max(8), seedId: z.string().min(1).max(40) });
 const PetRenameSchema = z.object({ kind: z.string().min(1).max(20), name: z.string().max(40) });
 const ShopTradeSchema = z.object({
   requestId: z.string().uuid(),
@@ -338,6 +346,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static dailyQuestRepo: DailyQuestRepo | null = null;
   /** 업데이트 6-1A: 내 반려동물 */
   static petRepo: PetRepo | null = null;
+  /** 업데이트 20-A: 집 발코니 개인 밭 DB (없으면 발코니 기능이 꺼진다) */
+  static homeFarmRepo: HomeFarmRepo | null = null;
   /** 업데이트 8-3B: 몬스터 보상 (없으면 보상 없이 싸우기만) */
   static monsterRepo: MonsterRepo | null = null;
   /** 업데이트 8-3C: 뚝딱의 대장간 (없으면 장비 없이 맨손) */
@@ -425,6 +435,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private pets: PetSystem | null = null;
   private petCare: PetCareSystem | null = null;
   private petTreasure: PetTreasureSystem | null = null;
+  private homeFarm: HomeFarmSystem | null = null;
   /** 내 개인 집 요청: 처리 중인 사용자 (같은 요청이 겹쳐 DB 를 여러 번 부르지 않게) + 마지막 요청 시각 */
   private homeRequestsInFlight = new Set<string>();
   /** 개인 집에 들어가는 중인 사용자 (DB 를 기다리는 동안 겹친 요청 무시) */
@@ -649,6 +660,31 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!player) return;
       if (!this.petTreasure) return client.send(EVENT.PET_CARE_RESULT, { ok: false, action: 'treasure', message: '지금은 보물을 확인할 수 없어요.' } satisfies PetCareResultEvent);
       void this.petTreasure.claim(client, player, msg as PetTreasureClaimMessage).catch((e) => console.error('[petTreasure]', e));
+    }),
+    // ── 업데이트 20-A: 집 발코니 개인 밭 (집 주인이 자기 집 안에 있을 때만 — 시스템이 다시 확인한다) ──
+    [MESSAGE.HOME_BALCONY_BUILD]: validate(HomeBalconyBuildSchema, (client: Client, { requestId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.build(client, player, requestId).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_PLOT_PLANT]: validate(HomePlotPlantSchema, (client: Client, { requestId, plotId, seedId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.plant(client, player, { requestId, plotId, seedId }).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_PLOT_WATER]: validate(HomePlotSchema, (client: Client, { requestId, plotId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.water(client, player, { requestId, plotId }).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_PLOT_HARVEST]: validate(HomePlotSchema, (client: Client, { requestId, plotId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.harvest(client, player, { requestId, plotId }).catch((e) => console.error('[homeFarm]', e));
     }),
     [MESSAGE.PET_RENAME]: validate(PetRenameSchema, (client: Client, msg) => {
       const player = this.activePlayer(client);
@@ -942,6 +978,25 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         broadcast: (type, payload) => this.broadcast(type, payload),
         showHeart: (sessionId) => this.setEmote(sessionId, 'heart'),
         announceGift: (from, to, itemId, quantity) => this.announceGift(from, to, itemId, quantity),
+      });
+    }
+    if (VillageRoom.homeFarmRepo) {
+      this.homeFarm = new HomeFarmSystem({
+        repo: VillageRoom.homeFarmRepo,
+        now: () => Date.now(),
+        random: () => Math.random(),
+        isFainted: (sessionId) => this.combat.isFainted(sessionId),
+        ownHomeSpace: (player) => (this.inOwnHome(player) ? (this.homeSpaces.get(player.userId) ?? null) : null),
+        balconyBlocked: (userId) => this.balconyBlockedReason(userId),
+        onBalconyBuilt: (userId) => this.applyBalconyBuilt(userId),
+        sendTo: (sessionId, type, payload) => this.sendToSession(sessionId, type, payload),
+        sendToSpace: (space, type, payload) => {
+          for (const c of this.clients) {
+            if (this.state.players.get(c.sessionId)?.space === space) c.send(type, payload);
+          }
+        },
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        setAction: (sessionId, player, action, ms) => this.activities.setAction(sessionId, player, action, ms),
       });
     }
     if (VillageRoom.petRepo) {
@@ -1714,6 +1769,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       registerDynamicInterior(built.interior, this.homeHolder(userId));
       this.homeSpaces.set(userId, built.interior.id);
       this.homeLayouts.set(userId, r.home);
+      // 업데이트 20-A: 발코니 밭을 읽어 둔다 (집 안 사람에게만 보낸다)
+      if (this.homeFarm) await this.homeFarm.load(userId, built.interior.id, r.home.balconyBuilt === true);
+      if (!stillHere() || this.homeSpaces.get(userId) !== built.interior.id) return;
       this.movement.resetQueue(client.sessionId);
       if (player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(client.sessionId, '');
       this.refreshViews();
@@ -1722,6 +1780,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!stillHere()) return;
       client.send(EVENT.MY_HOME, { ok: true, created: r.created, home: r.home, ...(storage ? { storage } : {}) } satisfies MyHomeEvent);
       client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
+      this.homeFarm?.sendTo(client.sessionId, userId);
       console.log(`[village ${this.villageId}] ${player.name}: 내 집에 들어감`);
     } finally {
       this.homeEntering.delete(userId);
@@ -1808,6 +1867,11 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       }
       const checked = checkHomeLayout(applied.furniture);
       if (!checked.ok) return fail(checked.code);
+      // 업데이트 20-A: 발코니가 열린 집은 유리문 앞을 가구로 막을 수 없다
+      if (layout.balconyBuilt && edit.type !== 'remove') {
+        const probe = buildHomeInterior({ ...layout, furniture: applied.furniture.map((f) => (UUID_PATTERN.test(f.id) ? f : { ...f, id: randomUUID() })) });
+        if (!probe.ok) return fail('invalid_position');
+      }
       let row = null;
       if (edit.type !== 'remove') {
         row = applied.furniture.find((f) => f.id === edit.id)!;
@@ -1859,6 +1923,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         space,
         template: home.template,
         furniture: home.furniture,
+        balconyBuilt: home.balconyBuilt === true,
       } satisfies HomeLayoutUpdateEvent);
     }
   }
@@ -1889,6 +1954,28 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (this.clients.some((c) => c.sessionId === client.sessionId)) {
       client.send(EVENT.MY_HOME, { ok: true, created: false, home: r.home, ...(storage ? { storage } : {}) } satisfies MyHomeEvent);
     }
+  }
+
+  /** 업데이트 20-A: 발코니를 열면 안 되는 이유 (가구가 유리문 앞을 막고 있음). 없으면 null */
+  private balconyBlockedReason(userId: string): string | null {
+    const layout = this.homeLayouts.get(userId);
+    if (!layout) return '내 집 정보를 확인하지 못했어요.';
+    const probe = buildHomeInterior({ ...layout, balconyBuilt: true });
+    return probe.ok ? null : '유리문 앞의 가구를 먼저 치워 주세요. (뒤쪽 벽 가운데)';
+  }
+
+  /** 업데이트 20-A: 발코니가 열렸다 → 서버 배치·실내(이동 범위·충돌)를 새로 만들고 주인·손님 화면에 알린다 */
+  private applyBalconyBuilt(userId: string): void {
+    const layout = this.homeLayouts.get(userId);
+    if (!layout) return;
+    const home: MyHome = { ...layout, balconyBuilt: true };
+    this.applyHomeLayout(userId, home);
+    const repo = VillageRoom.homeRepo;
+    void (repo ? this.readStorage(repo, userId) : Promise.resolve(null)).then((storage) => this.sendMyHome(userId, home, storage));
+  }
+
+  private sendFarmOff(client: Client): void {
+    client.send(EVENT.ACTIVITY_RESULT, { kind: 'garden', ok: false, message: '지금은 발코니를 쓸 수 없어요.' } satisfies ActivityResultEvent);
   }
 
   /** 이 방이 이 사용자 대신 등록한 개인 집 실내의 주인 표시 */
@@ -2045,7 +2132,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       ownerName: visit.ownerName,
       template: layout.template,
       furniture: layout.furniture,
+      balconyBuilt: layout.balconyBuilt === true,
     } satisfies VisitHomeEvent);
+    // 업데이트 20-A: 손님도 발코니 밭은 구경할 수 있다 (주인 집 안에 있는 동안만)
+    this.homeFarm?.sendTo(visit.guestSessionId, visit.ownerUserId);
   }
 
   /** 집 주인에게만: 지금 손님 목록 (방문 식별자 + 이름) */
@@ -2179,6 +2269,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (!space) return;
     this.homeSpaces.delete(userId);
     this.homeLayouts.delete(userId);
+    this.homeFarm?.release(userId);
     releaseDynamicInterior(space, this.homeHolder(userId));
   }
 

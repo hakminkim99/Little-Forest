@@ -96,7 +96,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       {/* key 에 revision: 개인 집 배치가 바뀌면 새로 그린다 (StaticMerge 는 처음 그릴 때 한 번만 합치므로) */}
       {interior && (
         <HouseInterior
-          key={`${interior.id}:${interior.revision ?? 0}`}
+          key={`${interior.id}:${interior.revision ?? 0}:${interior.balcony ? 'b' : ''}`}
           interior={interior}
           style={HOUSE_STYLES[interior.styleId ?? interior.id] ?? HOUSE_STYLES['house-sky']}
           hiddenFurnitureId={hiddenFurnitureId}

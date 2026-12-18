@@ -382,6 +382,17 @@ export const MESSAGE = {
    */
   PET_TREASURE_CLAIM: 'petTreasureClaim',
   /**
+   * 업데이트 20-A: 내 집 발코니 만들기 (HomeBalconyBuildMessage, 요청 id 만). 가격은 서버 상수(BALCONY_BUILD_COST)·DB 가 정한다.
+   * 집 주인이 자기 집 안에 있을 때만.
+   */
+  HOME_BALCONY_BUILD: 'homeBalconyBuild',
+  /** 업데이트 20-A: 발코니 밭에 심기 (HomePlotPlantMessage: 요청 id·칸·씨앗만 — 작물·시간은 서버가 정한다) */
+  HOME_PLOT_PLANT: 'homePlotPlant',
+  /** 업데이트 20-A: 발코니 밭 물 주기 (HomePlotMessage) */
+  HOME_PLOT_WATER: 'homePlotWater',
+  /** 업데이트 20-A: 발코니 밭 거두기 (HomePlotMessage — 보상은 서버가 정한다) */
+  HOME_PLOT_HARVEST: 'homePlotHarvest',
+  /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
    */
@@ -628,6 +639,33 @@ export interface VisitHomeEvent {
   ownerName: string;
   template: string;
   furniture: HomeFurniture[];
+  /** 업데이트 20-A: 이 집 발코니가 열려 있는지 */
+  balconyBuilt?: boolean;
+}
+
+/** C→S 발코니 만들기 */
+export interface HomeBalconyBuildMessage {
+  requestId: string;
+}
+
+/** C→S 발코니 밭 물 주기·거두기 (칸 id 만) */
+export interface HomePlotMessage {
+  requestId: string;
+  plotId: string;
+}
+
+/** C→S 발코니 밭 심기 (씨앗 id 만 — 작물은 서버가 표에서 정한다) */
+export interface HomePlotPlantMessage extends HomePlotMessage {
+  seedId: string;
+}
+
+/** S→C 발코니 밭 상태 (그 집 안 사람에게만) */
+export interface HomeFarmEvent {
+  space: string;
+  balconyBuilt: boolean;
+  plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number }[];
+  /** 서버 시각 (ms) — 클라 시계와의 차이 보정용 */
+  serverNow: number;
 }
 
 /** S→C 방문 중 주인이 가구를 바꿨을 때 새 배치 — 그 집의 손님에게만 (보관함·revision 없음) */
@@ -635,6 +673,8 @@ export interface HomeLayoutUpdateEvent {
   space: string;
   template: string;
   furniture: HomeFurniture[];
+  /** 업데이트 20-A */
+  balconyBuilt?: boolean;
 }
 
 /** 방문이 끝난 이유: 직접 나감 / 주인이 내보냄 / 주인이 집에서 나가거나 떠남 */
@@ -737,6 +777,8 @@ export const EVENT = {
   VISIT_HOME: 'visitHome',
   /** 4-7단계: 방문 중 집 배치가 바뀜 (HomeLayoutUpdateEvent) — 그 집 손님에게만 */
   HOME_LAYOUT_UPDATE: 'homeLayoutUpdate',
+  /** 업데이트 20-A: 이 집 발코니 밭 상태 (HomeFarmEvent) — 그 집 안에 있는 사람에게만 (주인·손님). 들어올 때와 칸이 바뀔 때 */
+  HOME_FARM: 'homeFarm',
   /** 4-7단계: 방문 끝 (HomeVisitEndedEvent) — 그 손님에게만 */
   HOME_VISIT_ENDED: 'homeVisitEnded',
   /** 4-7단계: 내 집 손님 목록 (HomeVisitorsEvent) — 집 주인에게만 */
@@ -998,6 +1040,8 @@ export interface MyHome {
   revision: number;
   /** 개인 집 가구 (공용 집 HOUSE_FURNITURE 와 무관) */
   furniture: HomeFurniture[];
+  /** 업데이트 20-A: 발코니를 만들었는지 (옛 서버가 보낸 값에는 없을 수 있다 = false) */
+  balconyBuilt?: boolean;
 }
 
 /**

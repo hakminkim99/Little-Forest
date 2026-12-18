@@ -24,6 +24,7 @@ import { isCircleBlocked, type Collider } from './colliders';
 import { BUILDINGS, doorstep, type Building } from './layout';
 import { MINE, isMineSpace } from './mine';
 import { ADVENTURE, isAdventureSpace } from './adventure';
+import { BALCONY, balconyBounds } from './balcony';
 
 /** 마을 공간 id */
 export const VILLAGE_SPACE = '';
@@ -308,23 +309,36 @@ export interface HouseInterior {
   styleId?: string;
   /** 개인 집 배치 버전 (DB revision). 바뀌면 화면이 가구를 새로 그린다 */
   revision?: number;
+  /** 업데이트 20-A: 발코니가 열려 있는지 (개인 집만). 열려 있으면 뒤 벽에 유리문 틈이 있고 이동 범위가 발코니까지 넓어진다 */
+  balcony?: boolean;
 }
 
 /**
  * 방 하나 만들기: 네 벽 + 가구 충돌체 + 이동 범위 + 현관문·첫 자리.
  * 공용 집(HOUSE_FURNITURE)과 개인 집(DB 배치)이 같은 규칙으로 만들어진다.
  */
-export function makeInterior(id: string, building: Building, origin: Vec2, furniture: readonly FurniturePiece[]): HouseInterior {
+export function makeInterior(id: string, building: Building, origin: Vec2, furniture: readonly FurniturePiece[], balcony = false): HouseInterior {
   const { width: w, depth: d, wallThickness: t } = INTERIOR_ROOM;
   const wall = (x: number, z: number, hw: number, hd: number): Collider => ({ type: 'box', x, z, hw, hd, rotY: 0, tag: 'wall' });
   const furnitureColliders = furniture.map((f) => furnitureCollider(f, origin)).filter((c): c is Collider => c !== null);
+  // 업데이트 20-A: 발코니가 열린 집은 뒤 벽 가운데에 유리문 틈이 생기고, 이동 범위가 발코니까지 넓어진다
+  const gap = BALCONY.doorWidth / 2;
+  const backZ = origin.z - d / 2 - t / 2;
+  const backWall = balcony
+    ? [
+        wall(origin.x - (w / 2 + t + gap) / 2, backZ, (w / 2 + t - gap) / 2, t / 2),
+        wall(origin.x + (w / 2 + t + gap) / 2, backZ, (w / 2 + t - gap) / 2, t / 2),
+      ]
+    : [wall(origin.x, backZ, w / 2 + t, t / 2)];
+  const bb = balconyBounds(origin);
   return {
     id,
     building,
     origin,
-    bounds: { type: 'rect', minX: origin.x - w / 2, maxX: origin.x + w / 2, minZ: origin.z - d / 2, maxZ: origin.z + d / 2 },
+    bounds: { type: 'rect', minX: origin.x - w / 2, maxX: origin.x + w / 2, minZ: balcony ? bb.minZ : origin.z - d / 2, maxZ: origin.z + d / 2 },
+    ...(balcony ? { balcony: true } : {}),
     colliders: [
-      wall(origin.x, origin.z - d / 2 - t / 2, w / 2 + t, t / 2), // 뒤
+      ...backWall, // 뒤
       wall(origin.x, origin.z + d / 2 + t / 2, w / 2 + t, t / 2), // 앞 (현관문이 있는 벽)
       wall(origin.x - w / 2 - t / 2, origin.z, t / 2, d / 2 + t), // 왼쪽
       wall(origin.x + w / 2 + t / 2, origin.z, t / 2, d / 2 + t), // 오른쪽

@@ -2,6 +2,7 @@ import { useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { INTERIOR_ROOM, type InteriorWall } from '@little-forest/shared';
+import { localPose } from '../../interaction/interactables';
 
 const { width: W, depth: D } = INTERIOR_ROOM;
 /** 카메라가 이 벽 너머에 있을 때의 불투명도 */
@@ -33,8 +34,10 @@ export function useWallFade(group: RefObject<THREE.Group | null>, side: Interior
     }
     const p = local.current.copy(camera.position);
     g.parent?.worldToLocal(p);
+    // 업데이트 20-A: 발코니에 서 있으면 뒤 벽이 캐릭터를 가리지 않게 (발코니는 뒤 벽 바깥쪽)
+    const onBalcony = side === 'back' && localPose.z - (g.parent?.position.z ?? 0) < -D / 2;
     const beyond =
-      side === 'back' ? p.z < -D / 2 + MARGIN : side === 'front' ? p.z > D / 2 - MARGIN : side === 'left' ? p.x < -W / 2 + MARGIN : p.x > W / 2 - MARGIN;
+      onBalcony ? true : side === 'back' ? p.z < -D / 2 + MARGIN : side === 'front' ? p.z > D / 2 - MARGIN : side === 'left' ? p.x < -W / 2 + MARGIN : p.x > W / 2 - MARGIN;
     const goal = beyond ? FADED_OPACITY : 1;
     if (Math.abs(opacity.current - goal) < 0.002) return;
     opacity.current += (goal - opacity.current) * (1 - Math.exp(-10 * Math.min(dt, 0.1)));

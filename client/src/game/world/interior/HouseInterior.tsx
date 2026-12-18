@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { INTERIOR_OPENINGS, INTERIOR_ROOM, alongWall, type HouseInterior as Interior, type InteriorWall } from '@little-forest/shared';
+import { BALCONY, INTERIOR_OPENINGS, INTERIOR_ROOM, alongWall, isHomeSpace, type HouseInterior as Interior, type InteriorWall } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { Window, type HouseStyle } from '../places/House';
@@ -8,6 +8,7 @@ import { StaticMerge } from '../StaticMerge';
 import { FurnitureSet } from './furniture/Furniture';
 import { useWallFade } from './wallFade';
 import { SilverCoins } from './SilverCoins';
+import { Balcony, GlassDoor } from './Balcony';
 import { applyShadowSize, useQualityStore } from '../../quality/qualityLevels';
 
 /**
@@ -41,7 +42,7 @@ export function HouseInterior({ interior, style, hiddenFurnitureId = null }: { i
       </StaticMerge>
       <WindowLight />
       {/* 뒤 벽 (현관 맞은편) */}
-      <FadingWall side="back" style={style}>
+      <FadingWall side="back" style={style} glassDoor={isHomeSpace(interior.id) ? (interior.balcony ? 'open' : 'closed') : undefined}>
         <Sconce position={[-1.1, 1.75, T / 2]} />
         <Sconce position={[1.1, 1.75, T / 2]} />
       </FadingWall>
@@ -53,6 +54,8 @@ export function HouseInterior({ interior, style, hiddenFurnitureId = null }: { i
       </FadingWall>
       <FadingWall side="left" style={style} />
       <FadingWall side="right" style={style} />
+      {/* 업데이트 20-A: 발코니 (개인 집, 만든 뒤에만) */}
+      {interior.balcony && <Balcony interior={interior} />}
       {/* 가구 (집마다 다른 배치). 옮기는 중인 가구를 빼면 key 가 바뀌어 다시 합친다 (StaticMerge 는 처음 한 번만 합침) */}
       <FurnitureSet key={hiddenFurnitureId ?? ''} interior={interior} hiddenId={hiddenFurnitureId} />
       {/* 업데이트 1: 은색 동전 (공용 집만 — 좌표가 월드 좌표라 방 이동을 되돌려 그린다) */}
@@ -166,20 +169,40 @@ const WALL_PLACE: Record<WallSide, { position: [number, number, number]; rotY: n
  * 벽 + 벽에 붙은 장식. 카메라가 벽 너머(방 바깥쪽)로 가면 벽 전체를 반투명하게 만든다.
  * 장식(children)은 벽 안쪽 면(z = T/2) 기준으로 놓는다.
  */
-function FadingWall({ side, style, children }: { side: WallSide; style: HouseStyle; children?: ReactNode }) {
+function FadingWall({ side, style, children, glassDoor }: { side: WallSide; style: HouseStyle; children?: ReactNode; glassDoor?: 'open' | 'closed' }) {
   const group = useRef<THREE.Group>(null);
   const place = WALL_PLACE[side];
   useWallFade(group, side);
   // 이 벽의 창문·액자 (shared 의 위치 = 가구 배치 검사와 같은 값)
-  const openings = INTERIOR_OPENINGS.filter((o) => o.wall === side);
+  // 유리문이 있는 뒤 벽에서는 가운데 액자를 그리지 않는다 (문 자리)
+  const openings = INTERIOR_OPENINGS.filter((o) => o.wall === side && !(glassDoor && o.kind === 'picture' && Math.abs(o.x) < 0.01));
+  const gap = glassDoor === 'open' ? BALCONY.doorWidth / 2 : 0;
+  const half = place.length / 2;
 
   return (
     <group ref={group} position={place.position} rotation-y={place.rotY}>
       {/* 벽 본체 */}
-      <mesh position={[0, H / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[place.length, H, T]} />
-        <LowPolyMaterial color={style.wall} />
-      </mesh>
+      {gap > 0 ? (
+        <>
+          {[-1, 1].map((d) => (
+            <mesh key={d} position={[(d * (half + gap)) / 2, H / 2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[half - gap, H, T]} />
+              <LowPolyMaterial color={style.wall} />
+            </mesh>
+          ))}
+          {/* 유리문 위쪽 벽 */}
+          <mesh position={[0, (H + 2.05) / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[gap * 2, H - 2.05, T]} />
+            <LowPolyMaterial color={style.wall} />
+          </mesh>
+        </>
+      ) : (
+        <mesh position={[0, H / 2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[place.length, H, T]} />
+          <LowPolyMaterial color={style.wall} />
+        </mesh>
+      )}
+      {glassDoor && <GlassDoor open={glassDoor === 'open'} trim={style.trim} />}
       {/* 걸레받이와 위쪽 나무 테두리 */}
       <mesh position={[0, 0.09, T / 2 + 0.02]}>
         <boxGeometry args={[place.length - T * 2, 0.18, 0.05]} />

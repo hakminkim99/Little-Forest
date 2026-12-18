@@ -18,6 +18,7 @@ import { HOME_GATE } from './layout';
 import { HOME_MAX_FURNITURE, checkHomeFurniture, homeFurniturePiece, type HomeFurniture } from './homeFurniture';
 import { HOME_TEMPLATE_ID_PATTERN } from './homeTemplates';
 import { isStandableIndoors } from './furnitureUse';
+import { BALCONY_DOOR_FRONT } from './balcony';
 import type { Vec2 } from '../math';
 
 export const HOME_SPACE_PREFIX = 'home:';
@@ -60,6 +61,8 @@ export interface HomeLayoutInput {
   template: string;
   revision: number;
   furniture: readonly HomeFurniture[];
+  /** 업데이트 20-A: 발코니를 만들었는지 (없으면 false 로 본다) */
+  balconyBuilt?: boolean;
 }
 
 export type HomeInteriorResult = { ok: true; interior: HouseInterior } | { ok: false; reason: string };
@@ -85,7 +88,7 @@ export function buildHomeInterior(home: HomeLayoutInput): HomeInteriorResult {
   }
   const id = homeSpaceId(home.homeId);
   const interior: HouseInterior = {
-    ...makeInterior(id, HOME_GATE, HOME_ORIGIN, home.furniture.map(homeFurniturePiece)),
+    ...makeInterior(id, HOME_GATE, HOME_ORIGIN, home.furniture.map(homeFurniturePiece), home.balconyBuilt === true),
     styleId: `home-${home.template}`,
     revision: home.revision,
   };
@@ -93,6 +96,10 @@ export function buildHomeInterior(home: HomeLayoutInput): HomeInteriorResult {
   const doorInside = { x: interior.door.x, z: interior.door.z - INTERIOR_DOOR_INSIDE_INSET };
   if (!isStandableIndoors(interior, interior.spawn.x, interior.spawn.z) || !isStandableIndoors(interior, doorInside.x, doorInside.z)) {
     return { ok: false, reason: '현관 앞이 가구로 막혀 있어요.' };
+  }
+  // 업데이트 20-A: 발코니가 열린 집은 유리문 앞도 가구로 막으면 안 된다 (발코니로 나가지 못하고, 밭을 돌볼 수 없다)
+  if (home.balconyBuilt === true && !isStandableIndoors(interior, HOME_ORIGIN.x + BALCONY_DOOR_FRONT.x, HOME_ORIGIN.z + BALCONY_DOOR_FRONT.z)) {
+    return { ok: false, reason: '유리문 앞이 가구로 막혀 있어요.' };
   }
   return { ok: true, interior };
 }

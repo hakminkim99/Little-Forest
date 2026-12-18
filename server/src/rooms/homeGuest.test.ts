@@ -314,7 +314,7 @@ describe('손님 입장', () => {
     expect(b.results.at(-1)).toEqual({ ok: true, space });
     // 손님에게: 공간·주인 이름·집 모양·가구만
     const v = b.visits.at(-1)!;
-    expect(Object.keys(v).sort()).toEqual(['furniture', 'ownerName', 'space', 'template']);
+    expect(Object.keys(v).sort()).toEqual(['balconyBuilt', 'furniture', 'ownerName', 'space', 'template']);
     expect(v).toMatchObject({ space, ownerName: '주인가', template: home.template });
     expect(v.furniture.map((f) => f.id).sort()).toEqual(home.furniture.map((f) => f.id).sort());
     // 주인에게: 방문 식별자 + 이름 (사용자 id 아님)
@@ -963,7 +963,7 @@ describe('방문 중 가구 배치 바꾸기', () => {
       return b.layouts.at(-1)!;
     };
     const placed = await editA(MESSAGE.PLACE_HOME_FURNITURE, { kind: 'chair', x: 0, z: -1, rotStep: 0 });
-    expect(Object.keys(placed).sort()).toEqual(['furniture', 'space', 'template']);
+    expect(Object.keys(placed).sort()).toEqual(['balconyBuilt', 'furniture', 'space', 'template']);
     const newId = (a.edits.at(-1) as Extract<HomeEditResultEvent, { ok: true }>).furnitureId;
     expect(placed.furniture.some((f) => f.id === newId)).toBe(true);
     expect(getHouseInterior(space)!.furniture.some((f) => f.id === newId)).toBe(true);

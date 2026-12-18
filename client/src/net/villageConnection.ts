@@ -66,6 +66,10 @@ import {
   type Emote,
   type FishBiteEvent,
   type GardenPlot,
+  type HomeBalconyBuildMessage,
+  type HomeFarmEvent,
+  type HomePlotMessage,
+  type HomePlotPlantMessage,
   type GatherStateEvent,
   type VillagerAction,
   type VillagerTalkEvent,
@@ -126,6 +130,7 @@ import { useUiStore } from '../store/uiStore';
 import { isSpaceTransitioning, receiveSpaceResult, runSpaceTransition } from '../game/space/spaceTransition';
 import { clearFurniturePending } from '../game/interaction/furniturePending';
 import { HOME_REQUEST_TIMEOUT_MS, useHomeStore } from './homeStore';
+import { useHomeFarmStore } from '../game/homeFarm/homeFarmStore';
 import { useGuestHomeStore } from './guestHomeStore';
 import { inviteFailText, useHomeInviteStore } from './homeInviteStore';
 import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
@@ -462,6 +467,18 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.PET_INTERACT, { targetSessionId } satisfies PetInteractMessage);
   }
 
+  /** 업데이트 20-A: 내 집 발코니 만들기 (요청 id 만 — 가격은 서버·DB) */
+  homeBalconyBuild(): boolean {
+    return this.sendIfConnected(MESSAGE.HOME_BALCONY_BUILD, { requestId: crypto.randomUUID() } satisfies HomeBalconyBuildMessage);
+  }
+
+  /** 업데이트 20-A: 발코니 밭 심기·물 주기·거두기 (칸·씨앗 id 만 — 작물·보상·시간은 서버가 정한다) */
+  homePlot(action: 'plant' | 'water' | 'harvest', plotId: string, seedId?: string): boolean {
+    const requestId = crypto.randomUUID();
+    if (action === 'plant') return this.sendIfConnected(MESSAGE.HOME_PLOT_PLANT, { requestId, plotId, seedId: seedId ?? '' } satisfies HomePlotPlantMessage);
+    return this.sendIfConnected(action === 'water' ? MESSAGE.HOME_PLOT_WATER : MESSAGE.HOME_PLOT_HARVEST, { requestId, plotId } satisfies HomePlotMessage);
+  }
+
   /** 텃밭. 업데이트 8-4: 심을 때 씨앗을 고를 수 있다 (없으면 꽃씨 — 작물은 서버가 정한다) */
   garden(plotId: string, action: 'plant' | 'water' | 'harvest', seedId?: string): boolean {
     return this.sendIfConnected(MESSAGE.GARDEN, seedId ? { plotId, action, seedId } : { plotId, action });
@@ -687,6 +704,7 @@ export class VillageConnection {
     useQuestStore.getState().reset();
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
+    useHomeFarmStore.getState().reset();
     useHomeInviteStore.getState().reset();
     useHomeEditStore.getState().reset();
   }
@@ -797,6 +815,11 @@ export class VillageConnection {
       if (this.room !== room) return;
       // 팝업이 닫혀 있어도(다른 창에서 수락 등) 방문은 그대로 처리한다
       if (useGuestHomeStore.getState().receiveVisit(event)) useHomeInviteStore.getState().onVisitStarted();
+    });
+    // 업데이트 20-A: 지금 있는 집의 발코니 밭 (그 집 안에 있을 때만 서버가 보낸다)
+    room.onMessage(EVENT.HOME_FARM, (event: HomeFarmEvent) => {
+      if (this.room !== room) return;
+      useHomeFarmStore.getState().receive(event);
     });
     room.onMessage(EVENT.HOME_LAYOUT_UPDATE, (event: HomeLayoutUpdateEvent) => {
       if (this.room !== room) return;

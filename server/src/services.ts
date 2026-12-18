@@ -9,6 +9,7 @@ import type { ServerEnv } from './config/env';
 import { createSupabaseDb } from './db/db';
 import { activityRepo, type ActivityRepo } from './db/activityRepo';
 import { homeRepo, type HomeRepo } from './db/homeRepo';
+import { homeFarmRepo, type HomeFarmRepo } from './db/homeFarmRepo';
 import { shopRepo, type ShopRepo } from './db/shopRepo';
 import { petRepo, type PetRepo } from './db/petRepo';
 import { monsterRepo, type MonsterRepo } from './db/monsterRepo';
@@ -34,6 +35,7 @@ export interface Services {
   activities: ActivityRepo;
   /** 개인 집 시스템 2단계: 개인 집 생성·조회 */
   homes: HomeRepo;
+  homeFarm: HomeFarmRepo;
   /** Stage 5-3: 도토리 상점 */
   shops: ShopRepo;
   /** 업데이트 1: 분수에 은색 동전 던지기 */
@@ -78,5 +80,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), friends: friendsRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), homeFarm: homeFarmRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), friends: friendsRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }
