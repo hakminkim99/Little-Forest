@@ -109,7 +109,7 @@ describe('심기·물 주기·거두기', () => {
     expect(await qty(u, 'flower_seed')).toBe(1);
     expect(await farm.plant(u, randomUUID(), 'hp-1', 'peach_seed', 'peach', now())).toEqual({ ok: false, code: 'no_seed' });
     expect(await plotCount(u)).toBe(1);
-    expect(await farm.plant(u, randomUUID(), 'hp-9', 'flower_seed', 'sunflower', now())).toEqual({ ok: false, code: 'bad_request' });
+    expect(await farm.plant(u, randomUUID(), 'hp-10', 'flower_seed', 'sunflower', now())).toEqual({ ok: false, code: 'bad_request' });
   });
 
   it('물 두 번 → 자란 뒤에만 거둔다 (DB 시각). 자라기 전에는 거절', async () => {

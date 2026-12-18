@@ -17,8 +17,26 @@ export const BALCONY_BUILD_COST = 200;
 export const HOME_GROW_MS = 10 * 60_000;
 /** 칸에 손이 닿는 거리 (마을 텃밭과 같다) */
 export const HOME_PLOT_REACH = GARDEN_REACH;
-/** 발코니 칸 id (hp-0 ~ hp-5). DB 의 home_plots.plot_id 검사와 같은 모양 */
-export const HOME_PLOT_ID_PATTERN = /^hp-[0-5]$/;
+/** 발코니 칸 id (hp-0 ~ hp-9). DB 의 home_plots.plot_id 검사와 같은 모양 */
+export const HOME_PLOT_ID_PATTERN = /^hp-[0-9]$/;
+
+/** 업데이트 21-A: 밭 칸 늘리기 — 처음 6칸 → 8칸 → 10칸. 늘릴 때 드는 도토리 (index = 늘린 뒤 단계 번호 1, 2) */
+export const HOME_PLOT_STAGES = [6, 8, 10] as const;
+export const HOME_EXPAND_COSTS = [150, 300] as const;
+export const HOME_PLOT_MIN = HOME_PLOT_STAGES[0];
+export const HOME_PLOT_MAX = HOME_PLOT_STAGES[HOME_PLOT_STAGES.length - 1];
+
+/** 다음에 늘릴 칸 수와 값 (더는 없으면 null) */
+export function nextHomePlotStage(count: number): { count: number; cost: number } | null {
+  const i = HOME_PLOT_STAGES.indexOf(count as (typeof HOME_PLOT_STAGES)[number]);
+  if (i < 0 || i >= HOME_PLOT_STAGES.length - 1) return null;
+  return { count: HOME_PLOT_STAGES[i + 1], cost: HOME_EXPAND_COSTS[i] };
+}
+
+/** 업데이트 21-A: 친구가 대신 물 주기 (하루 한도는 한 친구가 한 집에, 보상 한도는 그 친구의 하루 전체) */
+export const HOME_HELP_DAILY_MAX = 5;
+export const HOME_HELP_REWARD = 2;
+export const HOME_HELP_REWARD_DAILY_MAX = 10;
 
 export interface HomePlotDef {
   id: string;
@@ -27,10 +45,27 @@ export interface HomePlotDef {
   lz: number;
 }
 
-/** 발코니의 밭 6칸 (앞줄 3 + 뒷줄 3) */
-export const HOME_PLOTS: readonly HomePlotDef[] = [-5.0, -6.2].flatMap((lz, row) =>
-  [-2.6, 0, 2.6].map((lx, col) => ({ id: `hp-${row * 3 + col}`, lx, lz })),
-);
+/**
+ * 발코니의 밭 (앞줄·뒷줄). hp-0~5 는 처음 6칸(가운데 3열)이고, 늘리면 hp-6·7 (왼쪽 열), hp-8·9 (오른쪽 열) 가 열린다.
+ * 이미 심어 둔 칸의 자리는 바뀌지 않는다.
+ */
+export const HOME_PLOTS: readonly HomePlotDef[] = [
+  ...[-5.0, -6.2].flatMap((lz, row) => [-2.6, 0, 2.6].map((lx, col) => ({ id: `hp-${row * 3 + col}`, lx, lz }))),
+  { id: 'hp-6', lx: -4.2, lz: -5.0 },
+  { id: 'hp-7', lx: -4.2, lz: -6.2 },
+  { id: 'hp-8', lx: 4.2, lz: -5.0 },
+  { id: 'hp-9', lx: 4.2, lz: -6.2 },
+];
+
+/** 칸 수에 맞게 열린 칸만 */
+export function unlockedHomePlots(count: number): readonly HomePlotDef[] {
+  return HOME_PLOTS.slice(0, Math.max(0, Math.min(count, HOME_PLOTS.length)));
+}
+
+/** 이 칸이 칸 수 count 에서 열려 있는지 */
+export function isHomePlotUnlocked(id: string, count: number): boolean {
+  return unlockedHomePlots(count).some((p) => p.id === id);
+}
 
 export function isHomePlotId(v: unknown): v is string {
   return typeof v === 'string' && HOME_PLOT_ID_PATTERN.test(v);
@@ -51,10 +86,10 @@ export function getHomePlot(id: string): HomePlotDef | null {
 }
 
 /** (x, z)에서 손이 닿는 가장 가까운 칸 */
-export function nearestHomePlot(x: number, z: number, reach = HOME_PLOT_REACH, origin: Vec2 = HOME_ORIGIN): HomePlotDef | null {
+export function nearestHomePlot(x: number, z: number, reach = HOME_PLOT_REACH, origin: Vec2 = HOME_ORIGIN, count: number = HOME_PLOT_MAX): HomePlotDef | null {
   let best: HomePlotDef | null = null;
   let bestDist = reach;
-  for (const p of HOME_PLOTS) {
+  for (const p of unlockedHomePlots(count)) {
     const w = homePlotPoint(p, origin);
     const d = Math.hypot(w.x - x, w.z - z);
     if (d <= bestDist) {

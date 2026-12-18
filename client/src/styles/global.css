@@ -5320,3 +5320,33 @@ div.quest-tracker {
     bottom: 150px;
   }
 }
+
+/* ───────────── 업데이트 21-A: 발코니 꾸미기 ───────────── */
+.balcony-deco {
+  max-height: 86vh;
+  overflow-y: auto;
+  width: min(94vw, 460px);
+}
+.deco-fences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.deco-fence {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.deco-fence.selected {
+  outline: 3px solid #e98a5b;
+  cursor: default;
+}
+.deco-shop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}

@@ -52,3 +52,58 @@ export function isAtBalconyDoor(origin: Vec2, x: number, z: number, range = BALC
   const d = balconyDoorPoint(origin);
   return z >= d.z - 0.2 && Math.hypot(x - d.x, z - d.z) <= range;
 }
+
+// ───────────── 업데이트 21-A: 발코니 꾸미기 ─────────────
+
+/** 울타리(난간) 색 — 무료. 집 주인이 발코니에서 고른다. 색 값은 화면 쪽이 그대로 쓴다 */
+export const BALCONY_FENCE_COLORS = [
+  { id: 'cream', name: '크림', color: '#f3e6cc' },
+  { id: 'mint', name: '민트', color: '#b9e4cf' },
+  { id: 'sky', name: '하늘', color: '#b7d8f0' },
+  { id: 'peach', name: '복숭아', color: '#f7c9b4' },
+  { id: 'lilac', name: '라일락', color: '#d6c6ec' },
+  { id: 'wood', name: '나무', color: '#c79a69' },
+] as const;
+export type BalconyFenceId = (typeof BALCONY_FENCE_COLORS)[number]['id'];
+export const BALCONY_FENCE_DEFAULT: BalconyFenceId = 'cream';
+
+export function isBalconyFenceId(v: unknown): v is BalconyFenceId {
+  return typeof v === 'string' && BALCONY_FENCE_COLORS.some((c) => c.id === v);
+}
+
+/** 발코니 가구 — 유료지만 저렴하다 (도토리). 자리(slot) 하나에 하나씩 놓는다 */
+export const BALCONY_ITEMS = [
+  { id: 'pot', name: '화분', emoji: '🪴', price: 20 },
+  { id: 'lantern', name: '등불', emoji: '🏮', price: 25 },
+  { id: 'chair', name: '작은 의자', emoji: '🪑', price: 30 },
+  { id: 'table', name: '작은 탁자', emoji: '☕', price: 40 },
+] as const;
+export type BalconyItemKind = (typeof BALCONY_ITEMS)[number]['id'];
+
+export function isBalconyItemKind(v: unknown): v is BalconyItemKind {
+  return typeof v === 'string' && BALCONY_ITEMS.some((i) => i.id === v);
+}
+export function getBalconyItem(kind: unknown) {
+  return BALCONY_ITEMS.find((i) => i.id === kind) ?? null;
+}
+
+/** 가구를 놓는 자리 6곳 (뒤 난간 쪽, 방 로컬 좌표). 걷는 길·밭 칸·유리문 앞과 겹치지 않는다 */
+export const BALCONY_SLOTS: readonly { slot: number; lx: number; lz: number }[] = [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5].map((lx, slot) => ({
+  slot,
+  lx,
+  lz: -BALCONY_ROOM.depth / 2 - BALCONY.depth + 0.25,
+}));
+export const BALCONY_SLOT_COUNT = BALCONY_SLOTS.length;
+
+export function isBalconySlot(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < BALCONY_SLOT_COUNT;
+}
+
+/** 서버가 보내는 놓인 가구 하나 */
+export interface BalconyItem {
+  slot: number;
+  kind: BalconyItemKind;
+}
+
+/** 뒤 난간 앞 (방 로컬 z 가 이 값 이하) 에 서면 주인에게 "🎨 발코니 꾸미기" 가 나온다. 밭 칸에 손이 닿는 거리 밖의 난간 쪽 */
+export const BALCONY_DECO_Z = -6.5;

@@ -394,6 +394,12 @@ export const MESSAGE = {
   HOME_PLOT_HARVEST: 'homePlotHarvest',
   /** 업데이트 20-B: 발코니 밭 칸에 비료 주기 (HomePlotMessage — 가방의 비료 1개를 쓰고 남은 시간이 절반으로. 효과는 서버·DB 가 정한다) */
   HOME_PLOT_FERTILIZE: 'homePlotFertilize',
+  /** 업데이트 21-A: 발코니 울타리 색 / 가구 놓기·치우기 / 밭 늘리기 / 친구 물 주기 허용 / 손님이 대신 물 주기 */
+  HOME_BALCONY_FENCE: 'homeBalconyFence',
+  HOME_BALCONY_ITEM: 'homeBalconyItem',
+  HOME_BALCONY_EXPAND: 'homeBalconyExpand',
+  HOME_HELP_SET: 'homeHelpSet',
+  HOME_PLOT_HELP_WATER: 'homePlotHelpWater',
   /**
    * 업데이트 20-B: 포근이에게서 도토리로 실용품 사기 (GoodsBuyMessage). 상품 id·수량·요청 id 만 읽는다 — 가격·합계·한도는 보내도 읽지 않는다.
    * 결과는 보낸 사람에게만 SHOP_RESULT (type 'goods').
@@ -709,6 +715,13 @@ export interface HomePlotPlantMessage extends HomePlotMessage {
 export interface HomeFarmEvent {
   space: string;
   balconyBuilt: boolean;
+  /** 업데이트 21-A: 열려 있는 밭 칸 수 (6·8·10), 울타리 색 id, 놓인 가구, 친구 물 주기 허용 여부 */
+  plotCount: number;
+  fence: string;
+  items: { slot: number; kind: string }[];
+  help: boolean;
+  /** 이 사람이 오늘 이 집에서 도와줄 수 있는 남은 횟수 (손님에게만 의미, 주인에게는 0) */
+  helpLeft?: number;
   plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number; fertilized?: boolean }[];
   /** 서버 시각 (ms) — 클라 시계와의 차이 보정용 */
   serverNow: number;

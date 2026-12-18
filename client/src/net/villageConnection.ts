@@ -482,6 +482,23 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.HOME_BALCONY_BUILD, { requestId: crypto.randomUUID() } satisfies HomeBalconyBuildMessage);
   }
 
+  /** 업데이트 21-A: 발코니 울타리 색 (무료) · 가구 놓기·치우기 · 밭 늘리기 · 친구 물 주기 허용 · 손님의 대신 물 주기 — 값은 모두 서버 표 */
+  homeFence(colorId: string): boolean {
+    return this.sendIfConnected(MESSAGE.HOME_BALCONY_FENCE, { colorId });
+  }
+  homeItem(slot: number, kind: string | null): boolean {
+    return this.sendIfConnected(MESSAGE.HOME_BALCONY_ITEM, { requestId: crypto.randomUUID(), slot, kind });
+  }
+  homeExpand(): boolean {
+    return this.sendIfConnected(MESSAGE.HOME_BALCONY_EXPAND, { requestId: crypto.randomUUID() });
+  }
+  homeHelpSet(enabled: boolean): boolean {
+    return this.sendIfConnected(MESSAGE.HOME_HELP_SET, { enabled });
+  }
+  homeHelpWater(plotId: string): boolean {
+    return this.sendIfConnected(MESSAGE.HOME_PLOT_HELP_WATER, { requestId: crypto.randomUUID(), plotId });
+  }
+
   /** 업데이트 20-A: 발코니 밭 심기·물 주기·거두기 (칸·씨앗 id 만 — 작물·보상·시간은 서버가 정한다) */
   homePlot(action: 'plant' | 'water' | 'harvest' | 'fertilize', plotId: string, seedId?: string): boolean {
     const requestId = crypto.randomUUID();

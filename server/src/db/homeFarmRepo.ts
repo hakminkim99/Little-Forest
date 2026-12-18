@@ -30,7 +30,19 @@ export function toHomePlot(raw: RawPlot, now: number): HomePlot {
 }
 
 export type HomeFarmFail = { ok: false; code: string };
-export type HomePlotsResult = { ok: true; balconyBuilt: boolean; plots: HomePlot[] } | HomeFarmFail;
+export interface HomeDeco {
+  /** 열린 밭 칸 수 (6·8·10) */
+  plotCount: number;
+  fence: string;
+  items: { slot: number; kind: string }[];
+  help: boolean;
+}
+export type HomePlotsResult = ({ ok: true; balconyBuilt: boolean; plots: HomePlot[] } & HomeDeco) | HomeFarmFail;
+export type FenceResult = { ok: true; fence: string } | HomeFarmFail;
+export type HelpSetResult = { ok: true; help: boolean } | HomeFarmFail;
+export type ItemResult = { ok: true; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
+export type ExpandResult = { ok: true; plotCount: number; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
+export type HelpWaterResult = { ok: true; plot: HomePlot; rewarded: number; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type BuildBalconyResult = { ok: true; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type PlantResult = { ok: true; plot: HomePlot; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type FertilizeResult = { ok: true; plot: HomePlot; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
@@ -44,8 +56,18 @@ export function homeFarmRepo(db: Db) {
   return {
     /** 내 집 발코니 여부와 밭 칸 */
     async plots(userId: string, now: number): Promise<HomePlotsResult> {
-      const r = await db.rpc<Raw<{ balconyBuilt: boolean; plots: RawPlot[] }>>('lf_home_plots', { p_user: userId });
-      return r.ok ? { ok: true, balconyBuilt: r.balconyBuilt === true, plots: (r.plots ?? []).map((p) => toHomePlot(p, now)) } : fail(r);
+      const r = await db.rpc<Raw<{ balconyBuilt: boolean; plots: RawPlot[]; plotCount?: number; fence?: string; help?: boolean; items?: { slot: number; kind: string }[] }>>('lf_home_plots', { p_user: userId });
+      return r.ok
+        ? {
+            ok: true,
+            balconyBuilt: r.balconyBuilt === true,
+            plots: (r.plots ?? []).map((p) => toHomePlot(p, now)),
+            plotCount: typeof r.plotCount === 'number' ? r.plotCount : 6,
+            fence: typeof r.fence === 'string' ? r.fence : 'cream',
+            items: Array.isArray(r.items) ? r.items : [],
+            help: r.help === true,
+          }
+        : fail(r);
     },
 
     /** 발코니 만들기: 도토리 차감 + 열기를 한 트랜잭션에서 (한 번만, 같은 요청 id 는 한 번만) */
@@ -76,6 +98,42 @@ export function homeFarmRepo(db: Db) {
         p_user: userId, p_request: requestId, p_plot: plotId, p_grow_ms: growMs,
       });
       return r.ok ? { ok: true, plot: toHomePlot(r.plot, now), progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
+    },
+
+    /** 업데이트 21-A: 울타리 색 (무료) */
+    async setFence(userId: string, fence: string): Promise<FenceResult> {
+      const r = await db.rpc<Raw<{ fence: string }>>('lf_home_balcony_fence', { p_user: userId, p_fence: fence });
+      return r.ok ? { ok: true, fence: r.fence } : fail(r);
+    },
+
+    /** 업데이트 21-A: 친구 물 주기 허용 켜기·끄기 */
+    async setHelp(userId: string, on: boolean): Promise<HelpSetResult> {
+      const r = await db.rpc<Raw<{ help: boolean }>>('lf_home_set_help', { p_user: userId, p_on: on });
+      return r.ok ? { ok: true, help: r.help === true } : fail(r);
+    },
+
+    /** 업데이트 21-A: 가구 놓기(kind + cost: 도토리 차감) · 치우기(kind·cost 가 null) */
+    async setItem(userId: string, requestId: string, slot: number, kind: string | null, cost: number | null): Promise<ItemResult> {
+      const r = await db.rpc<Raw<{ progress: PlayerProgress; duplicate?: boolean }>>('lf_home_balcony_item', {
+        p_user: userId, p_request: requestId, p_slot: slot, p_kind: kind, p_cost: cost,
+      });
+      return r.ok ? { ok: true, progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
+    },
+
+    /** 업데이트 21-A: 밭 늘리기 (한 단계씩, 도토리 차감) */
+    async expand(userId: string, requestId: string, to: number, cost: number): Promise<ExpandResult> {
+      const r = await db.rpc<Raw<{ plotCount: number; progress: PlayerProgress; duplicate?: boolean }>>('lf_home_balcony_expand', {
+        p_user: userId, p_request: requestId, p_to: to, p_cost: cost,
+      });
+      return r.ok ? { ok: true, plotCount: r.plotCount, progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
+    },
+
+    /** 업데이트 21-A: 손님(helper)이 주인(owner) 밭에 대신 물 주기. 한도·보상 값은 게임 서버 상수 */
+    async helpWater(helperId: string, ownerId: string, requestId: string, plotId: string, growMs: number, reward: number, helpCap: number, rewardCap: number, now: number): Promise<HelpWaterResult> {
+      const r = await db.rpc<Raw<{ plot: RawPlot; rewarded: number; progress: PlayerProgress; duplicate?: boolean }>>('lf_home_plot_water_help', {
+        p_helper: helperId, p_owner: ownerId, p_request: requestId, p_plot: plotId, p_grow_ms: growMs, p_reward: reward, p_help_cap: helpCap, p_reward_cap: rewardCap,
+      });
+      return r.ok ? { ok: true, plot: toHomePlot(r.plot, now), rewarded: r.rewarded ?? 0, progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
     },
 
     /** 거두기: 다 자랐는지는 DB 시각으로 확인한다. 보상은 게임 서버가 뽑아 넘긴다 */

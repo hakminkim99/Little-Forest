@@ -41,6 +41,8 @@ import {
   isHomeSpace,
   isHomePlotId,
   isAtBalconyDoor,
+  isOnBalcony,
+  BALCONY_DECO_Z,
   nearestHomePlot,
   getHomePlot,
   homePlotPoint,
@@ -249,16 +251,19 @@ function balconyTarget(interior: { id: string; balcony?: boolean }, x: number, z
     if (door.kind === 'closed-owner' && isAtBalconyDoor(HOME_ORIGIN, x, z)) return { id: `${BALCONY_PREFIX}build`, actionLabel: door.label };
     return null;
   }
-  const def = nearestHomePlot(x, z);
-  if (!def) return null;
   const farm = useHomeFarmStore.getState();
   if (farm.space !== interior.id) return null;
+  // 업데이트 21-A: 뒤 난간 앞에서는 (주인만) 🎨 발코니 꾸미기
+  if (owner && z <= HOME_ORIGIN.z + BALCONY_DECO_Z && isOnBalcony(HOME_ORIGIN, x, z)) return { id: `${BALCONY_PREFIX}deco`, actionLabel: '🎨 발코니 꾸미기' };
+  const def = nearestHomePlot(x, z, undefined, undefined, farm.plotCount);
+  if (!def) return null;
   const plot = farm.plots.find((p) => p.plotId === def.id) ?? null;
   const seeds = ownedSeeds(useProgressStore.getState().progress?.inventory ?? []);
   const ownerName = useGuestHomeStore.getState().ownerName || '이웃';
   const hasFertilizer = (useProgressStore.getState().progress?.inventory.find((i) => i.itemId === 'fertilizer')?.quantity ?? 0) > 0;
-  const view = homePlotView(plot, Date.now() - farm.clockOffset, owner, ownerName, seeds.length > 0, hasFertilizer);
-  // 손님은 버튼 없이 이름표("○○네 밭 · 자라는 중")만 — 누르면 구경 안내
+  const view = homePlotView(plot, Date.now() - farm.clockOffset, owner, ownerName, seeds.length > 0, hasFertilizer, farm.help);
+  // 손님은 (주인이 허용한 물 주기 말고는) 버튼 없이 이름표("○○네 밭 · 자라는 중")만 — 누르면 구경 안내
+  if (!owner && view.action === 'help') return { id: `${BALCONY_PREFIX}plot:${def.id}:help:g${plot ? plot.waterCount : 'e'}`, actionLabel: view.label };
   if (!owner) return { id: `${BALCONY_PREFIX}plot:${def.id}:look:g${plot ? plot.waterCount : 'e'}`, actionLabel: view.tag };
   // 남은 시간은 단계가 바뀔 때만 id 가 바뀌게 (매 프레임 새 버튼으로 보이지 않게) 분 단위로 둔다
   const key = plot ? `${plot.waterCount}:${Math.floor((Date.now() - farm.clockOffset - plot.wateredAt) / 60000)}${plot.fertilized ? 'f' : ''}` : 'e';
@@ -799,6 +804,10 @@ function balconyAction(what: string): boolean {
     if (!connection?.homeBalconyBuild()) return offline();
     return true;
   }
+  if (what === 'deco') {
+    useHomeFarmStore.getState().setDecoOpen(true);
+    return true;
+  }
   const [, plotId, action] = what.split(':');
   const ui = useUiStore.getState();
   if (action === 'look') {
@@ -821,6 +830,13 @@ function balconyAction(what: string): boolean {
       return true;
     }
     return plantSeed(plotId, choice.seed.seedId);
+  }
+  if (action === 'help') {
+    if (!connection?.homeHelpWater(plotId)) return offline();
+    const def = getHomePlot(plotId);
+    if (def) localFacing.target = homePlotPoint(def);
+    playSfx('water');
+    return true;
   }
   if (action !== 'water' && action !== 'harvest' && action !== 'fertilize') return false;
   if (!connection?.homePlot(action, plotId)) return offline();

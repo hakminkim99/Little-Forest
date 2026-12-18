@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   BALCONY,
+  BALCONY_FENCE_COLORS,
   BALCONY_ROOM,
+  BALCONY_SLOTS,
   HOME_GROW_MS,
   HOME_PLOTS,
+  unlockedHomePlots,
   homePlotStage,
   type GardenPlot,
   type HouseInterior as Interior,
@@ -82,8 +85,11 @@ export function GlassDoor({ open, trim }: { open: boolean; trim: string }) {
   );
 }
 
-/** 발코니: 나무 바닥 + 낮은 난간 + 밭 6칸 */
+/** 발코니: 나무 바닥 + 낮은 난간(색은 주인이 고름) + 가구 + 열린 밭 칸 */
 export function Balcony({ interior }: { interior: Interior }) {
+  const farm = useHomeFarmStore();
+  const mine = farm.space === interior.id;
+  const fenceColor = BALCONY_FENCE_COLORS.find((c) => c.id === (mine ? farm.fence : 'cream'))?.color ?? BALCONY_FENCE_COLORS[0].color;
   return (
     <group>
       {/* 바닥 */}
@@ -97,14 +103,15 @@ export function Balcony({ interior }: { interior: Interior }) {
           <LowPolyMaterial color={i % 2 ? palette.wood : palette.woodLight} />
         </mesh>
       ))}
-      <Rail />
+      <Rail color={fenceColor} />
+      {mine && farm.items.map((it) => <BalconyThing key={it.slot} slot={it.slot} kind={it.kind} />)}
       <HomePlots interiorId={interior.id} />
     </group>
   );
 }
 
 /** 낮은 난간 (왼쪽·오른쪽·뒤쪽). 이동 범위는 shared 가 막으므로 그리기만 — 위에서 내려다봐도 가리지 않게 낮다 */
-function Rail() {
+function Rail({ color }: { color: string }) {
   const zBack = BACK_Z - D;
   const posts = (len: number) => {
     const n = Math.max(1, Math.round(len / 1.0));
@@ -121,7 +128,7 @@ function Rail() {
         <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}>
           <mesh position-y={RAIL} castShadow>
             <boxGeometry args={[f.len, 0.07, 0.08]} />
-            <LowPolyMaterial color={palette.woodDark} />
+            <LowPolyMaterial color={color} />
           </mesh>
           <mesh position-y={RAIL * 0.5} castShadow>
             <boxGeometry args={[f.len, 0.04, 0.04]} />
@@ -130,7 +137,7 @@ function Rail() {
           {posts(f.len).map((x, k) => (
             <mesh key={k} position={[x, RAIL / 2, 0]} castShadow>
               <boxGeometry args={[0.08, RAIL, 0.08]} />
-              <LowPolyMaterial color={palette.woodDark} />
+              <LowPolyMaterial color={color} />
             </mesh>
           ))}
         </group>
@@ -144,6 +151,7 @@ function HomePlots({ interiorId }: { interiorId: string }) {
   const farm = useHomeFarmStore();
   const mine = farm.space === interiorId;
   const plots = mine ? farm.plots : [];
+  const open = unlockedHomePlots(mine ? farm.plotCount : 6);
   const offset = farm.clockOffset;
   const [now, setNow] = useState(() => Date.now());
   // 자라는 중인 칸이 있을 때만 1초마다 다시 계산
@@ -157,7 +165,8 @@ function HomePlots({ interiorId }: { interiorId: string }) {
   const byId = new Map(plots.map((p) => [p.plotId, p]));
   return (
     <>
-      {HOME_PLOTS.map((def, i) => {
+      {open.map((def) => {
+        const i = HOME_PLOTS.indexOf(def);
         const p = byId.get(def.id);
         // 마을 텃밭 모델이 쓰는 모양으로 바꿔 넘긴다 (이름표 팻말은 없다)
         const view: GardenPlot | null = p
@@ -183,5 +192,73 @@ function HomePlots({ interiorId }: { interiorId: string }) {
         );
       })}
     </>
+  );
+}
+
+/** 뒤 난간 쪽 가구 한 개 (기본 도형 + palette). 걷는 데 방해하지 않는 장식이라 충돌은 없다 */
+function BalconyThing({ slot, kind }: { slot: number; kind: string }) {
+  const at = BALCONY_SLOTS[slot];
+  if (!at) return null;
+  return (
+    <group position={[at.lx, 0.02, at.lz]}>
+      {kind === 'pot' && (
+        <>
+          <mesh position-y={0.17} castShadow>
+            <cylinderGeometry args={[0.2, 0.15, 0.34, 10]} />
+            <LowPolyMaterial color="#c9744f" />
+          </mesh>
+          <mesh position-y={0.46} castShadow>
+            <icosahedronGeometry args={[0.24, 0]} />
+            <LowPolyMaterial color="#6fb35e" />
+          </mesh>
+        </>
+      )}
+      {kind === 'lantern' && (
+        <>
+          <mesh position-y={0.4} castShadow>
+            <cylinderGeometry args={[0.04, 0.05, 0.8, 6]} />
+            <LowPolyMaterial color={palette.woodDark} />
+          </mesh>
+          <mesh position-y={0.85} castShadow>
+            <boxGeometry args={[0.22, 0.28, 0.22]} />
+            <LowPolyMaterial color={palette.lampGlow} emissive={palette.lampGlow} emissiveIntensity={0.6} />
+          </mesh>
+        </>
+      )}
+      {kind === 'chair' && (
+        <>
+          <mesh position-y={0.28} castShadow>
+            <boxGeometry args={[0.46, 0.06, 0.46]} />
+            <LowPolyMaterial color={palette.wood} />
+          </mesh>
+          <mesh position={[0, 0.55, 0.2]} castShadow>
+            <boxGeometry args={[0.46, 0.5, 0.05]} />
+            <LowPolyMaterial color={palette.woodLight} />
+          </mesh>
+          {[-0.19, 0.19].flatMap((x) => [-0.19, 0.19].map((z) => (
+            <mesh key={`${x}:${z}`} position={[x, 0.13, z]} castShadow>
+              <boxGeometry args={[0.05, 0.26, 0.05]} />
+              <LowPolyMaterial color={palette.woodDark} />
+            </mesh>
+          )))}
+        </>
+      )}
+      {kind === 'table' && (
+        <>
+          <mesh position-y={0.4} castShadow>
+            <cylinderGeometry args={[0.32, 0.32, 0.05, 12]} />
+            <LowPolyMaterial color={palette.woodLight} />
+          </mesh>
+          <mesh position-y={0.2} castShadow>
+            <cylinderGeometry args={[0.05, 0.07, 0.4, 8]} />
+            <LowPolyMaterial color={palette.woodDark} />
+          </mesh>
+          <mesh position={[0.1, 0.48, 0]} castShadow>
+            <cylinderGeometry args={[0.07, 0.06, 0.1, 8]} />
+            <LowPolyMaterial color="#f5efe6" />
+          </mesh>
+        </>
+      )}
+    </group>
   );
 }

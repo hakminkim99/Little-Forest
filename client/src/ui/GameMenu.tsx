@@ -99,6 +99,9 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
               <kbd>E</kbd> — 숨바꼭질 숲(마을 남서쪽 정자·두리)에서 숨기·찾기·나오기
             </li>
             <li>
+              <kbd>E</kbd> — 내 집 발코니 뒤 난간 앞에서 🎨 꾸미기(울타리 색·가구·밭 늘리기·친구 물 주기 허용), 친구 집에서는 허용된 밭에 물 주기
+            </li>
+            <li>
               <kbd>B</kbd> — 가방 (가방·도감·장식물·반려동물·설정)
             </li>
             <li>🐾 반려동물을 데리고 다니면 왼쪽 아래 막대로 🍎 간식 주기 · ✏️ 이름 짓기 (가까이에서 <kbd>E</kbd> 는 쓰다듬기)</li>

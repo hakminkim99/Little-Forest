@@ -216,6 +216,10 @@ const PetTreasureClaimSchema = z.object({ requestId: z.string().uuid(), spotId: 
 // 업데이트 20-A: 발코니 밭 (요청 id·칸·씨앗 id 만 — 그 밖의 필드는 스키마가 버린다. 작물·보상·시간·가격은 서버·DB 가 정한다)
 const HomeBalconyBuildSchema = z.object({ requestId: z.string().uuid() });
 const HomePlotSchema = z.object({ requestId: z.string().uuid(), plotId: z.string().min(1).max(8) });
+// 업데이트 21-A: 발코니 꾸미기 — 값(가격·크기·보상)은 받지 않는다 (서버 표가 정한다)
+const HomeFenceSchema = z.object({ colorId: z.string().min(1).max(16) });
+const HomeItemSchema = z.object({ requestId: z.string().uuid(), slot: z.number().int().min(0).max(20), kind: z.string().min(1).max(16).nullable() });
+const HomeHelpSchema = z.object({ enabled: z.boolean() });
 const HomePlotPlantSchema = z.object({ requestId: z.string().uuid(), plotId: z.string().min(1).max(8), seedId: z.string().min(1).max(40) });
 const PetRenameSchema = z.object({ kind: z.string().min(1).max(20), name: z.string().max(40) });
 const ShopTradeSchema = z.object({
@@ -726,6 +730,36 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!this.homeFarm) return this.sendFarmOff(client);
       void this.homeFarm.fertilize(client, player, { requestId, plotId }).catch((e) => console.error('[homeFarm]', e));
     }),
+    [MESSAGE.HOME_BALCONY_FENCE]: validate(HomeFenceSchema, (client: Client, { colorId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.setFence(client, player, colorId).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_BALCONY_ITEM]: validate(HomeItemSchema, (client: Client, { requestId, slot, kind }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.setItem(client, player, { requestId, slot, kind }).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_BALCONY_EXPAND]: validate(HomeBalconyBuildSchema, (client: Client, { requestId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.expand(client, player, requestId).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_HELP_SET]: validate(HomeHelpSchema, (client: Client, { enabled }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.setHelp(client, player, enabled).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_PLOT_HELP_WATER]: validate(HomePlotSchema, (client: Client, { requestId, plotId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.helpWater(client, player, { requestId, plotId }).catch((e) => console.error('[homeFarm]', e));
+    }),
     [MESSAGE.HOME_PLOT_HARVEST]: validate(HomePlotSchema, (client: Client, { requestId, plotId }) => {
       const player = this.authedPlayer(client as VillageClient);
       if (!player) return;
@@ -1034,6 +1068,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         random: () => Math.random(),
         isFainted: (sessionId) => this.combat.isFainted(sessionId),
         ownHomeSpace: (player) => (this.inOwnHome(player) ? (this.homeSpaces.get(player.userId) ?? null) : null),
+        guestOwner: (player) => this.homeVisits.get(player.userId)?.ownerUserId ?? null,
         balconyBlocked: (userId) => this.balconyBlockedReason(userId),
         onBalconyBuilt: (userId) => this.applyBalconyBuilt(userId),
         sendTo: (sessionId, type, payload) => this.sendToSession(sessionId, type, payload),

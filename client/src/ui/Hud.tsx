@@ -31,6 +31,7 @@ import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
 import { PetBar } from './PetBar';
+import { BalconyDecoPanel } from './BalconyDecoPanel';
 import { HideSeekBanner, HideSeekLobby, HideSeekOverlay } from './HideSeekUi';
 import { CURRENCY } from '@little-forest/shared';
 import { GiftPanel, ReceivedGifts } from './GiftPanel';
@@ -214,6 +215,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {cookOpen && <CookingPanel onClose={closeKitchen} />}
       {/* 업데이트 8-4: 텃밭 씨앗 고르기 */}
       <SeedPicker />
+      {/* 업데이트 21-A: 발코니 꾸미기 (집 주인이 뒤 난간 앞에서 E) */}
+      <BalconyDecoPanel />
       {questJournalOpen && <QuestJournal onClose={closeQuestJournal} />}
       <MinimapBigOverlay />
       <QuestPanel />

@@ -543,3 +543,145 @@ describe('친구는 구경만', () => {
     expect(village.farms.length).toBe(villageFrom);
   });
 });
+
+// ───────────── 업데이트 21-A: 발코니 꾸미기 · 밭 늘리기 · 친구 대신 물 주기 ─────────────
+
+const fence = (j: Joined, colorId: unknown) => act(j, MESSAGE.HOME_BALCONY_FENCE, { colorId });
+const setItem = (j: Joined, slot: number, kind: string | null, extra: Record<string, unknown> = {}) => act(j, MESSAGE.HOME_BALCONY_ITEM, { requestId: rid(), slot, kind, ...extra });
+const expand = (j: Joined, extra: Record<string, unknown> = {}) => act(j, MESSAGE.HOME_BALCONY_EXPAND, { requestId: rid(), ...extra });
+const setHelp = (j: Joined, enabled: boolean) => act(j, MESSAGE.HOME_HELP_SET, { enabled });
+const helpWater = (j: Joined, plotId: string) => act(j, MESSAGE.HOME_PLOT_HELP_WATER, { requestId: rid(), plotId });
+
+describe('발코니 꾸미기', () => {
+  it('울타리 색은 무료, 가구는 값을 내고 놓는다. 클라가 값·종류를 속여도 서버 표대로', async () => {
+    const { j } = await farmer('꾸밈주인', 500);
+    const u = j.member.userId;
+    atDoor(j);
+    const before = await acornsOf(u);
+    expect((await fence(j, 'mint')).ok).toBe(true);
+    expect(await acornsOf(u)).toBe(before);
+    await until(() => j.farms.at(-1)?.fence === 'mint');
+    expect((await fence(j, 'neon-pink')).ok).toBe(false);
+    // 가격을 넣어 보내도 스키마가 버리고 서버 표(화분 20)대로
+    expect((await setItem(j, 1, 'pot', { cost: 1, price: 0 })).ok).toBe(true);
+    expect(await acornsOf(u)).toBe(before - 20);
+    await until(() => j.farms.at(-1)?.items.some((i) => i.slot === 1 && i.kind === 'pot') === true);
+    // 찬 자리·없는 가구·없는 자리는 거절, 도토리 그대로
+    expect((await setItem(j, 1, 'lantern')).ok).toBe(false);
+    expect((await setItem(j, 2, 'rocket')).ok).toBe(false);
+    expect((await setItem(j, 9, 'pot')).ok).toBe(false);
+    expect(await acornsOf(u)).toBe(before - 20);
+    expect((await setItem(j, 1, null)).ok).toBe(true);
+    await until(() => j.farms.at(-1)?.items.length === 0);
+    expect(await acornsOf(u)).toBe(before - 20);
+  });
+
+  it('손님과 마을 사람은 꾸미기를 할 수 없다 (손님은 바뀐 모습을 볼 수만 있다)', async () => {
+    const { j: owner } = await farmer('집주인꾸밈', 500);
+    const guest = await join(await newMember('꾸밈손님'));
+    await setAcorns(guest.member.userId, 500);
+    await visit(owner, guest);
+    atDoor(guest);
+    const acorns = await acornsOf(guest.member.userId);
+    expect((await fence(guest, 'sky')).ok).toBe(false);
+    expect((await setItem(guest, 0, 'pot')).ok).toBe(false);
+    expect((await expand(guest)).ok).toBe(false);
+    expect((await setHelp(guest, true)).ok).toBe(false);
+    expect(await acornsOf(guest.member.userId)).toBe(acorns);
+    const gn = guest.farms.length;
+    atDoor(owner);
+    expect((await fence(owner, 'lilac')).ok).toBe(true);
+    await until(() => guest.farms.length > gn && guest.farms.at(-1)!.fence === 'lilac');
+  });
+});
+
+describe('밭 늘리기', () => {
+  it('6 → 8 → 10 한 단계씩 도토리를 내고 늘린다. 늘리기 전 칸은 닫혀 있다', async () => {
+    const { j } = await farmer('확장주인', 1000);
+    const u = j.member.userId;
+    const start = await acornsOf(u);
+    atPlot(j, 0);
+    expect(j.farms.at(-1)!.plotCount).toBe(6);
+    expect((await plant(j, 'hp-6')).ok).toBe(false);
+    expect((await expand(j, { cost: 0, plotCount: 10 })).ok).toBe(true); // 값·칸 수를 속여도 서버 표대로 8칸
+    await until(() => j.farms.at(-1)?.plotCount === 8);
+    expect(await acornsOf(u)).toBe(start - 150);
+    atPlot(j, 6);
+    expect((await plant(j, 'hp-6')).ok).toBe(true);
+    expect((await plant(j, 'hp-8')).ok).toBe(false);
+    expect((await expand(j)).ok).toBe(true);
+    await until(() => j.farms.at(-1)?.plotCount === 10);
+    expect(await acornsOf(u)).toBe(start - 450);
+    expect((await expand(j)).ok).toBe(false);
+    expect(await acornsOf(u)).toBe(start - 450);
+  });
+
+  it('도토리가 모자라면 아무것도 바뀌지 않는다', async () => {
+    const { j } = await farmer('가난한확장', 500);
+    await setAcorns(j.member.userId, 100);
+    atDoor(j);
+    expect((await expand(j)).ok).toBe(false);
+    expect(await acornsOf(j.member.userId)).toBe(100);
+    expect(j.farms.at(-1)!.plotCount).toBe(6);
+  });
+});
+
+describe('친구 대신 물 주기', () => {
+  async function setup(name: string, allow: boolean) {
+    const { j: owner } = await farmer(name, 500);
+    atPlot(owner, 0);
+    expect((await plant(owner, 'hp-0')).ok).toBe(true);
+    if (allow) {
+      atDoor(owner);
+      expect((await setHelp(owner, true)).ok).toBe(true);
+    }
+    const guest = await join(await newMember(`${name}손님`));
+    await setAcorns(guest.member.userId, 10);
+    await visit(owner, guest);
+    await until(() => guest.farms.length > 0 && guest.farms.at(-1)!.plots.length === 1);
+    return { owner, guest };
+  }
+
+  it('허용하지 않았으면 거절, 허용하면 손님이 물만 주고 도토리를 받는다 (심기·거두기는 여전히 거절)', async () => {
+    const { owner, guest } = await setup('도움집', false);
+    const g = guest.member.userId;
+    atPlot(guest, 0);
+    expect((await helpWater(guest, 'hp-0')).ok).toBe(false);
+    expect(await acornsOf(g)).toBe(10);
+    atDoor(owner);
+    expect((await setHelp(owner, true)).ok).toBe(true);
+    await until(() => guest.farms.at(-1)?.help === true);
+    atPlot(guest, 0);
+    const r = await helpWater(guest, 'hp-0');
+    expect(r.ok).toBe(true);
+    expect(await acornsOf(g)).toBe(12);
+    await until(() => owner.farms.at(-1)?.plots[0]?.waterCount === 1);
+    // 나머지 일은 허용해도 주인만
+    await giveSeeds(g, 2);
+    atPlot(guest, 1);
+    expect((await plant(guest, 'hp-1')).ok).toBe(false);
+    expect((await water(guest, 'hp-0')).ok).toBe(false);
+    expect((await harvest(guest, 'hp-0')).ok).toBe(false);
+    expect((await build(guest)).ok).toBe(false);
+  });
+
+  it('멀리 있거나 빈 칸이거나 집 밖(마을)이면 거절한다. 주인은 도움 물 주기로 보상을 못 받는다', async () => {
+    const { owner, guest } = await setup('도움조건', true);
+    const g = guest.member.userId;
+    standAt(guest, 0, 2); // 방 안, 밭에서 멀다
+    expect((await helpWater(guest, 'hp-0')).ok).toBe(false);
+    atPlot(guest, 1);
+    expect((await helpWater(guest, 'hp-1')).ok).toBe(false);
+    expect(await acornsOf(g)).toBe(10);
+    atPlot(owner, 0);
+    const o = owner.member.userId;
+    const ob = await acornsOf(o);
+    expect((await helpWater(owner, 'hp-0')).ok).toBe(false);
+    expect(await acornsOf(o)).toBe(ob);
+    const villager = await join(await newMember('마을도우미'));
+    const n = villager.results2.length;
+    villager.room.send(MESSAGE.HOME_PLOT_HELP_WATER, { requestId: rid(), plotId: 'hp-0' });
+    await until(() => villager.results2.length > n);
+    expect(villager.results2.at(-1)!.ok).toBe(false);
+  });
+});
