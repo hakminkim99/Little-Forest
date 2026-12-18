@@ -307,6 +307,8 @@ function ControlsHelp() {
           <span>
             <kbd>1</kbd> 복숭아 · <kbd>2</kbd> 레몬
           </span>
+          {/* 업데이트 20-B: 물약·주먹밥·숫돌은 가방에서 (먹기/쓰기 버튼) */}
+          <span>가방에서 물약·숫돌 쓰기</span>
           <span>
             <kbd>3</kbd>~<kbd>7</kbd> 감정 표현
           </span>
