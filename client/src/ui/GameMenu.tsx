@@ -99,6 +99,9 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
               <kbd>E</kbd> — 숨바꼭질 숲(마을 남서쪽 정자·두리)에서 숨기·찾기·나오기
             </li>
             <li>
+              🎉 마을 이벤트(주말 낚시 대회 · 매달 첫 주 꽃 축제) — 위쪽 안내 띠를 눌러 점수와 선물을 확인하고 🎁 받기
+            </li>
+            <li>
               <kbd>E</kbd> — 내 집 발코니 뒤 난간 앞에서 🎨 꾸미기(울타리 색·가구·밭 늘리기·친구 물 주기 허용), 친구 집에서는 허용된 밭에 물 주기
             </li>
             <li>

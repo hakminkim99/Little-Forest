@@ -36,10 +36,13 @@ describe('충돌체 모양', () => {
       { itemId: 'mushroom_lamp', x: 1, z: 0 },
       { itemId: 'pinwheel', x: 2, z: 0 },
       { itemId: 'wood_crate', x: 3, z: 0 },
+      // 업데이트 21-B: 이벤트 한정 장식
+      { itemId: 'fishing_flag', x: 4, z: 0 },
+      { itemId: 'flower_arch', x: 5, z: 0 },
     ]);
-    expect(list.map((c) => (c.type === 'circle' ? c.r : 0))).toEqual([0.35, 0.3, 0.25, 0.45]);
+    expect(list.map((c) => (c.type === 'circle' ? c.r : 0))).toEqual([0.35, 0.3, 0.25, 0.45, 0.2, 0.4]);
     expect(list.every((c) => c.tag === 'decor')).toBe(true);
-    expect(Object.keys(DECORATION_COLLIDER_RADIUS).sort()).toEqual(['flower_pot', 'mushroom_lamp', 'pinwheel', 'wood_crate']);
+    expect(Object.keys(DECORATION_COLLIDER_RADIUS).sort()).toEqual(['fishing_flag', 'flower_arch', 'flower_pot', 'mushroom_lamp', 'pinwheel', 'wood_crate']);
   });
   it('withDynamicColliders 는 마을 기본 충돌체에 더한다', () => {
     const extra = villagerColliders([{ x: 0, z: 0 }]);

@@ -9,6 +9,7 @@ import { HouseInterior, INTERIOR_BACKDROP } from './world/interior/HouseInterior
 import { HomeEditPreview } from './homeEdit/HomeEditPreview';
 import { useHiddenFurnitureId } from './homeEdit/homeEditStore';
 import { PlacedDecorations } from './world/props/PlacedDecorations';
+import { EventDecor } from './world/props/EventDecor';
 import { CameraRig } from './camera/CameraRig';
 import { LocalPlayer } from './player/LocalPlayer';
 import { RemotePlayers } from './player/RemotePlayers';
@@ -91,6 +92,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
         <Smithy />
         {/* 업데이트 10: 모닥불 부엌 */}
         <Kitchen />
+        {/* 업데이트 21-B: 마을 이벤트가 열려 있는 동안 광장 가장자리 깃발·꽃 */}
+        <EventDecor />
       </group>
       {/* 업데이트 10: 비·눈 (마을·모험의 숲에서만, 숲의 시계로 정한 날씨) */}
       <Weather />

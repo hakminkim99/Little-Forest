@@ -44,6 +44,7 @@ export * from './data/combat';
 export * from './data/equipment';
 export * from './data/consumables';
 export * from './data/dailyQuests';
+export * from './data/events';
 export * from './data/gameTime';
 export * from './data/cooking';
 export * from './data/collectionRewards';

@@ -419,6 +419,8 @@ export const MESSAGE = {
   HIDE_UNHIDE: 'hideUnhide',
   /** 업데이트 20-C: 술래가 숨는 자리를 찾아보기 (HideSpotMessage) */
   HIDE_SEARCH: 'hideSearch',
+  /** 업데이트 21-B: 마을 이벤트 단계 보상 받기 (EventClaimMessage: 단계 번호만 — 이벤트·점수·보상은 서버가 정한다) */
+  EVENT_CLAIM: 'eventClaim',
   /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
@@ -908,6 +910,10 @@ export const EVENT = {
   HIDE_DURI: 'hideDuri',
   /** 같은 숲 안에서 내 자리가 서버 쪽에서 바뀜 (숨기·나오기·정자로 돌아오기) — 내 화면의 예측 이동을 새 자리로 맞춘다 */
   HIDE_POSE: 'hidePose',
+  /** 업데이트 21-B: 지금 열린 마을 이벤트와 내 진행 (VillageEventEvent) — 입장할 때·점수가 오를 때·열리고 닫힐 때, 그 사람의 모든 창에 */
+  VILLAGE_EVENT: 'villageEvent',
+  /** 업데이트 21-B: 이벤트 단계 보상 받기 결과 (EventResultEvent) — 요청한 사람에게만 */
+  EVENT_RESULT: 'eventResult',
   /** 업데이트 18: 마을 게시판 쪽지 목록 (BoardStateEvent) — 입장할 때 나에게, 바뀌면 마을 모두에게 */
   BOARD_STATE: 'boardState',
   /** 업데이트 18: 게시판 쓰기 결과 (BoardResultEvent) — 요청한 사람에게만 */
@@ -1038,6 +1044,38 @@ export interface QuestStateEvent {
 export type QuestResultEvent =
   | { ok: true; action: 'start' | 'claim'; questId: QuestId; reward?: number; message: string }
   | { ok: false; action: 'start' | 'claim'; code: string; message: string };
+
+/** C→S 마을 이벤트 단계 보상 받기 */
+export interface EventClaimMessage {
+  stage: number;
+}
+
+/** 지금 열린 마을 이벤트와 내 진행 (나에게만) */
+export interface VillageEventState {
+  id: string;
+  /** 이번 회차 키 */
+  period: string;
+  /** 끝나는 시각 (epoch ms, 서버 시계) */
+  endsAt: number;
+  /** 이번 회차에 모은 점수 */
+  points: number;
+  /** 오늘 올린 점수 (하루 한도 확인용 표시) */
+  dayPoints: number;
+  /** 지금까지 받은 단계 (0~3) */
+  claimedStage: number;
+}
+
+/** S→C 지금 열린 이벤트 (없으면 null) */
+export interface VillageEventEvent {
+  event: VillageEventState | null;
+  /** 서버 시계 (epoch ms) — 클라가 남은 시간을 서버 시계 기준으로 계산하는 데 쓴다 */
+  serverNow: number;
+}
+
+/** S→C 이벤트 보상 받기 결과 */
+export type EventResultEvent =
+  | { ok: true; stage: number; acorns: number; decoration: string | null; duplicate: boolean; message: string }
+  | { ok: false; stage: number; code: string; message: string };
 
 /** S→C 오늘의 부탁 (게시판 4명 + 각자의 내 진행) */
 export interface DailyStateEvent {

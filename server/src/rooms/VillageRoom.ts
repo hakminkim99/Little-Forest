@@ -107,6 +107,7 @@ import {
   type SocialEvent,
   type QuestResultEvent,
   type DailyResultEvent,
+  type EventResultEvent,
   type ShopResultEvent,
   type ShopStateEvent,
   type SpaceResultEvent,
@@ -179,6 +180,8 @@ import { CollectionSystem } from './systems/collectionSystem';
 import { ChatRateLimiter, SocialHistory } from './systems/socialSystem';
 import type { FriendsRepo } from '../db/friendsRepo';
 import type { HideSeekRepo } from '../db/hideSeekRepo';
+import type { EventRepo } from '../db/eventRepo';
+import { EventSystem } from './systems/eventSystem';
 import { HideSeekSystem } from './systems/hideSeekSystem';
 import { FriendsSystem } from './systems/friendsSystem';
 import { HomeInviteSystem, type HomeInvite } from './systems/homeInviteSystem';
@@ -220,6 +223,8 @@ const HomePlotSchema = z.object({ requestId: z.string().uuid(), plotId: z.string
 const HomeFenceSchema = z.object({ colorId: z.string().min(1).max(16) });
 const HomeItemSchema = z.object({ requestId: z.string().uuid(), slot: z.number().int().min(0).max(20), kind: z.string().min(1).max(16).nullable() });
 const HomeHelpSchema = z.object({ enabled: z.boolean() });
+// 업데이트 21-B: 마을 이벤트 단계 보상 — 단계 번호만 (이벤트·점수·보상은 서버가 정한다)
+const EventClaimSchema = z.object({ stage: z.number().int().min(1).max(3) });
 const HomePlotPlantSchema = z.object({ requestId: z.string().uuid(), plotId: z.string().min(1).max(8), seedId: z.string().min(1).max(40) });
 const PetRenameSchema = z.object({ kind: z.string().min(1).max(20), name: z.string().max(40) });
 const ShopTradeSchema = z.object({
@@ -378,6 +383,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static friendsRepo: FriendsRepo | null = null;
   /** 업데이트 20-C: 숨바꼭질 보상 (없으면 보상 없이 놀기만 된다) */
   static hideSeekRepo: HideSeekRepo | null = null;
+  /** 업데이트 21-B: 마을 이벤트 (없으면 이벤트가 열리지 않는다) */
+  static eventRepo: EventRepo | null = null;
+  /** 업데이트 21-B: 이벤트를 판정하는 서버 시계 (테스트에서 바꿈) */
+  static eventClock: () => number = () => Date.now();
   /** 숨바꼭질 단계 시간 (테스트에서 짧게 바꿀 수 있음. 비우면 기본값) */
   static hideSeekTimings: HideTimings | undefined = undefined;
   /** 낚시 입질·텃밭 자라는 시간 (테스트에서 짧게 바꿀 수 있음) */
@@ -454,6 +463,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private quests: QuestSystem | null = null;
   /** 업데이트 8-2: 오늘의 부탁 (dailyQuestRepo 가 없으면 null) */
   private daily: DailyQuestSystem | null = null;
+  private events: EventSystem | null = null;
   private pets: PetSystem | null = null;
   private petCare: PetCareSystem | null = null;
   private petTreasure: PetTreasureSystem | null = null;
@@ -748,6 +758,12 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!this.homeFarm) return this.sendFarmOff(client);
       void this.homeFarm.expand(client, player, requestId).catch((e) => console.error('[homeFarm]', e));
     }),
+    [MESSAGE.EVENT_CLAIM]: validate(EventClaimSchema, (client: Client, { stage }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.events) return client.send(EVENT.EVENT_RESULT, { ok: false, stage, code: 'not_open', message: '지금은 열려 있는 이벤트가 없어요.' } satisfies EventResultEvent);
+      void this.events.claim(client, player.userId, stage).catch((e) => console.error('[event]', e));
+    }),
     [MESSAGE.HOME_HELP_SET]: validate(HomeHelpSchema, (client: Client, { enabled }) => {
       const player = this.authedPlayer(client as VillageClient);
       if (!player) return;
@@ -971,7 +987,21 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
       sendProgress: (userId, progress) => this.sendProgress(userId, progress),
       afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
+      onEventActivity: (userId, activity) => this.events?.addPoints(userId, activity),
+      eventLine: () => this.events?.current()?.event.villagerLine ?? null,
     });
+    if (VillageRoom.eventRepo) {
+      this.events = new EventSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.eventRepo,
+        now: () => VillageRoom.eventClock(),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        userIds: () => [...this.state.players.values()].filter((p) => p.connected).map((p) => p.userId),
+      });
+      // 이벤트가 열리고 닫히는 때를 접속자에게 알리고, 바뀐 점수를 저장
+      this.clock.setInterval(() => this.events?.tick(), 30_000);
+    }
     if (VillageRoom.questRepo) {
       this.quests = new QuestSystem({
         villageId: this.villageId,
@@ -1280,6 +1310,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (this.quests) void this.quests.sendState(client, userId);
     // 업데이트 8-2: 오늘의 부탁 게시판과 내 진행 (나에게만)
     if (this.daily) void this.daily.sendState(userId);
+    // 업데이트 21-B: 지금 열린 마을 이벤트와 내 진행 (나에게만)
+    if (this.events) void this.events.sendState(userId).catch((e) => console.error('[event]', e));
     // 업데이트 6-1A: 내 반려동물 (나에게만)
     if (this.pets) void this.pets.sendState(client, userId);
     // 업데이트 10: 받은 도감 보상·이름표 칭호 (나에게만 상태, 칭호는 모두에게)
@@ -1368,6 +1400,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 채집 장소 상태는 메모리에만 있다 (다음에 방이 열리면 모두 다시 나와 있다)
     this.activities?.dispose();
     this.hide?.dispose();
+    await this.events?.dispose().catch((e) => console.error('[event]', e));
     console.log(`[village ${this.villageId}] 방 닫힘 (${this.roomId})`);
   }
 
@@ -1411,6 +1444,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 앉아 있던 자리를 비운다 (다른 창이 넘겨받는 경우에도 — 넘겨받는 쪽은 서서 시작한다)
     this.furniture.release(sessionId, player);
     this.state.players.delete(sessionId);
+    // 이 사람의 마지막 창이 닫혔으면 이벤트 점수를 저장해 둔다 (다른 창이 남아 있으면 그대로)
+    if (![...this.state.players.values()].some((p) => p.userId === player.userId)) this.events?.release(player.userId);
     if (isHideSeekSpace(player.space)) this.hide.onLeave(sessionId);
     this.movement.remove(sessionId);
     this.emoteTimers.get(sessionId)?.clear();

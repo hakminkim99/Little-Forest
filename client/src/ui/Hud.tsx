@@ -32,6 +32,7 @@ import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
 import { PetBar } from './PetBar';
 import { BalconyDecoPanel } from './BalconyDecoPanel';
+import { VillageEventBanner, VillageEventPanel } from './VillageEventUi';
 import { HideSeekBanner, HideSeekLobby, HideSeekOverlay } from './HideSeekUi';
 import { CURRENCY } from '@little-forest/shared';
 import { GiftPanel, ReceivedGifts } from './GiftPanel';
@@ -157,6 +158,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <div className="hud-top-center">
         {/* 업데이트 20-C: 숨바꼭질 단계 안내 (숨바꼭질 숲 안에서만) */}
         <HideSeekBanner />
+        <VillageEventBanner />
         {/* 업데이트 17: 보스와 싸우는 동안 보스 체력바 */}
         <BossBar />
         <GuestVisitBanner />
@@ -169,6 +171,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <ActivityUi />
       {/* 업데이트 20-C: 숨바꼭질 대기 정자 패널 · 화면 가리기 · 결과 */}
       <HideSeekLobby />
+      <VillageEventPanel />
       <HideSeekOverlay />
 
       <div className="hud-bottom">

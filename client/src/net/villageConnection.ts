@@ -114,6 +114,8 @@ import {
   type SmithResultEvent,
   type SmithStateEvent,
   type HideStateEvent,
+  type EventResultEvent,
+  type VillageEventEvent,
   type HideResultEvent,
   type HideFoundEvent,
   type HideMissEvent,
@@ -141,6 +143,7 @@ import { isSpaceTransitioning, receiveSpaceResult, runSpaceTransition } from '..
 import { clearFurniturePending } from '../game/interaction/furniturePending';
 import { HOME_REQUEST_TIMEOUT_MS, useHomeStore } from './homeStore';
 import { useHomeFarmStore } from '../game/homeFarm/homeFarmStore';
+import { useEventStore } from '../game/event/eventStore';
 import { useGuestHomeStore } from './guestHomeStore';
 import { inviteFailText, useHomeInviteStore } from './homeInviteStore';
 import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
@@ -492,6 +495,10 @@ export class VillageConnection {
   homeExpand(): boolean {
     return this.sendIfConnected(MESSAGE.HOME_BALCONY_EXPAND, { requestId: crypto.randomUUID() });
   }
+  /** 업데이트 21-B: 마을 이벤트 단계 보상 받기 (단계 번호만 — 이벤트·점수·보상은 서버가 정한다) */
+  eventClaim(stage: number): boolean {
+    return this.sendIfConnected(MESSAGE.EVENT_CLAIM, { stage });
+  }
   homeHelpSet(enabled: boolean): boolean {
     return this.sendIfConnected(MESSAGE.HOME_HELP_SET, { enabled });
   }
@@ -769,6 +776,7 @@ export class VillageConnection {
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
     useHomeFarmStore.getState().reset();
+    useEventStore.getState().reset();
     useHomeInviteStore.getState().reset();
     useHomeEditStore.getState().reset();
   }
@@ -969,6 +977,15 @@ export class VillageConnection {
     // 업데이트 6-1C: 같은 공간의 반려동물 반응 (모두에게)
     room.onMessage(EVENT.PET_REACTION, (event: PetReactionEvent) => {
       usePetReactionStore.getState().receive(event);
+    });
+    // ── 업데이트 21-B: 마을 이벤트 (서버가 나에게만 보낸 값 — 점수·단계는 서버가 정한 그대로) ──
+    room.onMessage(EVENT.VILLAGE_EVENT, (event: VillageEventEvent) => {
+      useEventStore.getState().receive(event);
+    });
+    room.onMessage(EVENT.EVENT_RESULT, (event: EventResultEvent) => {
+      useEventStore.getState().receiveResult(event);
+      useSocialStore.getState().toast(event.message);
+      if (event.ok) playSfx('treasure');
     });
     // ── 업데이트 20-C: 숨바꼭질 (서버가 나에게만 보낸 값 — 다른 사람의 숨은 자리는 없다) ──
     room.onMessage(EVENT.HIDE_STATE, (event: HideStateEvent) => {

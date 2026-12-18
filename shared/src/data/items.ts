@@ -94,6 +94,9 @@ export const DECORATIONS = [
   { id: 'mushroom_lamp', name: '버섯 램프', emoji: '🍄', description: '밤이 되면 은은하게 빛날 것 같은 버섯 모양 등.' },
   { id: 'pinwheel', name: '바람개비', emoji: '🎐', description: '바람이 불면 빙글빙글 도는 바람개비.' },
   { id: 'wood_crate', name: '나무 상자', emoji: '📦', description: '무엇이든 담을 수 있는 튼튼한 나무 상자.' },
+  // 업데이트 21-B: 마을 이벤트 한정 장식 (이벤트 보상으로만 받는다)
+  { id: 'fishing_flag', name: '낚시 깃발', emoji: '🎏', description: '주말 낚시 대회 선물. 바람에 나부끼는 알록달록 깃발.' },
+  { id: 'flower_arch', name: '꽃 아치', emoji: '🌸', description: '꽃 축제 선물. 꽃으로 예쁘게 엮은 둥근 아치.' },
 ] as const satisfies readonly DecorationDef[];
 export type DecorationId = (typeof DECORATIONS)[number]['id'];
 

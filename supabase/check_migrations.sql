@@ -87,6 +87,9 @@ from (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_hide_seek_reward')),
     (30, '20270106000000_balcony_deco.sql', '표 home_balcony_items (발코니 가구) · 함수 lf_home_plot_water_help',
      to_regclass('public.home_balcony_items') is not null
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_water_help'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_water_help')),
+    (31, '20270107000000_village_events.sql', '표 event_progress (마을 이벤트) · 함수 lf_event_reward',
+     to_regclass('public.event_progress') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_event_reward'))
 ) as t(n, migration, what, ok)
 order by t.n;
