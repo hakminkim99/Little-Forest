@@ -1,7 +1,8 @@
 /**
  * 포근이의 도토리 상점 (Stage 5-3) — 상품·가격의 한 곳.
  *
- * 상품 수: 전체 상품 35개 = 채집물·요리 판매 상품 22개(SELL_PRICES) + 개인 집 가구 구매 상품 13개(FURNITURE_PRICES).
+ * 상품 수: 전체 상품 38개 = 채집물·요리 판매 상품 25개(SELL_PRICES) + 개인 집 가구 구매 상품 13개(FURNITURE_PRICES).
+ * (업데이트 20-B: 새 요리 3종 판매가 추가 → 25개. 도토리 실용품 9개는 ACORN_GOODS_PRICES, 따로 센다)
  * (사과·산딸기·튤립·데이지·코스모스 판매는 20261218000000_shop_sell_fruit_flowers.sql,
  *  광석 6종 판매는 20261220000000_shop_sell_ores.sql, 요리 8종 판매는 20261229000000_cooking_collection_titles.sql 에서 추가)
  *
@@ -44,6 +45,12 @@ export const SELL_PRICES = {
   lemonade: 12,
   fruit_punch: 18,
   forest_bento: 40,
+  // 업데이트 20-B: 새 요리 3종. 판매가는 재료값 합(채집물은 판매가, 사는 재료는 구매가)보다 낮다 → 사서 만들어 팔아도 도토리가 늘지 않는다.
+  //   salt_mushroom: 버섯 5×2 + 소금 4 + 나뭇가지 2 = 16 → 14 / apple_bread: 사과 4×2 + 밀가루 5 + 나뭇가지 2 = 15 → 14
+  //   berry_cake: 산딸기 2×3 + 밀가루 5 + 설탕 6 = 17 → 16
+  salt_mushroom: 14,
+  apple_bread: 14,
+  berry_cake: 16,
 } as const satisfies Partial<Record<CollectibleId, number>>;
 export type SellableItemId = keyof typeof SELL_PRICES;
 export const SELLABLE_ITEM_IDS = Object.keys(SELL_PRICES) as SellableItemId[];
@@ -86,6 +93,63 @@ export const COIN_SHOP_SHORT_MESSAGE = '은색 동전이 조금 모자라요';
 
 export function isCoinShopItemId(v: unknown): v is CoinShopItemId {
   return typeof v === 'string' && Object.hasOwn(COIN_SHOP_PRICES, v);
+}
+
+/**
+ * 업데이트 20-B: 포근이의 도토리 실용품 — 도토리로 사는 쓸모 있는 물건 (개당 도토리).
+ * 은색 동전 잡화점(복숭아·레몬)과 역할이 겹치지만 "편한 대신 조금 비싸고 조금 덜 찬다" — 은색 동전 쪽이 더 효율적이다.
+ * - 사는 물건은 되팔 수 없다 (SELL_PRICES 에 없다) → 사서 되팔아 도토리가 느는 구멍이 없다.
+ * - 이 표와 DB 의 public.acorn_goods (supabase/migrations/20270104000000_acorn_goods.sql)는 정확히 같아야 한다 (테스트로 확인).
+ * - 클라이언트는 상품 id·수량·요청 id 만 보낸다 (GOODS_BUY). 가격·합계·한도는 서버와 DB 가 정한다.
+ */
+export type AcornGoodsCategory = 'monster' | 'farm' | 'cook';
+
+export interface AcornGoodsDef {
+  /** 상품 id (DB acorn_goods.item_id). 꽃씨 꾸러미처럼 가방에 들어가는 아이템과 다를 수 있다 */
+  id: string;
+  category: AcornGoodsCategory;
+  /** 개당 도토리 */
+  price: number;
+  /** 하루에 살 수 있는 개수 (없으면 한도 없음 — 한 번에 SHOP_MAX_BUY 개까지만) */
+  dailyMax?: number;
+  /** 사면 가방에 들어오는 것 (한 개당) */
+  grant: { itemId: CollectibleId; quantity: number };
+}
+
+export const ACORN_GOODS: readonly AcornGoodsDef[] = [
+  { id: 'potion_hp', category: 'monster', price: 15, grant: { itemId: 'potion_hp', quantity: 1 } },
+  { id: 'potion_mp', category: 'monster', price: 15, grant: { itemId: 'potion_mp', quantity: 1 } },
+  { id: 'rice_ball', category: 'monster', price: 25, grant: { itemId: 'rice_ball', quantity: 1 } },
+  { id: 'whetstone', category: 'monster', price: 40, dailyMax: 3, grant: { itemId: 'whetstone', quantity: 1 } },
+  { id: 'fertilizer', category: 'farm', price: 12, grant: { itemId: 'fertilizer', quantity: 1 } },
+  { id: 'flower_seed_pack', category: 'farm', price: 9, grant: { itemId: 'flower_seed', quantity: 3 } },
+  { id: 'salt', category: 'cook', price: 4, grant: { itemId: 'salt', quantity: 1 } },
+  { id: 'flour', category: 'cook', price: 5, grant: { itemId: 'flour', quantity: 1 } },
+  { id: 'sugar', category: 'cook', price: 6, grant: { itemId: 'sugar', quantity: 1 } },
+];
+
+export const ACORN_GOODS_PRICES: Readonly<Record<string, number>> = Object.fromEntries(ACORN_GOODS.map((g) => [g.id, g.price]));
+export const ACORN_GOODS_DAILY_MAX: Readonly<Record<string, number>> = Object.fromEntries(
+  ACORN_GOODS.filter((g) => g.dailyMax !== undefined).map((g) => [g.id, g.dailyMax as number]),
+);
+export const ACORN_GOODS_IDS: readonly string[] = ACORN_GOODS.map((g) => g.id);
+export const ACORN_GOODS_CATEGORIES: readonly { id: AcornGoodsCategory; label: string; emoji: string }[] = [
+  { id: 'monster', label: '몬스터', emoji: '⚔️' },
+  { id: 'farm', label: '농사', emoji: '🌱' },
+  { id: 'cook', label: '요리', emoji: '🍳' },
+];
+
+export function getAcornGoods(id: unknown): AcornGoodsDef | undefined {
+  return typeof id === 'string' ? ACORN_GOODS.find((g) => g.id === id) : undefined;
+}
+export function isAcornGoodsId(v: unknown): v is string {
+  return getAcornGoods(v) !== undefined;
+}
+
+/** 오늘 이 상품을 더 살 수 있는 개수 (한 번에 SHOP_MAX_BUY 개 한도는 따로). 한도가 없으면 null */
+export function goodsRemainingToday(id: string, boughtToday: number): number | null {
+  const max = ACORN_GOODS_DAILY_MAX[id];
+  return max === undefined ? null : Math.max(0, max - Math.max(0, boughtToday));
 }
 
 /** 포근이와 이만큼 가까워야 상점을 열고 거래할 수 있다 (말 걸기와 같은 거리, 서버가 판단) */

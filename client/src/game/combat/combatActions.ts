@@ -10,11 +10,12 @@ import {
   MP_SHORT_MESSAGE,
   WHIRL,
   eatBlockedReason,
+  isBuffItemId,
   getCollectible,
   isAdventureSpace,
   withJosa,
   type CombatMove,
-  type ConsumableId,
+  type UsableItemId,
 } from '@little-forest/shared';
 import { useProgressStore } from '../../progress/progressStore';
 import { newRequestId } from '../../shop/shopActions';
@@ -79,7 +80,7 @@ let lastEatAt = -Infinity;
 let eatToastAt = -Infinity;
 
 /** 가방에 있는 개수 (서버가 보낸 PLAYER_DATA) */
-export function consumableCount(itemId: ConsumableId): number {
+export function consumableCount(itemId: UsableItemId): number {
   return useProgressStore.getState().progress?.inventory.find((i) => i.itemId === itemId)?.quantity ?? 0;
 }
 
@@ -93,7 +94,7 @@ function eatToast(text: string, now: number) {
  * 회복량·쿨다운·가득 찼는지는 서버가 다시 확인한다. 여기서는 헛된 요청을 줄이고 바로 안내만 한다.
  * fromBag: 가방 창의 "먹기" 버튼 — 가방이 열려 있어도 먹을 수 있다.
  */
-export function tryEat(itemId: ConsumableId, { fromBag = false, now = performance.now() }: { fromBag?: boolean; now?: number } = {}): boolean {
+export function tryEat(itemId: UsableItemId, { fromBag = false, now = performance.now() }: { fromBag?: boolean; now?: number } = {}): boolean {
   const net = useNetworkStore.getState();
   if (!isAdventureSpace(net.selfSpace)) {
     eatToast(EAT_OUTSIDE_MESSAGE, now);
@@ -107,11 +108,11 @@ export function tryEat(itemId: ConsumableId, { fromBag = false, now = performanc
   if (now - lastEatAt < EAT_COOLDOWN_MS - 40) return false;
   const name = getCollectible(itemId)?.name ?? itemId;
   if (consumableCount(itemId) <= 0) {
-    eatToast(`가방에 ${withJosa(name, '이/가')} 없어요. ${itemId === 'peach' || itemId === 'lemon' ? '포근이 잡화점이나 텃밭에서 구할 수 있어요.' : '모닥불 부엌에서 만들 수 있어요.'}`, now);
+    eatToast(`가방에 ${withJosa(name, '이/가')} 없어요. ${itemId === 'peach' || itemId === 'lemon' ? '포근이 잡화점이나 텃밭에서 구할 수 있어요.' : isBuffItemId(itemId) || itemId === 'potion_hp' || itemId === 'potion_mp' || itemId === 'rice_ball' ? '포근이의 실용품 탭에서 살 수 있어요.' : '모닥불 부엌에서 만들 수 있어요.'}`, now);
     return false;
   }
   const self = useCombatStore.getState().self;
-  const full = self ? eatBlockedReason(itemId, self) : null;
+  const full = self && !isBuffItemId(itemId) ? eatBlockedReason(itemId, self) : null;
   if (full) {
     eatToast(full, now);
     return false;

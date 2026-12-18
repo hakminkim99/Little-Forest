@@ -26,4 +26,9 @@ describe('대화 마지막 줄 버튼 (업데이트 13)', () => {
     expect(dialogueEndChoice({ quest: false, daily: null, place: null })).toEqual({ primary: 'thanks', secondary: null });
     expect(dialogueEndChoice({ quest: false, daily: 'progress', place: null })).toEqual({ primary: 'daily', secondary: null });
   });
+  it('두리(숨바꼭질)는 놀러 들어가기가 큰 버튼, 규칙 듣기가 옆 버튼', () => {
+    expect(dialogueEndChoice({ quest: false, daily: null, place: 'hide' })).toEqual({ primary: 'hide', secondary: 'hideRules' });
+    // 받을 부탁이 있는 주민이 아니므로 연속 퀘스트가 있으면 그게 먼저
+    expect(dialogueEndChoice({ quest: true, daily: null, place: 'hide' })).toEqual({ primary: 'quest', secondary: 'hide' });
+  });
 });

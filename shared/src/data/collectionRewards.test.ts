@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { COLLECTION_REWARDS, collectionRewardProgress, getCollectionReward, isCollectionRewardId, titleLabel } from './collectionRewards';
+import { COLLECTION_REWARDS, SPECIAL_TITLES, collectionRewardProgress, getCollectionReward, getTitleDef, isCollectableRewardId, isCollectionRewardId, titleLabel } from './collectionRewards';
 import { COLLECTIBLES, getCollectible } from './items';
+
+describe('업데이트 20-C: 특별 칭호', () => {
+  it('숨바꼭질 꿈나무는 칭호 이름은 있지만 도감 보상 목록에는 없다', () => {
+    expect(SPECIAL_TITLES.map((t) => t.id)).toEqual(['hide_seek_dreamer']);
+    expect(COLLECTION_REWARDS.map((r) => r.id)).not.toContain('hide_seek_dreamer');
+    expect(isCollectionRewardId('hide_seek_dreamer')).toBe(true);
+    expect(isCollectableRewardId('hide_seek_dreamer')).toBe(false);
+    expect(getCollectionReward('hide_seek_dreamer')).toBeUndefined();
+    expect(getTitleDef('hide_seek_dreamer')?.title).toBe('숨바꼭질 꿈나무');
+    expect(titleLabel('hide_seek_dreamer')).toBe('🙈 숨바꼭질 꿈나무');
+  });
+});
 
 describe('업데이트 10: 도감 보상과 칭호', () => {
   it('보상 9개, id 는 겹치지 않고 DB 형식(영문 소문자·숫자·_)에 맞다', () => {
@@ -21,9 +33,10 @@ describe('업데이트 10: 도감 보상과 칭호', () => {
     expect(getCollectionReward('flower_fairy')!.needCount).toBe(5);
     expect(getCollectionReward('pond_friend')!.needCount).toBe(3);
     expect(getCollectionReward('shiny_miner')!.needCount).toBe(6);
-    expect(getCollectionReward('forest_chef')!.needCount).toBe(8);
+    // 업데이트 20-B: 새 요리 3종 → 요리 11종
+    expect(getCollectionReward('forest_chef')!.needCount).toBe(11);
     expect(getCollectionReward('forest_legend')!.needCount).toBe(COLLECTIBLES.length);
-    expect(COLLECTIBLES.length).toBe(36);
+    expect(COLLECTIBLES.length).toBe(47);
     for (const r of COLLECTION_REWARDS) if (r.items) expect(r.items.length, r.id).toBe(r.needCount);
   });
 

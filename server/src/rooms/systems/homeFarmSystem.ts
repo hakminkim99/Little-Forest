@@ -1,0 +1,339 @@
+/**
+ * 업데이트 20-A: 집 발코니 개인 밭 (서버 권한).
+ *
+ * - 밭 상태는 DB(home_plots)가 정답이고, 여기서는 "지금 집에 들어와 있는 주인의 밭" 을 메모리에 들고 있다가
+ *   그 집 안에 있는 사람(주인·손님)에게만 HOME_FARM 으로 보낸다. 방 상태(schema)에는 넣지 않는다 → 다른 공간·마을에는 가지 않는다.
+ * - 만들기·심기·물 주기·거두기는 집 주인이 자기 집 안에 있을 때만. 손님은 구경만 (요청이 와도 거절).
+ * - 클라가 보내는 것은 요청 id·칸·씨앗 id 뿐이다. 작물(GARDEN_CROPS)·보상(harvestReward)·가격·성장 시간은 서버가 정한다.
+ * - 도토리·씨앗·작물이 바뀌는 일은 DB 함수 한 번(한 트랜잭션)으로, 같은 요청 id 는 한 번만 처리된다.
+ * 마을 공용 텃밭(activities.garden)과 규칙 표는 같이 쓰지만 상태는 완전히 따로다.
+ */
+import type { Client } from '@colyseus/core';
+import {
+  BALCONY_BUILD_COST,
+  EVENT,
+  GARDEN_CROPS,
+  HOME_GROW_MS,
+  HOME_PLOT_REACH,
+  getCollectible,
+  getHomePlot,
+  harvestReward,
+  homePlotPoint,
+  isGardenSeed,
+  type ActivityResultEvent,
+  type GardenSeedId,
+  type HomeFarmEvent,
+  type HomePlot,
+  type PlayerProgress,
+  type PlayerAction,
+} from '@little-forest/shared';
+import type { HomeFarmRepo } from '../../db/homeFarmRepo';
+import type { PlayerState } from '../schema/VillageState';
+import { describeReward } from './activities';
+
+export interface HomeFarmHost {
+  repo: HomeFarmRepo;
+  now(): number;
+  random(): number;
+  isFainted(sessionId: string): boolean;
+  /** 이 사람이 "자기" 개인 집 안에 있으면 그 공간 id, 아니면 null (서버가 등록한 집·배치와 맞을 때만) */
+  ownHomeSpace(player: PlayerState): string | null;
+  /** 발코니를 열면 안 되는 이유 (가구가 유리문 앞을 막음 등). 없으면 null */
+  balconyBlocked(userId: string): string | null;
+  /** 발코니가 열렸다 → 서버 실내·배치를 새로 만들고 주인 화면에 알린다 */
+  onBalconyBuilt(userId: string): void;
+  sendTo(sessionId: string, type: string, payload: unknown): void;
+  /** 이 공간 안에 있는 사람 모두에게 (주인·손님) */
+  sendToSpace(space: string, type: string, payload: unknown): void;
+  sendProgress(userId: string, progress: PlayerProgress): void;
+  setAction(sessionId: string, player: PlayerState, action: PlayerAction | '', ms: number): void;
+}
+
+interface Farm {
+  space: string;
+  balconyBuilt: boolean;
+  plots: Map<string, HomePlot>;
+}
+
+/** 같은 사람의 요청 사이 최소 간격 */
+export const HOME_FARM_COOLDOWN_MS = 500;
+/** 칸에 손이 닿는 거리 (화면 위치가 조금 앞서 있을 수 있어 여유) */
+const REACH_SLACK = 0.5;
+
+const ERRORS: Record<string, string> = {
+  no_home: '내 집 정보를 찾을 수 없어요.',
+  already_built: '이미 발코니를 만들었어요.',
+  not_enough: `도토리가 모자라요. 발코니를 만들려면 🌰 ${BALCONY_BUILD_COST}개가 필요해요.`,
+  no_balcony: '발코니를 먼저 만들어 주세요.',
+  occupied: '이미 심어 둔 칸이에요.',
+  no_seed: '그 씨앗이 가방에 없어요.',
+  empty: '빈 칸이에요.',
+  not_thirsty: '지금은 물이 충분해요. 조금 기다리면 자라요.',
+  not_ready: '아직 다 자라지 않았어요.',
+  request_conflict: '이미 다른 요청에 쓴 id 예요. 다시 시도해 주세요.',
+  bad_request: '요청이 올바르지 않아요.',
+  bad_reward: '보상을 확인하지 못했어요.',
+  not_growing: '물을 준 뒤 자라는 중인 칸에만 비료를 줄 수 있어요.',
+  already_fertilized: '이 칸에는 이미 비료를 줬어요.',
+  no_fertilizer: '가방에 비료가 없어요. 포근이에게서 살 수 있어요.',
+};
+
+const HARVEST_CHEER: Record<GardenSeedId, string> = {
+  flower_seed: '해바라기가 활짝!',
+  peach_seed: '복숭아가 주렁주렁! 🍑',
+  lemon_seed: '노란 레몬이 데굴데굴! 🍋',
+};
+
+export class HomeFarmSystem {
+  /** 집 주인 userId → 지금 열려 있는 그 집의 밭 */
+  private farms = new Map<string, Farm>();
+  private busy = new Set<string>();
+  private lastAt = new Map<string, number>();
+
+  constructor(private host: HomeFarmHost) {}
+
+  /** 주인이 집에 들어왔을 때: DB 에서 밭을 읽어 둔다. 못 읽으면 빈 밭(발코니 여부는 집 정보 값)으로 시작 */
+  async load(userId: string, space: string, balconyBuilt: boolean): Promise<void> {
+    let farm: Farm = { space, balconyBuilt, plots: new Map() };
+    try {
+      const r = await this.host.repo.plots(userId, this.host.now());
+      if (r.ok) farm = { space, balconyBuilt: r.balconyBuilt, plots: new Map(r.plots.map((p) => [p.plotId, p])) };
+      else console.error(`[homeFarm] 밭 읽기 거절 (${userId}): ${r.code}`);
+    } catch (e) {
+      console.error('[homeFarm] 밭 읽기 실패:', e);
+    }
+    this.farms.set(userId, farm);
+  }
+
+  /** 주인이 집에서 나갔다 */
+  release(userId: string): void {
+    this.farms.delete(userId);
+    this.lastAt.delete(userId);
+  }
+
+  /** 지금 이 집 밭 (테스트·진단용) */
+  farmOf(userId: string): Readonly<Farm> | null {
+    return this.farms.get(userId) ?? null;
+  }
+
+  private snapshot(farm: Farm): HomeFarmEvent {
+    return {
+      space: farm.space,
+      balconyBuilt: farm.balconyBuilt,
+      plots: [...farm.plots.values()].sort((a, b) => a.plotId.localeCompare(b.plotId)).map((p) => ({ ...p })),
+      serverNow: this.host.now(),
+    };
+  }
+
+  /** 이 연결에만 (집에 막 들어온 주인·손님) */
+  sendTo(sessionId: string, ownerUserId: string): void {
+    const farm = this.farms.get(ownerUserId);
+    if (farm) this.host.sendTo(sessionId, EVENT.HOME_FARM, this.snapshot(farm));
+  }
+
+  private broadcast(farm: Farm): void {
+    this.host.sendToSpace(farm.space, EVENT.HOME_FARM, this.snapshot(farm));
+  }
+
+  // ───────────── 공통 검사 ─────────────
+
+  private ok(client: Client, message: string, extra: Partial<ActivityResultEvent> = {}): void {
+    client.send(EVENT.ACTIVITY_RESULT, { kind: 'garden', ok: true, message, ...extra } satisfies ActivityResultEvent);
+  }
+
+  private no(client: Client, message: string): void {
+    client.send(EVENT.ACTIVITY_RESULT, { kind: 'garden', ok: false, message } satisfies ActivityResultEvent);
+  }
+
+  private fail(client: Client, code: string): void {
+    this.no(client, ERRORS[code] ?? '지금은 할 수 없어요.');
+  }
+
+  /** 주인이 자기 집 안에서 할 수 있는 상태인지. 통과하면 그 집 밭, 아니면 null (안내는 이미 보냈다) */
+  private guard(client: Client, player: PlayerState): Farm | null {
+    const space = this.host.ownHomeSpace(player);
+    const farm = this.farms.get(player.userId);
+    if (!space || !farm || farm.space !== space) {
+      this.no(client, '내 집 발코니에서만 할 수 있어요. 친구 집의 밭은 구경만 할 수 있어요.');
+      return null;
+    }
+    if (player.hp <= 0 || this.host.isFainted(client.sessionId)) {
+      this.no(client, '기절한 동안에는 할 수 없어요.');
+      return null;
+    }
+    if (player.furnitureAction || (player.action && player.action !== '')) {
+      this.no(client, '하던 일을 먼저 마쳐 주세요.');
+      return null;
+    }
+    const now = this.host.now();
+    if (now - (this.lastAt.get(player.userId) ?? -Infinity) < HOME_FARM_COOLDOWN_MS) {
+      this.no(client, '조금만 천천히 해 주세요.');
+      return null;
+    }
+    return farm;
+  }
+
+  private begin(userId: string): boolean {
+    if (this.busy.has(userId)) return false;
+    this.busy.add(userId);
+    this.lastAt.set(userId, this.host.now());
+    return true;
+  }
+
+  // ───────────── 발코니 만들기 ─────────────
+
+  async build(client: Client, player: PlayerState, requestId: string): Promise<void> {
+    const farm = this.guard(client, player);
+    if (!farm) return;
+    if (farm.balconyBuilt) return this.fail(client, 'already_built');
+    const blocked = this.host.balconyBlocked(player.userId);
+    if (blocked) return this.no(client, blocked);
+    if (!this.begin(player.userId)) return;
+    try {
+      const r = await this.host.repo.buildBalcony(player.userId, requestId, BALCONY_BUILD_COST);
+      if (!r.ok) return this.fail(client, r.code);
+      this.host.sendProgress(player.userId, r.progress);
+      // 집을 나갔다 오는 동안 사라졌을 수 있다 (DB 에는 저장됐으니 다음 입장 때 열려 있다)
+      const now = this.farms.get(player.userId);
+      if (!now) return;
+      now.balconyBuilt = true;
+      this.host.onBalconyBuilt(player.userId);
+      this.broadcast(now);
+      this.ok(client, '발코니가 완성됐어요! 🌱 유리문을 열고 나가 씨앗을 심어 보세요.');
+    } catch (e) {
+      console.error('[homeFarm] 발코니 만들기 실패:', e);
+      this.no(client, '발코니를 저장하지 못했어요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.busy.delete(player.userId);
+    }
+  }
+
+  // ───────────── 밭 ─────────────
+
+  /** 칸·거리 검사까지 통과한 칸 정의 */
+  private plotGuard(client: Client, player: PlayerState, plotId: string): { farm: Farm; x: number; z: number } | null {
+    const def = getHomePlot(plotId);
+    if (!def) {
+      this.no(client, '밭 칸을 찾을 수 없어요.');
+      return null;
+    }
+    const farm = this.guard(client, player);
+    if (!farm) return null;
+    if (!farm.balconyBuilt) {
+      this.fail(client, 'no_balcony');
+      return null;
+    }
+    const at = homePlotPoint(def);
+    if (Math.hypot(player.x - at.x, player.z - at.z) > HOME_PLOT_REACH + REACH_SLACK) {
+      this.no(client, '밭에 조금 더 가까이 가 주세요.');
+      return null;
+    }
+    return { farm, x: at.x, z: at.z };
+  }
+
+  async plant(client: Client, player: PlayerState, msg: { requestId: string; plotId: string; seedId: string }): Promise<void> {
+    if (!isGardenSeed(msg.seedId)) return this.no(client, '밭에 심을 수 없는 거예요.');
+    const g = this.plotGuard(client, player, msg.plotId);
+    if (!g) return;
+    if (g.farm.plots.has(msg.plotId)) return this.fail(client, 'occupied');
+    if (!this.begin(player.userId)) return;
+    try {
+      const seed = msg.seedId as GardenSeedId;
+      player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
+      this.host.setAction(client.sessionId, player, 'plant', 1400);
+      const r = await this.host.repo.plant(player.userId, msg.requestId, msg.plotId, seed, GARDEN_CROPS[seed].crop, this.host.now());
+      if (!r.ok) return this.fail(client, r.code);
+      this.host.sendProgress(player.userId, r.progress);
+      const farm = this.farms.get(player.userId);
+      if (farm) {
+        farm.plots.set(r.plot.plotId, r.plot);
+        this.broadcast(farm);
+      }
+      this.ok(client, `${getCollectible(seed)?.name ?? '씨앗'}을 심었어요! 물을 주면 새싹이 나요. 💧`);
+    } catch (e) {
+      console.error('[homeFarm] 심기 실패:', e);
+      this.no(client, '밭을 저장하지 못했어요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.busy.delete(player.userId);
+    }
+  }
+
+  async water(client: Client, player: PlayerState, msg: { requestId: string; plotId: string }): Promise<void> {
+    const g = this.plotGuard(client, player, msg.plotId);
+    if (!g) return;
+    if (!g.farm.plots.has(msg.plotId)) return this.fail(client, 'empty');
+    if (!this.begin(player.userId)) return;
+    try {
+      player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
+      this.host.setAction(client.sessionId, player, 'water', 1600);
+      const r = await this.host.repo.water(player.userId, msg.requestId, msg.plotId, HOME_GROW_MS, this.host.now());
+      if (!r.ok) return this.fail(client, r.code);
+      const farm = this.farms.get(player.userId);
+      if (farm) {
+        farm.plots.set(r.plot.plotId, r.plot);
+        this.broadcast(farm);
+      }
+      this.ok(client, r.plot.waterCount >= 2 ? '물을 줬어요! 시간이 지나면 다 자라요. 🌼' : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱');
+    } catch (e) {
+      console.error('[homeFarm] 물 주기 실패:', e);
+      this.no(client, '밭을 저장하지 못했어요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.busy.delete(player.userId);
+    }
+  }
+
+  /** 업데이트 20-B: 비료 주기. 남은 시간 절반·칸마다 한 번·가방의 비료 1개는 DB(lf_home_plot_fertilize)가 정한다 */
+  async fertilize(client: Client, player: PlayerState, msg: { requestId: string; plotId: string }): Promise<void> {
+    const g = this.plotGuard(client, player, msg.plotId);
+    if (!g) return;
+    if (!g.farm.plots.has(msg.plotId)) return this.fail(client, 'empty');
+    if (!this.begin(player.userId)) return;
+    try {
+      player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
+      const r = await this.host.repo.fertilize(player.userId, msg.requestId, msg.plotId, HOME_GROW_MS, this.host.now());
+      if (!r.ok) return this.fail(client, r.code);
+      this.host.sendProgress(player.userId, r.progress);
+      const farm = this.farms.get(player.userId);
+      if (farm) {
+        farm.plots.set(r.plot.plotId, r.plot);
+        this.broadcast(farm);
+      }
+      this.ok(client, '비료를 줬어요! 자라는 시간이 절반으로 줄었어요. 🌿');
+    } catch (e) {
+      console.error('[homeFarm] 비료 주기 실패:', e);
+      this.no(client, '밭을 저장하지 못했어요. 비료는 그대로예요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.busy.delete(player.userId);
+    }
+  }
+
+  async harvest(client: Client, player: PlayerState, msg: { requestId: string; plotId: string }): Promise<void> {
+    const g = this.plotGuard(client, player, msg.plotId);
+    if (!g) return;
+    const plot = g.farm.plots.get(msg.plotId);
+    if (!plot) return this.fail(client, 'empty');
+    if (!isGardenSeed(plot.seedId)) return this.fail(client, 'bad_reward');
+    if (!this.begin(player.userId)) return;
+    try {
+      const seed = plot.seedId as GardenSeedId;
+      // 보상은 서버가 보상표에서 뽑는다 (다 자랐는지는 DB 시각으로 확인된다)
+      const reward = harvestReward(seed, () => this.host.random());
+      player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
+      this.host.setAction(client.sessionId, player, 'harvest', 1200);
+      const r = await this.host.repo.harvest(player.userId, msg.requestId, msg.plotId, reward, HOME_GROW_MS);
+      if (!r.ok) return this.fail(client, r.code);
+      this.host.sendProgress(player.userId, r.progress);
+      const farm = this.farms.get(player.userId);
+      if (farm) {
+        farm.plots.delete(msg.plotId);
+        this.broadcast(farm);
+      }
+      this.ok(client, `${HARVEST_CHEER[seed]} ${describeReward(r.reward)}`, { reward: r.reward, newEntries: r.newEntries });
+    } catch (e) {
+      console.error('[homeFarm] 거두기 실패:', e);
+      this.no(client, '밭을 저장하지 못했어요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.busy.delete(player.userId);
+    }
+  }
+}

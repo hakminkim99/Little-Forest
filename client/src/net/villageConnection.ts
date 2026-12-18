@@ -66,6 +66,10 @@ import {
   type Emote,
   type FishBiteEvent,
   type GardenPlot,
+  type HomeBalconyBuildMessage,
+  type HomeFarmEvent,
+  type HomePlotMessage,
+  type HomePlotPlantMessage,
   type GatherStateEvent,
   type VillagerAction,
   type VillagerTalkEvent,
@@ -106,15 +110,25 @@ import {
   type UseItemMessage,
   type UseItemResultEvent,
   type CoinShopBuyMessage,
+  type GoodsBuyMessage,
   type SmithResultEvent,
   type SmithStateEvent,
+  type HideStateEvent,
+  type HideResultEvent,
+  type HideFoundEvent,
+  type HideMissEvent,
+  type HideDuriEvent,
+  type HidePoseEvent,
+  isHideSeekSpace,
 } from '@little-forest/shared';
+import { receiveDuri, receiveHidePose, useHideSeekStore } from '../hideseek/hideSeekStore';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
 import { usePetTreasureStore } from '../pets/petTreasureStore';
 import { usePetReactionStore } from '../pets/petReactionStore';
 import { receivePetCareResult } from '../pets/petCareResult';
 import { useSocialStore } from '../social/socialStore';
+import { playSfx } from '../sound/soundscape';
 import { GAME_SERVER_URL } from './config';
 import { getAccessToken } from '../auth/supabaseClient';
 import { useNetworkStore, type NetPlayer } from './networkStore';
@@ -126,6 +140,7 @@ import { useUiStore } from '../store/uiStore';
 import { isSpaceTransitioning, receiveSpaceResult, runSpaceTransition } from '../game/space/spaceTransition';
 import { clearFurniturePending } from '../game/interaction/furniturePending';
 import { HOME_REQUEST_TIMEOUT_MS, useHomeStore } from './homeStore';
+import { useHomeFarmStore } from '../game/homeFarm/homeFarmStore';
 import { useGuestHomeStore } from './guestHomeStore';
 import { inviteFailText, useHomeInviteStore } from './homeInviteStore';
 import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
@@ -462,6 +477,19 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.PET_INTERACT, { targetSessionId } satisfies PetInteractMessage);
   }
 
+  /** 업데이트 20-A: 내 집 발코니 만들기 (요청 id 만 — 가격은 서버·DB) */
+  homeBalconyBuild(): boolean {
+    return this.sendIfConnected(MESSAGE.HOME_BALCONY_BUILD, { requestId: crypto.randomUUID() } satisfies HomeBalconyBuildMessage);
+  }
+
+  /** 업데이트 20-A: 발코니 밭 심기·물 주기·거두기 (칸·씨앗 id 만 — 작물·보상·시간은 서버가 정한다) */
+  homePlot(action: 'plant' | 'water' | 'harvest' | 'fertilize', plotId: string, seedId?: string): boolean {
+    const requestId = crypto.randomUUID();
+    if (action === 'plant') return this.sendIfConnected(MESSAGE.HOME_PLOT_PLANT, { requestId, plotId, seedId: seedId ?? '' } satisfies HomePlotPlantMessage);
+    const type = action === 'water' ? MESSAGE.HOME_PLOT_WATER : action === 'fertilize' ? MESSAGE.HOME_PLOT_FERTILIZE : MESSAGE.HOME_PLOT_HARVEST;
+    return this.sendIfConnected(type, { requestId, plotId } satisfies HomePlotMessage);
+  }
+
   /** 텃밭. 업데이트 8-4: 심을 때 씨앗을 고를 수 있다 (없으면 꽃씨 — 작물은 서버가 정한다) */
   garden(plotId: string, action: 'plant' | 'water' | 'harvest', seedId?: string): boolean {
     return this.sendIfConnected(MESSAGE.GARDEN, seedId ? { plotId, action, seedId } : { plotId, action });
@@ -510,6 +538,11 @@ export class VillageConnection {
   }
 
   /** 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (요청 id·아이템·수량만. 가격은 서버·DB) */
+  /** 업데이트 20-B: 도토리 실용품 사기 (상품 id·수량·요청 id 만 — 가격·한도는 서버·DB) */
+  goodsBuy(msg: GoodsBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.GOODS_BUY, msg);
+  }
+
   coinShopBuy(msg: CoinShopBuyMessage): boolean {
     return this.sendIfConnected(MESSAGE.COIN_SHOP_BUY, msg);
   }
@@ -548,6 +581,36 @@ export class VillageConnection {
 
   exitAdventure(): boolean {
     return this.sendIfConnected(MESSAGE.EXIT_ADVENTURE);
+  }
+
+  /** 업데이트 20-C: 숨바꼭질 숲에 들어가기 / 나가기 (정자·두리 가까이인지, 출구 앞인지는 서버가 확인한다) */
+  hideEnter(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_ENTER);
+  }
+
+  hideLeave(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_LEAVE);
+  }
+
+  /** 숨바꼭질 진행 요청들 — 의도만 보낸다 (술래·단계·거리·쿨다운·결과는 모두 서버가 정한다) */
+  hideStart(solo = false): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_START, solo ? { solo: true } : {});
+  }
+
+  hideVolunteer(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_VOLUNTEER);
+  }
+
+  hideHide(spotId: string): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_HIDE, { spotId });
+  }
+
+  hideUnhide(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_UNHIDE);
+  }
+
+  hideSearch(spotId: string): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_SEARCH, { spotId });
   }
 
   /** 업데이트 8-3B: 기본 공격 (의도만 — 대상·데미지·쿨다운은 서버가 정한다) */
@@ -669,6 +732,7 @@ export class VillageConnection {
     useCombatStore.getState().setGear({});
     useCombatStore.getState().setFaint(null);
     this.stopPing();
+    useHideSeekStore.getState().clear();
     useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, selfSpace: '', pingMs: null });
     useSocialStore.getState().clear();
     useProgressStore.getState().reset();
@@ -687,6 +751,7 @@ export class VillageConnection {
     useQuestStore.getState().reset();
     useHomeStore.getState().reset();
     useGuestHomeStore.getState().reset();
+    useHomeFarmStore.getState().reset();
     useHomeInviteStore.getState().reset();
     useHomeEditStore.getState().reset();
   }
@@ -798,6 +863,11 @@ export class VillageConnection {
       // 팝업이 닫혀 있어도(다른 창에서 수락 등) 방문은 그대로 처리한다
       if (useGuestHomeStore.getState().receiveVisit(event)) useHomeInviteStore.getState().onVisitStarted();
     });
+    // 업데이트 20-A: 지금 있는 집의 발코니 밭 (그 집 안에 있을 때만 서버가 보낸다)
+    room.onMessage(EVENT.HOME_FARM, (event: HomeFarmEvent) => {
+      if (this.room !== room) return;
+      useHomeFarmStore.getState().receive(event);
+    });
     room.onMessage(EVENT.HOME_LAYOUT_UPDATE, (event: HomeLayoutUpdateEvent) => {
       if (this.room !== room) return;
       useGuestHomeStore.getState().receiveLayout(event);
@@ -882,6 +952,27 @@ export class VillageConnection {
     // 업데이트 6-1C: 같은 공간의 반려동물 반응 (모두에게)
     room.onMessage(EVENT.PET_REACTION, (event: PetReactionEvent) => {
       usePetReactionStore.getState().receive(event);
+    });
+    // ── 업데이트 20-C: 숨바꼭질 (서버가 나에게만 보낸 값 — 다른 사람의 숨은 자리는 없다) ──
+    room.onMessage(EVENT.HIDE_STATE, (event: HideStateEvent) => {
+      useHideSeekStore.getState().receiveState(event, performance.now());
+    });
+    room.onMessage(EVENT.HIDE_RESULT, (event: HideResultEvent) => {
+      useHideSeekStore.getState().receiveResult(event);
+    });
+    room.onMessage(EVENT.HIDE_FOUND, (event: HideFoundEvent) => {
+      const names = Array.isArray(event.foundNames) ? event.foundNames.join(', ') : '';
+      useSocialStore.getState().toast(`🔍 찾았다! ${names}`);
+      playSfx('hideDing');
+    });
+    room.onMessage(EVENT.HIDE_MISS, (event: HideMissEvent) => {
+      useSocialStore.getState().toast(event.text);
+    });
+    room.onMessage(EVENT.HIDE_DURI, (event: HideDuriEvent) => {
+      receiveDuri(event);
+    });
+    room.onMessage(EVENT.HIDE_POSE, (event: HidePoseEvent) => {
+      receiveHidePose(event);
     });
     room.onMessage(EVENT.ACTIVITY_RESULT, (event: ActivityResultEvent) => {
       useActivityStore.getState().receiveResult(event);
@@ -1185,6 +1276,8 @@ export class VillageConnection {
         const prevSpace = useNetworkStore.getState().selfSpace;
         if (prevSpace !== space) {
           useNetworkStore.setState({ selfSpace: space });
+          // 숨바꼭질 숲을 벗어나면 그 판 화면 상태를 지운다 (들어오면 서버가 새 상태를 보낸다)
+          if (isHideSeekSpace(prevSpace) && !isHideSeekSpace(space)) useHideSeekStore.getState().clear();
           // 손님으로 있던 집에서 벗어났으면 방문 상태 정리 (방문 끝 알림이 오지 못한 경우도)
           useGuestHomeStore.getState().onSpaceChange(prevSpace, space);
         }

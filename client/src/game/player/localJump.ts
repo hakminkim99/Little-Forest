@@ -1,4 +1,6 @@
 import { JUMP_BLOCKING_ACTIONS, JUMP_CLIENT_EXTRA_GAP_MS, JUMP_DURATION_MS, jumpOffset } from '@little-forest/shared';
+import { useHideSeekStore } from '../../hideseek/hideSeekStore';
+import { isHideFrozen, isHider } from '../../hideseek/hideSeekModel';
 import { useNetworkStore } from '../../net/networkStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { isSpaceTransitioning } from '../space/spaceTransition';
@@ -83,6 +85,9 @@ export function tryLocalJump(): boolean {
   if (JUMP_BLOCKING_ACTIONS.includes(selfAction)) return false;
   // 가구에 앉거나 누워 있으면 뛰지 않는다 (서버도 거절한다)
   if (net.players.find((p) => p.isSelf)?.furnitureAction) return false;
+  // 업데이트 20-C: 숨바꼭질에서 숨은 사람(숨기 전 포함)과 세는 술래는 뛰지 않는다 (서버도 거절한다)
+  const hs = useHideSeekStore.getState().state;
+  if (isHider(hs) || isHideFrozen(hs)) return false;
   localJump.start(now);
   getVillageConnection()?.sendJump();
   return true;

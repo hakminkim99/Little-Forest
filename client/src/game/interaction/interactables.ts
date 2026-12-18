@@ -38,6 +38,13 @@ import {
   isAtAdventureGate,
   isAtInteriorDoor,
   nearestGardenPlot,
+  isHomeSpace,
+  isHomePlotId,
+  isAtBalconyDoor,
+  nearestHomePlot,
+  getHomePlot,
+  homePlotPoint,
+  HOME_ORIGIN,
   plotStage,
   withJosa,
   PETS,
@@ -47,6 +54,12 @@ import {
   kitchenPotPoint,
   NOTICE_BOARD,
   BOARD_READ_RANGE,
+  HIDE_PAVILION,
+  hidePavilionGatePoint,
+  isAtHideGate,
+  isAtHideExit,
+  isHideSeekSpace,
+  nearestHideSpot,
   type GardenSeedId,
   type VillagerId,
   petDisplayName,
@@ -55,6 +68,10 @@ import { claimTreasure } from '../../pets/petCareActions';
 import { usePetStore } from '../../pets/petStore';
 import { reachableTreasure, usePetTreasureStore } from '../../pets/petTreasureStore';
 import { cropWords, ownedSeeds, plantChoice, plotActionLabel } from './gardenSeeds';
+import { useHomeStore } from '../../net/homeStore';
+import { useGuestHomeStore } from '../../net/guestHomeStore';
+import { useHomeFarmStore } from '../homeFarm/homeFarmStore';
+import { balconyDoorView, homePlotView } from '../homeFarm/homeFarmModel';
 import { startLocalMining } from '../world/mine/miningState';
 import { useActivityStore, villagerShown } from '../../activity/activityStore';
 import { playSfx } from '../../sound/soundscape';
@@ -72,6 +89,9 @@ import { monsterTargets } from '../monsters/monsterTargets';
 import { openKitchen } from '../../cooking/cookingActions';
 import { openBoard } from '../../friends/friendsActions';
 import { serverNow } from '../environment/gameClock';
+import { useHideSeekStore } from '../../hideseek/hideSeekStore';
+import { enterHideSeek } from '../../hideseek/hideSeekActions';
+import { canGreetInForest, isHideFrozen, spotAction } from '../../hideseek/hideSeekModel';
 
 /** 업데이트 10: 모닥불 부엌 솥 */
 const KITCHEN_TARGET = 'kitchen:pot';
@@ -133,6 +153,10 @@ const DOOR_PREFIX = 'door:';
 /** 업데이트 6-1C: 반려동물 쓰다듬기 ("pet:<주인 sessionId>") */
 const PET_PREFIX = 'pet:';
 const TREASURE_PREFIX = 'treasure:';
+/** 업데이트 20-A: 집 발코니 — "balcony:build" (유리문, 주인만) / "balcony:plot:<칸 id>:<할 일>:<단계>" (밭 칸) */
+const BALCONY_PREFIX = 'balcony:';
+/** 업데이트 20-C: 숨바꼭질 숲 안 — "hide:hide:<자리 id>" / "hide:unhide" / "hide:search:<자리 id>" */
+const HIDE_PREFIX = 'hide:';
 /** 문은 같은 거리의 표지판·장식물보다 먼저 */
 const DOOR_PRIORITY = 1.0;
 
@@ -216,6 +240,31 @@ function gardenTarget(plotId: string): InteractTarget {
   }
 }
 
+/** 업데이트 20-A: 유리문 앞(주인만 공사)·발코니 밭 칸 (손님은 버튼 없이 구경만) */
+function balconyTarget(interior: { id: string; balcony?: boolean }, x: number, z: number): InteractTarget | null {
+  if (!isHomeSpace(interior.id)) return null;
+  const owner = useHomeStore.getState().interior?.id === interior.id;
+  if (!interior.balcony) {
+    const door = balconyDoorView(false, owner);
+    if (door.kind === 'closed-owner' && isAtBalconyDoor(HOME_ORIGIN, x, z)) return { id: `${BALCONY_PREFIX}build`, actionLabel: door.label };
+    return null;
+  }
+  const def = nearestHomePlot(x, z);
+  if (!def) return null;
+  const farm = useHomeFarmStore.getState();
+  if (farm.space !== interior.id) return null;
+  const plot = farm.plots.find((p) => p.plotId === def.id) ?? null;
+  const seeds = ownedSeeds(useProgressStore.getState().progress?.inventory ?? []);
+  const ownerName = useGuestHomeStore.getState().ownerName || '이웃';
+  const hasFertilizer = (useProgressStore.getState().progress?.inventory.find((i) => i.itemId === 'fertilizer')?.quantity ?? 0) > 0;
+  const view = homePlotView(plot, Date.now() - farm.clockOffset, owner, ownerName, seeds.length > 0, hasFertilizer);
+  // 손님은 버튼 없이 이름표("○○네 밭 · 자라는 중")만 — 누르면 구경 안내
+  if (!owner) return { id: `${BALCONY_PREFIX}plot:${def.id}:look:g${plot ? plot.waterCount : 'e'}`, actionLabel: view.tag };
+  // 남은 시간은 단계가 바뀔 때만 id 가 바뀌게 (매 프레임 새 버튼으로 보이지 않게) 분 단위로 둔다
+  const key = plot ? `${plot.waterCount}:${Math.floor((Date.now() - farm.clockOffset - plot.wateredAt) / 60000)}${plot.fertilized ? 'f' : ''}` : 'e';
+  return { id: `${BALCONY_PREFIX}plot:${def.id}:${view.action}:${key}`, actionLabel: view.label || view.tag };
+}
+
 /** (x, z)에서 손이 닿는 가장 가까운 대상 */
 export function findInteractable(x: number, z: number): InteractTarget | null {
   // 낚시 중이면 낚시가 먼저
@@ -239,6 +288,20 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     const friend = nearestFriend(x, z, net.selfSpace, Infinity);
     return friend?.target ?? nearestPet(x, z, net.selfSpace);
   }
+  // 숨바꼭질 숲(업데이트 20-C): 숨는 자리 앞 행동 · 출구 · 대기·결과 때만 친구 인사
+  if (isHideSeekSpace(net.selfSpace)) {
+    const hs = useHideSeekStore.getState().state;
+    const nearSpot = nearestHideSpot(x, z);
+    const act = spotAction(hs, !!nearSpot);
+    if (act) {
+      const id = act.kind === 'unhide' ? `${HIDE_PREFIX}unhide` : `${HIDE_PREFIX}${act.kind}:${nearSpot!.id}`;
+      return { id, actionLabel: act.label, keyboardLabel: act.keyboardLabel };
+    }
+    // 숨어 있거나 세는 중인 술래는 움직일 수 없으니 다른 건 없다
+    if (isHideFrozen(hs)) return null;
+    if (isAtHideExit(x, z)) return { id: `${DOOR_PREFIX}hide-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    return canGreetInForest(hs) ? nearestFriend(x, z, net.selfSpace, Infinity)?.target ?? null : null;
+  }
   const interior = getHouseInterior(net.selfSpace);
   if (interior) {
     // 앉거나 누워 있으면 "일어나기"만 (문·다른 가구·인사보다 먼저)
@@ -253,6 +316,9 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     // 친구가 가구·동전보다 확실히 가까우면 인사, 아니면 더 가까운 쪽 (같으면 동전)
     const friend = nearestFriend(x, z, interior.id, Math.min(seat ? seat.dist : Infinity, coin ? coin.dist : Infinity));
     if (friend) return friend.target;
+    // 업데이트 20-A: 내 집(또는 놀러 간 집)의 유리문·발코니 밭
+    const balcony = connected ? balconyTarget(interior, x, z) : null;
+    if (balcony) return balcony;
     if (coin && (!seat || coin.dist <= seat.dist)) return coin.target;
     return seat?.target ?? nearestPet(x, z, interior.id);
   }
@@ -391,6 +457,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
         bestDist = d;
       }
     }
+    // 숨바꼭질 정자 (업데이트 20-C): 친구 인사보다 먼저
+    if (isAtHideGate(x, z)) {
+      const gate = hidePavilionGatePoint();
+      const d = Math.hypot(x - gate.x, z - gate.z) - DOOR_PRIORITY;
+      if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
+        best = { id: `${DOOR_PREFIX}hide`, actionLabel: `${HIDE_PAVILION.label}에 놀러 들어가기`, keyboardLabel: 'E 키를 눌러 숨바꼭질 숲에 들어가기' };
+        bestDist = d;
+      }
+    }
     // 광산 입구 (업데이트 3-A): 친구 인사보다 먼저
     if (isAtMineEntrance(x, z)) {
       const hole = mineEntrancePoint();
@@ -479,6 +554,7 @@ export function interactWithCurrentTarget(): boolean {
   const target = useUiStore.getState().interactTarget;
   if (!target) return false;
   if (target.id.startsWith(DOOR_PREFIX)) return openDoor(target.id.slice(DOOR_PREFIX.length));
+  if (target.id.startsWith(HIDE_PREFIX)) return hideSeekAction(target.id.slice(HIDE_PREFIX.length));
   if (target.id.startsWith(FURNITURE_PREFIX)) return useFurniture(target.id);
   if (target.id.startsWith(PLAYER_PREFIX)) return greet(target.id.slice(PLAYER_PREFIX.length));
   if (target.id.startsWith(TREASURE_PREFIX)) return claimTreasure(target.id.slice(TREASURE_PREFIX.length));
@@ -490,6 +566,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(WISH_PREFIX)) return throwCoin(target.id);
   if (target.id === KITCHEN_TARGET) return openKitchen();
   if (target.id === BOARD_TARGET) return openBoard();
+  if (target.id.startsWith(BALCONY_PREFIX)) return balconyAction(target.id.slice(BALCONY_PREFIX.length));
   if (target.id.startsWith(GARDEN_PREFIX)) {
     const [plotId, action] = target.id.slice(GARDEN_PREFIX.length).split(':');
     return gardenAction(plotId, action);
@@ -532,6 +609,12 @@ function openDoor(what: string): boolean {
     });
     return true;
   }
+  // 업데이트 20-C: 숨바꼭질 숲 (들어가면 나에게만 안내)
+  if (what === 'hide') return enterHideSeek();
+  if (what === 'hide-exit') {
+    void runSpaceTransition(() => connection.hideLeave());
+    return true;
+  }
   if (what === 'adventure-exit') {
     void runSpaceTransition(() => connection.exitAdventure());
     return true;
@@ -545,6 +628,18 @@ function openDoor(what: string): boolean {
     void runSpaceTransition(() => connection.enterHouse(buildingId));
     return true;
   }
+  return false;
+}
+
+/** 숨는 자리 앞 행동 (의도만 보낸다 — 거리·단계·결과는 서버가 정한다) */
+function hideSeekAction(what: string): boolean {
+  const connection = getVillageConnection();
+  if (!connection) return false;
+  if (what === 'unhide') return connection.hideUnhide();
+  const [kind, spotId] = what.split(':');
+  if (!spotId) return false;
+  if (kind === 'hide') return connection.hideHide(spotId);
+  if (kind === 'search') return connection.hideSearch(spotId);
   return false;
 }
 
@@ -697,8 +792,53 @@ function gardenAction(plotId: string, action: string): boolean {
   return true;
 }
 
-/** 업데이트 8-4: 고른 씨앗 심기 (씨앗 고르기 창도 여기로). 작물은 서버가 정한다 */
+/** 업데이트 20-A: 유리문·발코니 밭 동작 ("build" / "plot:<칸>:<할 일>:…") */
+function balconyAction(what: string): boolean {
+  const connection = getVillageConnection();
+  if (what === 'build') {
+    if (!connection?.homeBalconyBuild()) return offline();
+    return true;
+  }
+  const [, plotId, action] = what.split(':');
+  const ui = useUiStore.getState();
+  if (action === 'look') {
+    const mine = useHomeStore.getState().interior !== null && useHomeStore.getState().interior?.id === getHouseInterior(useNetworkStore.getState().selfSpace)?.id;
+    ui.setMessage({
+      sourceId: ui.interactTarget?.id ?? plotId,
+      title: mine ? '🌿 내 발코니 밭' : '🌿 발코니 밭 구경',
+      text: mine ? '물을 주고 나면 접속을 꺼도 시간이 지나면 자라요. 다 자라면 거둘 수 있어요!' : '친구의 밭이에요. 구경만 할 수 있어요. 🌱',
+    });
+    return true;
+  }
+  if (action === 'plant') {
+    const choice = plantChoice(ownedSeeds(useProgressStore.getState().progress?.inventory ?? []));
+    if (choice.kind === 'none') {
+      ui.setMessage({ sourceId: ui.interactTarget?.id ?? plotId, title: '🌱 빈 칸', text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.' });
+      return true;
+    }
+    if (choice.kind === 'pick') {
+      ui.setSeedPickerPlot(plotId);
+      return true;
+    }
+    return plantSeed(plotId, choice.seed.seedId);
+  }
+  if (action !== 'water' && action !== 'harvest' && action !== 'fertilize') return false;
+  if (!connection?.homePlot(action, plotId)) return offline();
+  const def = getHomePlot(plotId);
+  if (def) localFacing.target = homePlotPoint(def);
+  playSfx(action === 'water' || action === 'fertilize' ? 'water' : 'pickup');
+  return true;
+}
+
+/** 업데이트 8-4: 고른 씨앗 심기 (씨앗 고르기 창도 여기로). 작물은 서버가 정한다. 업데이트 20-A: 발코니 칸(hp-N)이면 내 집 밭에 심는다 */
 export function plantSeed(plotId: string, seedId: GardenSeedId): boolean {
+  if (isHomePlotId(plotId)) {
+    if (!getVillageConnection()?.homePlot('plant', plotId, seedId)) return offline();
+    const def = getHomePlot(plotId);
+    if (def) localFacing.target = homePlotPoint(def);
+    playSfx('plant');
+    return true;
+  }
   if (!getVillageConnection()?.garden(plotId, 'plant', seedId)) return offline();
   const plot = GARDEN_PLOTS.find((p) => p.id === plotId);
   if (plot) localFacing.target = { x: plot.x, z: plot.z };

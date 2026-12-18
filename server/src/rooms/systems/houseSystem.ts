@@ -41,6 +41,15 @@ import {
   isAdventureSpace,
   isAtAdventureExit,
   isAtAdventureGate,
+  HIDE_PAVILION,
+  HIDE_SPACE,
+  hideDoorstep,
+  hideSeekSpawnFor,
+  isAtHideExit,
+  isAtHideGate,
+  HIDE_DOOR_RANGE,
+  HIDE_GATE_RANGE,
+  isHideSeekSpace,
   type HouseInterior,
   type Pose,
   type Vec2,
@@ -65,6 +74,9 @@ export type HouseResult = { ok: true; space: string } | { ok: false; reason: str
 const RANGE = HOUSE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const MINE_RANGE = MINE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const ADVENTURE_RANGE = ADVENTURE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
+/** 숨바꼭질 정자 문(업데이트 20-C): 정자 중심에서 이 거리 안이면 들어갈 수 있다 (두리 가까이에서도 — nearDuri) */
+const HIDE_GATE_SERVER_RANGE = HIDE_GATE_RANGE + HOUSE_DOOR_SERVER_SLACK;
+const HIDE_EXIT_RANGE = HIDE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 /** 광산 안에서 들어온 자리 둘레로 비켜 설 거리 (다른 사람과 겹치지 않게) */
 const MINE_SPAWN_OFFSETS = [0, 1.1, -1.1, 2.2, -2.2] as const;
 
@@ -238,6 +250,56 @@ export class HouseSystem {
   }
 
   /**
+   * 숨바꼭질 숲에 들어가기 (업데이트 20-C). 마을의 정자 문 앞 또는 두리 가까이에서만 (nearDuri: 서버가 잰 값).
+   * 마을 위치를 보관하고 숲 대기 정자 안 빈자리로 옮긴다. occupied: 숲 안에 이미 있는 사람들의 위치
+   */
+  enterHideSeek(body: HouseBody | null | undefined, now: number, airborne: boolean, occupied: readonly Vec2[], nearDuri: boolean): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (isHideSeekSpace(body.space)) return { ok: false, reason: '이미 숨바꼭질 숲 안에 있어요.' };
+    if (body.space !== VILLAGE_SPACE) return { ok: false, reason: '마을에서만 숨바꼭질 숲에 들어갈 수 있어요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (body.furnitureAction) return { ok: false, reason: '먼저 일어나 주세요.' };
+    if (airborne) return { ok: false, reason: '땅에 내려온 뒤에 들어갈 수 있어요.' };
+    if (!nearDuri && !isAtHideGate(body.x, body.z, HIDE_GATE_SERVER_RANGE)) return { ok: false, reason: '숨바꼭질 정자에 조금 더 가까이 가 주세요.' };
+
+    this.visits.set(body.userId, { space: HIDE_SPACE, pose: { x: body.x, z: body.z, rotY: body.rotY } });
+    this.lastSwitchAt.set(body.userId, now);
+    const spawn = hideSeekSpawnFor(occupied);
+    body.space = HIDE_SPACE;
+    body.x = spawn.x;
+    body.z = spawn.z;
+    body.rotY = spawn.rotY;
+    body.moving = false;
+    return { ok: true, space: HIDE_SPACE };
+  }
+
+  /** 숨바꼭질 숲에서 마을로 나가기. 숲 안 출구 앞에서만 (판 중 규칙은 방이 먼저 본다). 보관한 마을 위치(안전하지 않으면 정자 앞)로 */
+  exitHideSeek(body: HouseBody | null | undefined, now: number): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (!isHideSeekSpace(body.space)) return { ok: false, reason: '숨바꼭질 숲 안에 있지 않아요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (!isAtHideExit(body.x, body.z, HIDE_EXIT_RANGE)) return { ok: false, reason: '숲 출구 앞으로 가 주세요.' };
+    return this.leaveHideSeek(body, now);
+  }
+
+  /** 숲에서 마을로 (출구 확인 없이): 나가기·접속 정리·방 사정으로 내보낼 때 공용 */
+  leaveHideSeek(body: HouseBody, now: number): HouseResult {
+    const pose = this.villagePose(body)!;
+    this.visits.delete(body.userId);
+    this.lastSwitchAt.set(body.userId, now);
+    body.space = VILLAGE_SPACE;
+    body.x = pose.x;
+    body.z = pose.z;
+    body.rotY = pose.rotY;
+    body.moving = false;
+    return { ok: true, space: VILLAGE_SPACE };
+  }
+
+  /**
    * 업데이트 8-3B: 모험의 숲에서 기절했다 깨어남 → 출구·쿨다운 확인 없이 마을의 정해진 자리(분수 옆)로 옮긴다.
    * 들어가기 전 마을 위치 보관은 지운다. 숲에 있지 않으면 아무것도 하지 않는다 (false).
    */
@@ -356,6 +418,8 @@ export class HouseSystem {
     if (isMineSpace(body.space)) return mineExitPose(saved);
     // 모험의 숲 (업데이트 8-3A): 들어가기 전 마을 위치, 안전하지 않으면 아치 앞 (숲 안 좌표는 저장하지 않는다)
     if (isAdventureSpace(body.space)) return adventureExitPose(saved);
+    // 숨바꼭질 숲 (업데이트 20-C): 들어가기 전 마을 위치, 안전하지 않으면 정자 앞 (숲 안 좌표는 저장하지 않는다)
+    if (isHideSeekSpace(body.space)) return hideExitPose(saved);
     const interior = getHouseInterior(body.space);
     if (!interior) return null;
     return houseExitPose(interior.building, saved);
@@ -395,6 +459,13 @@ export function adventureExitPose(saved: Pose | null | undefined): Pose {
   if (saved && isVillagePosition(saved.x, saved.z) && !isCircleBlocked(saved.x, saved.z)) return { x: saved.x, z: saved.z, rotY: saved.rotY };
   const step = adventureDoorstep();
   return { x: step.x, z: step.z, rotY: ADVENTURE_GATE.rotY };
+}
+
+/** 숨바꼭질 숲에서 나와 설 자리: 들어가기 전 마을 위치가 안전하면 그대로, 아니면 정자 앞에서 광장 쪽을 바라보게 */
+export function hideExitPose(saved: Pose | null | undefined): Pose {
+  if (saved && isVillagePosition(saved.x, saved.z) && !isCircleBlocked(saved.x, saved.z)) return { x: saved.x, z: saved.z, rotY: saved.rotY };
+  const step = hideDoorstep();
+  return { x: step.x, z: step.z, rotY: HIDE_PAVILION.rotY };
 }
 
 /** 입구 근처 빈자리를 찾을 때 둘러보는 거리 */

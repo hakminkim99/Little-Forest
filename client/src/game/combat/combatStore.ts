@@ -21,6 +21,9 @@ interface CombatState {
   faintUntil: number | null;
   setVitals(self: Vitals | null, others: Record<string, { hp: number; maxHp: number }>): void;
   setFaint(until: number | null): void;
+  /** 업데이트 20-B: 숫돌 효과가 끝나는 시각 (performance.now 기준, 없으면 null). 서버가 보낸 남은 시간으로만 정한다 */
+  buffUntil: number | null;
+  setBuff(until: number | null): void;
   /** 업데이트 8-3C: 장비 등급 (sessionId → 칼·갑옷, 나 포함). 대장간에서 만들 때만 바뀐다 */
   gear: Record<string, Equipment>;
   setGear(gear: Record<string, Equipment>): void;
@@ -32,6 +35,8 @@ export const useCombatStore = create<CombatState>((set) => ({
   faintUntil: null,
   setVitals: (self, others) => set({ self, others }),
   setFaint: (faintUntil) => set({ faintUntil }),
+  buffUntil: null,
+  setBuff: (buffUntil) => set({ buffUntil }),
   gear: {},
   setGear: (gear) => set({ gear }),
 }));

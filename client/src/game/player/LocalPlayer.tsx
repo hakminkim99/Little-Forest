@@ -37,6 +37,8 @@ import { clearFurniturePending } from '../interaction/furniturePending';
 import { furniturePoseFromKey, seatKeyOf } from '../avatar/furniturePose';
 import { swings } from '../combat/combatFx';
 import { isSelfFainted, useCombatStore, useGear } from '../combat/combatStore';
+import { hidePoseRequest, useHideSeekStore } from '../../hideseek/hideSeekStore';
+import { isHideFrozen, showHiddenSelf } from '../../hideseek/hideSeekModel';
 import { villageMovementOptions } from './villageColliders';
 
 const TURN_RATE = 14; // 이동 방향으로 몸을 돌리는 빠르기
@@ -182,6 +184,20 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
       }
     }
 
+    // 업데이트 20-C: 서버가 같은 숲 안에서 내 자리를 옮겼다 (숨기·나오기·정자로 돌아오기) → 예측 이동을 그 자리로 맞춘다
+    const hidePose = hidePoseRequest.pending;
+    if (hidePose) {
+      hidePoseRequest.pending = null;
+      s.predictor.reset(hidePose, hidePose.lastInputSeq);
+      s.prev = { ...s.predictor.position };
+      s.offset = { x: 0, z: 0 };
+      s.accumulator = 0;
+      s.snapY = true;
+      s.rotY = hidePose.rotY;
+      s.wantRot = hidePose.rotY;
+      localFacing.target = null;
+    }
+
     // 1) 입력 (메뉴가 열려 있거나 다른 창에 넘겨준 상태면 멈춤)
     const status = useNetworkStore.getState().status;
     // 주민과 대화하는 동안에도 멈춰 선다
@@ -190,7 +206,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     // 가구에 앉거나 누워 있는 동안에도 (일어나기는 E·상호작용 버튼으로)
     const seated = s.seat !== '';
     // 업데이트 8-3B: 기절(HP 0) 중에도 (서버도 입력을 버린다)
-    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || friendsPanelOpen() || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted();
+    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || friendsPanelOpen() || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted() || isHideFrozen(useHideSeekStore.getState().state);
     // 키보드 + 모바일 조이스틱 (PC 에서는 조이스틱이 없어 0). 같은 입력 흐름으로 서버에 보낸다
     const input = frozen ? { x: 0, forward: 0 } : combineMoves(keyboardInput.getMove(), touchInput.getMove());
     const yaw = cameraFocus.yaw;
@@ -248,6 +264,9 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     s.snapY = false;
     g.position.set(x, s.drawnY, z);
     g.rotation.y = s.rotY;
+    // 업데이트 20-C: 숨어 있는 동안은 몸을 낮춰 웅크린다 ("나를 못 찾겠지~")
+    const squat = showHiddenSelf(useHideSeekStore.getState().state) ? 0.62 : 1;
+    g.scale.y += (squat - g.scale.y) * (1 - Math.exp(-10 * dt));
     // 점프 높이는 지면 높이와 따로 더한다: 아바타 안쪽 묶음만 들어 올리므로 카메라(g 를 따라감)는 흔들리지 않는다
     const now = performance.now();
     const jumpY = localJump.offset(now);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { PET_SCALE, approachHeight, groundHeightAt, movementOptionsFor, petReactionLine, type PetKind } from '@little-forest/shared';
+import { PET_SCALE, isHideSeekSpace, approachHeight, groundHeightAt, movementOptionsFor, petReactionLine, type PetKind } from '@little-forest/shared';
 import { usePetReactionStore, type PetReactionView } from '../../pets/petReactionStore';
 import { useNetworkStore, type NetPlayer } from '../../net/networkStore';
 import { BIRD_PETS, PetModel, createPetRig, type PetRig } from './PetModel';
@@ -23,7 +23,8 @@ export function Pets() {
   return (
     <>
       {players
-        .filter((p) => p.pet && p.space === selfSpace)
+        // 업데이트 20-C: 숨바꼭질 숲에서는 반려동물이 따라다니지 않는다 (숨은 사람 곁에 있으면 들키므로)
+        .filter((p) => p.pet && p.space === selfSpace && !isHideSeekSpace(selfSpace))
         .map((p) => (
           // 종류가 바뀌면 새로 (새 반려동물은 주인 곁에 바로 나타난다)
           <FollowingPet key={`${p.sessionId}:${p.pet}`} owner={p} kind={p.pet as PetKind} />

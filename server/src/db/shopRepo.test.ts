@@ -241,6 +241,8 @@ describe('보안 (RLS·권한)', () => {
     ).rows;
     expect(rows).toEqual([
       { name: 'lf_shop_buy', ok: true },
+      // 업데이트 20-B: 도토리 실용품 사기
+      { name: 'lf_shop_buy_goods', ok: true },
       // 업데이트 6-1A: 반려동물 사기
       { name: 'lf_shop_buy_pet', ok: true },
       // Stage 5-4: 거래 + 퀘스트 기록을 한 트랜잭션으로 하는 서버 전용 함수

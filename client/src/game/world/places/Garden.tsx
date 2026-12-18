@@ -80,7 +80,7 @@ export function Garden() {
  * 씨앗 → 새싹 → 꽃봉오리 → 해바라기. 물이 필요하면 위에 물방울 표시가 둥실둥실.
  * 업데이트 8-4: 복숭아·레몬은 씨앗 → 새싹 → 작은 나무 → 열매 달린 작은 나무 (FruitTree).
  */
-function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: PlotStage; seed: number }) {
+export function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: PlotStage; seed: number }) {
   const cropSeed = seedForCrop(plot.flowerId);
   const tree = GARDEN_CROPS[cropSeed].look === 'fruitTree';
   const sway = useRef<THREE.Group>(null);

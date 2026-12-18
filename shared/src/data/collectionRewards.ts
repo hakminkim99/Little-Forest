@@ -40,15 +40,43 @@ export const COLLECTION_REWARDS: readonly CollectionRewardDef[] = [
   bundle('pond_friend', '연못의 친구', '🎣', '물고기 3종 모두 낚기', idsOf('fish'), 60, 3),
   bundle('fruit_basket', '과일 바구니', '🧺', '과일 4종 모두 모으기', idsOf('fruit'), 60, 3),
   bundle('shiny_miner', '반짝반짝 광부', '💎', '광석 6종 모두 캐기', idsOf('ore'), 100, 5),
-  bundle('forest_chef', '작은 숲 셰프', '🧑‍🍳', '요리 8종 모두 만들기', idsOf('dish'), 150, 10),
+  bundle('forest_chef', '작은 숲 셰프', '🧑‍🍳', `요리 ${idsOf('dish').length}종 모두 만들기`, idsOf('dish'), 150, 10),
   bundle('forest_legend', '작은 숲의 전설', '👑', `도감 ${ALL_IDS.length}종 모두 모으기`, ALL_IDS, 500, 30),
+];
+
+/**
+ * 업데이트 20-C: 도감과 상관없이 다른 곳에서 받는 특별 칭호 (도감 조건·"받기" 버튼이 없다).
+ * 받은 기록은 DB 의 collection_reward_claims 한 줄 (collection_rewards 에 need_count 999 인 자리 표시 행이 있어
+ * 도감으로는 받을 수 없다 — 숨바꼭질 서버 함수만 넣는다). COLLECTION_REWARDS 와 DB 표 일치 테스트는 그대로다.
+ */
+export interface SpecialTitleDef {
+  id: string;
+  title: string;
+  emoji: string;
+  /** 어떻게 받는지 */
+  goal: string;
+}
+export const SPECIAL_TITLES: readonly SpecialTitleDef[] = [
+  { id: 'hide_seek_dreamer', title: '숨바꼭질 꿈나무', emoji: '🙈', goal: '숨바꼭질을 끝까지 한 판 해 보기' },
 ];
 
 export type CollectionRewardId = string;
 export const COLLECTION_REWARD_IDS: readonly string[] = COLLECTION_REWARDS.map((r) => r.id);
+export const SPECIAL_TITLE_IDS: readonly string[] = SPECIAL_TITLES.map((t) => t.id);
 
+/** 도감 보상 id 이거나 특별 칭호 id (칭호·받은 목록을 검사할 때) */
 export function isCollectionRewardId(v: unknown): v is CollectionRewardId {
+  return typeof v === 'string' && (COLLECTION_REWARD_IDS.includes(v) || SPECIAL_TITLE_IDS.includes(v));
+}
+
+/** 도감으로 받는 보상만 (특별 칭호는 undefined) */
+export function isCollectableRewardId(v: unknown): boolean {
   return typeof v === 'string' && COLLECTION_REWARD_IDS.includes(v);
+}
+
+/** 칭호 이름·이모지 (도감 보상과 특별 칭호 모두) */
+export function getTitleDef(id: string): { id: string; title: string; emoji: string } | undefined {
+  return getCollectionReward(id) ?? SPECIAL_TITLES.find((t) => t.id === id);
 }
 
 export function getCollectionReward(id: string): CollectionRewardDef | undefined {
@@ -58,7 +86,7 @@ export function getCollectionReward(id: string): CollectionRewardDef | undefined
 /** 칭호를 이름표에 쓰는 모양: "🌱 새싹 수집가" (모르는 id 면 '') */
 export function titleLabel(id: string | null | undefined): string {
   if (!id) return '';
-  const r = getCollectionReward(id);
+  const r = getTitleDef(id);
   return r ? `${r.emoji} ${r.title}` : '';
 }
 

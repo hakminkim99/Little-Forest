@@ -29,6 +29,8 @@ interface HomeRow {
   revision: number;
   createdAt: string;
   updatedAt: string;
+  /** 업데이트 20-A (옛 DB 함수에는 없을 수 있다) */
+  balconyBuilt?: boolean;
   furniture: unknown[];
 }
 
@@ -49,6 +51,7 @@ export function toMyHome(row: HomeRow): MyHome {
     name: row.name ?? null,
     revision: row.revision,
     furniture,
+    balconyBuilt: row.balconyBuilt === true,
   };
 }
 

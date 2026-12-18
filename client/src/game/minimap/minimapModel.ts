@@ -21,6 +21,14 @@ import {
   WORLD,
   WORLD_COLLIDERS,
   getHouseInterior,
+  HIDE_FIELD_DEF,
+  HIDE_LOBBY,
+  HIDE_ORIGIN,
+  HIDE_PAVILION,
+  HIDE_PROPS,
+  HIDE_SPOTS,
+  hideSpotWorld,
+  isHideSeekSpace,
   isMineSpace,
   localToWorld,
   type Collider,
@@ -33,7 +41,7 @@ import {
  * - 같은 공간에 있는 것만 점으로 그린다 (클라는 같은 공간 사람만 그리는 것과 같은 규칙).
  */
 
-export type MinimapSpaceKind = 'village' | 'mine' | 'house' | 'adventure';
+export type MinimapSpaceKind = 'village' | 'mine' | 'house' | 'adventure' | 'hide';
 
 export interface MinimapFrame {
   space: string;
@@ -51,6 +59,8 @@ export function minimapFrameFor(space: string): MinimapFrame | null {
   if (isMineSpace(space)) return rectFrame(space, 'mine', MINE.bounds);
   // 업데이트 8-3A: 모험의 숲 (숲 전체가 동그란 미니맵 안에)
   if (isAdventureSpace(space)) return rectFrame(space, 'adventure', ADVENTURE.bounds);
+  // 업데이트 20-C: 숨바꼭질 숲
+  if (isHideSeekSpace(space)) return rectFrame(space, 'hide', HIDE_FIELD_DEF.bounds);
   const interior = getHouseInterior(space);
   if (interior) return rectFrame(space, 'house', interior.bounds);
   return null;
@@ -151,12 +161,15 @@ export function minimapPois(frame: MinimapFrame): { x: number; z: number; icon: 
       { x: KITCHEN.x, z: KITCHEN.z, icon: '🍳', name: KITCHEN.name },
       { x: ADVENTURE_GATE.x, z: ADVENTURE_GATE.z, icon: '⚔️', name: ADVENTURE_GATE.name },
       { x: HOME_GATE.x, z: HOME_GATE.z, icon: '🏡', name: HOME_GATE.name },
+      { x: HIDE_PAVILION.x, z: HIDE_PAVILION.z, icon: '🙈', name: HIDE_PAVILION.name },
       // 업데이트 12: 바닷가 등대
       ...LIGHTHOUSES.map((d) => ({ x: d.x, z: d.z, icon: '🗼', name: '바닷가 등대' })),
     ];
   }
   if (frame.kind === 'mine') return [{ x: MINE.exit.x, z: MINE.exit.z, icon: '🚪', name: '나가는 곳' }];
   if (frame.kind === 'adventure') return [{ x: ADVENTURE.exit.x, z: ADVENTURE.exit.z, icon: '🚪', name: '나가는 곳' }];
+  // 숨는 자리는 누구나 아는 자리라 표시해도 된다 (누가 숨었는지는 아니다)
+  if (frame.kind === 'hide') return [{ x: HIDE_FIELD_DEF.exit.x, z: HIDE_FIELD_DEF.exit.z, icon: '🚪', name: '나가는 곳' }];
   const interior = getHouseInterior(frame.space);
   return interior ? [{ x: interior.door.x, z: interior.door.z, icon: '🚪', name: '현관문' }] : [];
 }
@@ -197,6 +210,9 @@ export const BG_COLORS = {
   advForest: '#8fc477',
   advDeep: '#5f8f5f',
   advTree: '#3f7a4c',
+  hideGround: '#b4e08f',
+  hideLobby: '#e7d6aa',
+  hideSpot: '#c9a64d',
   houseFloor: '#ead6b4',
   furniture: '#b8936d',
 } as const;
@@ -229,6 +245,22 @@ export function minimapBackground(frame: MinimapFrame): BgShape[] {
       ...ADVENTURE_PROPS.map(
         (p): BgShape => ({ t: 'circle', x: o.x + p.x, z: o.z + p.z, r: Math.max(p.r, 0.5), fill: p.kind === 'rock' ? BG_COLORS.rock : BG_COLORS.advTree }),
       ),
+    ];
+  }
+  if (frame.kind === 'hide') {
+    const o = HIDE_ORIGIN;
+    return [
+      { t: 'poly', pts: rectPts(HIDE_FIELD_DEF.bounds), fill: BG_COLORS.hideGround },
+      {
+        t: 'poly',
+        pts: rectPts({ minX: o.x + HIDE_LOBBY.minX, maxX: o.x + HIDE_LOBBY.maxX, minZ: o.z + HIDE_LOBBY.minZ, maxZ: o.z + HIDE_LOBBY.maxZ }),
+        fill: BG_COLORS.hideLobby,
+      },
+      ...HIDE_PROPS.map((p): BgShape => ({ t: 'circle', x: o.x + p.x, z: o.z + p.z, r: Math.max(p.r, 0.5), fill: BG_COLORS.advTree })),
+      ...HIDE_SPOTS.map((sp): BgShape => {
+        const c = hideSpotWorld(sp);
+        return { t: 'circle', x: c.x, z: c.z, r: Math.max(sp.r, 0.7), fill: BG_COLORS.hideSpot };
+      }),
     ];
   }
   if (frame.kind === 'mine') {

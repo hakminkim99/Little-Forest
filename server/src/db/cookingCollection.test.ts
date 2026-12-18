@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { COLLECTION_REWARDS, COLLECTIBLES, CONSUMABLE_IDS, COOK_RECIPES } from '@little-forest/shared';
+import { BUFF_ITEM_IDS, COLLECTION_REWARDS, COLLECTIBLES, CONSUMABLE_IDS, COOK_RECIPES, SPECIAL_TITLES } from '@little-forest/shared';
 import { openLocalDatabase } from './pgliteDb';
 import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { cookingRepo, type CookingRepo } from './cookingRepo';
@@ -65,7 +65,8 @@ describe('DB 표가 shared 데이터와 똑같다', () => {
 
   it('consumable_items == CONSUMABLE_IDS', async () => {
     const rows = (await pg.query<{ item_id: string }>('select item_id from public.consumable_items order by item_id')).rows.map((r) => r.item_id);
-    expect(rows).toEqual([...CONSUMABLE_IDS].sort());
+    // 업데이트 20-B: 숫돌 같은 "쓰는 아이템"(BUFF_ITEM_IDS)도 같은 표에 있다
+    expect(rows).toEqual([...CONSUMABLE_IDS, ...BUFF_ITEM_IDS].sort());
   });
 
   it('collection_rewards · collection_reward_items == COLLECTION_REWARDS', async () => {
@@ -74,7 +75,11 @@ describe('DB 표가 shared 데이터와 똑같다', () => {
         'select reward_id, need_count, acorns, coins from public.collection_rewards order by sort_order',
       )
     ).rows;
-    expect(rows).toEqual(COLLECTION_REWARDS.map((r) => ({ reward_id: r.id, need_count: r.needCount, acorns: r.acorns, coins: r.coins })));
+    // 업데이트 20-C: 도감 조건으로는 못 받는 특별 칭호(숨바꼭질 꿈나무)가 맨 뒤에 자리 표시 행(필요 999개·보상 없음)으로 있다
+    expect(rows).toEqual([
+      ...COLLECTION_REWARDS.map((r) => ({ reward_id: r.id, need_count: r.needCount, acorns: r.acorns, coins: r.coins })),
+      ...SPECIAL_TITLES.map((t) => ({ reward_id: t.id, need_count: 999, acorns: 0, coins: 0 })),
+    ]);
     const items = (await pg.query<{ reward_id: string; item_id: string }>('select reward_id, item_id from public.collection_reward_items order by reward_id, item_id')).rows;
     const expected = COLLECTION_REWARDS.flatMap((r) => (r.items ?? []).map((item_id) => ({ reward_id: r.id, item_id }))).sort(
       (a, b) => a.reward_id.localeCompare(b.reward_id) || a.item_id.localeCompare(b.item_id),
@@ -82,7 +87,7 @@ describe('DB 표가 shared 데이터와 똑같다', () => {
     expect(items).toEqual(expected);
   });
 
-  it('요리 8종이 모두 도감 아이템이다', () => {
+  it('요리 11종이 모두 도감 아이템이다', () => {
     const ids = new Set(COLLECTIBLES.map((c) => c.id));
     for (const r of COOK_RECIPES) expect(ids.has(r.id)).toBe(true);
   });

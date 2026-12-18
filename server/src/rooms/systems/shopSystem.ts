@@ -14,6 +14,8 @@ import {
   EVENT,
   isCoinShopItemId,
   type CoinShopBuyMessage,
+  type GoodsBuyMessage,
+  getAcornGoods,
   SHOP_KEEPER_ID,
   SHOP_MAX_BUY,
   SHOP_MAX_SELL,
@@ -80,6 +82,7 @@ const ERRORS: Record<string, string> = {
   already_owned: '이미 함께하고 있는 친구예요.',
   not_enough_coins: '은색 동전이 조금 모자라요.',
   bag_full: '가방이 가득 찼어요. (종류마다 9999개까지)',
+  daily_limit: '오늘은 이 물건을 더 살 수 없어요. 내일 또 와 주세요.',
 };
 
 export class ShopSystem {
@@ -113,7 +116,9 @@ export class ShopSystem {
       return;
     }
     const storage = await this.host.readStorage(player.userId).catch(() => null);
-    client.send(EVENT.SHOP_STATE, { ok: true, storage } satisfies ShopStateEvent);
+    // 업데이트 20-B: 오늘 산 실용품 개수 (하루 한도 표시용). 못 읽어도 상점은 열린다 (한도는 DB 가 지킨다)
+    const goodsBought = await this.host.repo.goodsToday(player.userId).catch(() => undefined);
+    client.send(EVENT.SHOP_STATE, { ok: true, storage, ...(goodsBought ? { goodsBought } : {}) } satisfies ShopStateEvent);
   }
 
   async trade(client: Client, player: PlayerState, msg: ShopTradeMessage): Promise<void> {
@@ -245,8 +250,52 @@ export class ShopSystem {
     } satisfies ShopResultEvent);
   }
 
+  /**
+   * 업데이트 20-B: 도토리 실용품 사기. 가구 구매와 같은 확인(마을·포근이 곁·앉기/낚시 아님·한 번에 하나)을 거친 뒤
+   * DB(lf_shop_buy_goods)가 상품표·하루 한도·도토리를 잠그고 확인한다. 결과는 SHOP_RESULT (type 'goods').
+   * 가격·합계는 클라이언트가 보내도 읽지 않는다. 퀘스트 진행도는 오르지 않고 onTradeCompleted 이벤트도 내지 않는다.
+   */
+  async buyGoods(client: Client, player: PlayerState, msg: GoodsBuyMessage): Promise<void> {
+    const fail = (code: string, message: string) =>
+      client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code, message } satisfies ShopResultEvent);
+    const why = this.blocked(player);
+    if (why) return fail('not_allowed', why);
+    if (!Number.isInteger(msg.quantity) || msg.quantity < 1 || msg.quantity > SHOP_MAX_BUY) return fail('bad_quantity', ERRORS.bad_quantity);
+    const goods = getAcornGoods(msg.itemId);
+    if (!goods) return fail('not_for_sale', ERRORS.not_for_sale);
+    const userId = player.userId;
+    if (this.pending.has(userId)) return fail('busy', '앞의 거래를 처리하는 중이에요.');
+    this.pending.add(userId);
+    let r: ShopTradeResult;
+    try {
+      r = await this.host.repo.buyGoods(userId, this.host.villageId, msg.requestId, goods.id, msg.quantity);
+    } catch (e) {
+      console.error(`[village ${this.host.villageId}] 실용품 구매 저장 실패:`, e);
+      return fail('save_failed', '거래를 저장하지 못했어요. 도토리는 그대로예요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.pending.delete(userId);
+    }
+    if (!r.ok) return fail(r.code, ERRORS[r.code] ?? '거래하지 못했어요.');
+    const t = r.trade;
+    this.host.sendProgress(userId, r.progress);
+    const item = getCollectible(goods.grant.itemId);
+    const count = goods.grant.quantity * t.quantity;
+    client.send(EVENT.SHOP_RESULT, {
+      ok: true,
+      requestId: t.requestId,
+      type: 'goods',
+      productId: t.productId,
+      quantity: t.quantity,
+      unitPrice: t.unitPrice,
+      total: t.total,
+      duplicate: t.duplicate,
+      message: `${item?.emoji ?? ''} ${item?.name ?? t.productId} ${count}개를 도토리 ${t.total}개에 샀어요.`,
+      ...(typeof t.boughtToday === 'number' ? { boughtToday: t.boughtToday } : {}),
+    } satisfies ShopResultEvent);
+  }
+
   private emit(userId: string, t: ShopTradeRecord): void {
-    if (t.type === 'pet' || t.type === 'coin') return;
+    if (t.type === 'pet' || t.type === 'coin' || t.type === 'goods') return;
     // 실제로 반영된 거래만 (같은 요청 id 를 다시 받은 경우는 이미 한 번 낸 이벤트라 다시 내지 않는다)
     if (!t.duplicate) {
       const { requestId, productId, quantity, unitPrice, total } = t;

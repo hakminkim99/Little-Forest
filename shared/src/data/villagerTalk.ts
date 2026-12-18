@@ -83,6 +83,12 @@ export const MORE_GREETS: Record<VillagerId, Record<TimeOfDay, string[]>> = {
     evening: ['흠. 연장 닦는 시간이다.', '{name}. 오늘도 무사했군. …다행이다.', '저녁 불빛에 쇠가 잘 보인다. 흠.'],
     night: ['흠. 밤엔 망치를 쉰다. 이웃이 자니까.', '{name}. 늦었다. 무리하지 마라.', '…밤바람에 화덕이 식는군. 흠.'],
   },
+  duri: {
+    morning: ['{name}! 아침부터 숨바꼭질 하러 왔어? 헤헤!', '일찍 일어났더니 꼬리가 반짝반짝해! 놀자!', '아침엔 숨는 자리가 이슬에 젖어 있어서 시원해!'],
+    day: ['{name}! 지금 놀기 딱 좋아! 숨바꼭질 할래? 🙈', '낮엔 덤불이 제일 푹신해! 거기 숨어 볼래?', '나 오늘 열 번도 더 숨었어! 헤헤!'],
+    evening: ['노을이 지면 그림자가 길어져서 숨기 좋아!', '{name}! 해 지기 전에 한 판만 하자, 응?', '저녁엔 반딧불이가 구경하러 와! 같이 놀자!'],
+    night: ['밤엔 눈이 반짝반짝! 숨어도 눈만 보일지도?', '{name}, 졸려? 나는 아직 쌩쌩해! 한 판만!', '쉿! 밤엔 조용히 숨는 게 제맛이야!'],
+  },
 };
 
 export const SEASON_GREETS: Record<VillagerId, Record<Season, string[]>> = {
@@ -152,6 +158,12 @@ export const SEASON_GREETS: Record<VillagerId, Record<Season, string[]>> = {
     autumn: ['가을이군. 나무 손잡이 깎기 좋은 때다.', '흠. 가을바람엔 망치 소리가 멀리 간다.'],
     winter: ['겨울엔 화덕 앞이 명당이다. 와서 녹여라.', '흠. 추우면 손이 굳는다. 장갑 껴라.'],
   },
+  duri: {
+    spring: ['봄엔 덤불에 꽃이 피어서 숨으면 꽃 향기가 나!', '{name}! 새싹 사이로 숨바꼭질 하자!'],
+    summer: ['여름엔 나무 그늘 밑이 제일 시원한 숨는 자리야!', '더워서 혀 내밀고 숨었더니 들켰어! 헤헤.'],
+    autumn: ['가을엔 낙엽 더미가 폭신폭신! 숨으면 안 보여!', '바스락 소리 나면 들키니까 살금살금!'],
+    winter: ['겨울엔 건초 더미가 따뜻해서 숨기 최고야!', '눈 위엔 발자국이 남아서 들키기 쉬워… 조심!'],
+  },
 };
 
 export const WEATHER_GREETS: Record<VillagerId, Record<Exclude<Weather, 'clear'>, string[]>> = {
@@ -198,5 +210,9 @@ export const WEATHER_GREETS: Record<VillagerId, Record<Exclude<Weather, 'clear'>
   ttukttak: {
     rain: ['흠. 비다. 쇠가 녹슬지 않게 덮어 둬라.', '빗소리… 망치 소리랑 잘 어울리는군.', '{name}. 젖었군. 화덕 옆에서 말려라.'],
     snow: ['흠. 눈이군. 화덕 앞으로 와라.', '눈 오는 날 망치질은 소리가 맑다. …좋군.', '{name}. 미끄럽다. 조심해라.'],
+  },
+  duri: {
+    rain: ['비 오는 날엔 통나무 밑이 아늑해! 같이 숨자!', '{name}! 빗소리 때문에 발소리가 안 들려! 숨바꼭질 딱 좋아!', '꼬리가 젖었어! 부르르르!'],
+    snow: ['눈이다! 하얀 눈 속에 숨으면 나도 하얘질까?', '{name}! 눈 오는 날 숨바꼭질도 재미있어! 헤헤!', '눈송이가 코에 앉았어! 에취!'],
   },
 };

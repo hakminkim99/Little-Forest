@@ -43,6 +43,7 @@ export function createGameServer(env: ServerEnv, services: Services) {
   VillageRoom.playerRepo = services.players;
   VillageRoom.activityRepo = services.activities;
   VillageRoom.homeRepo = services.homes;
+  VillageRoom.homeFarmRepo = services.homeFarm;
   VillageRoom.shopRepo = services.shops;
   VillageRoom.wishRepo = services.wishes;
   VillageRoom.questRepo = services.quests;
@@ -54,6 +55,7 @@ export function createGameServer(env: ServerEnv, services: Services) {
   VillageRoom.cookingRepo = services.cooking;
   VillageRoom.collectionRepo = services.collection;
   VillageRoom.friendsRepo = services.friends;
+  VillageRoom.hideSeekRepo = services.hideSeek;
   restrictCors(env.CLIENT_ORIGINS);
 
   /** 권한이 해제된 사용자가 지금 마을에 있으면 바로 내보낸다 */

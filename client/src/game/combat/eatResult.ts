@@ -5,10 +5,13 @@
 import type { UseItemResultEvent } from '@little-forest/shared';
 import { useSocialStore } from '../../social/socialStore';
 import { showEatSparkle } from './combatFx';
+import { useCombatStore } from './combatStore';
 
 export function receiveEatResult(event: UseItemResultEvent, now = performance.now()): void {
   if (event.ok) {
-    showEatSparkle(event.gainedHp, event.gainedMp, now);
+    // 업데이트 20-B: 숫돌 남은 시간 (서버가 정한 값만 보여 준다)
+    if (event.buffMs !== undefined) useCombatStore.getState().setBuff(event.buffMs > 0 ? now + event.buffMs : null);
+    else showEatSparkle(event.gainedHp, event.gainedMp, now);
     useSocialStore.getState().toast(event.message);
   } else {
     useSocialStore.getState().toast(event.message, 'warn');

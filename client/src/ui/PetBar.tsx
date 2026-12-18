@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NAME_MAX_LENGTH, PET_TREAT_DAILY_MAX, PETS, petDisplayName } from '@little-forest/shared';
+import { NAME_MAX_LENGTH, PET_TREAT_DAILY_MAX, PETS, isHideSeekSpace, petDisplayName } from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
 import { feedPet, playPet, renamePet } from '../pets/petCareActions';
 import { petCareView, treatOptions } from '../pets/petCareModel';
@@ -22,13 +22,15 @@ export function PetBar() {
   // 다른 창이 열려 있거나 대화 중에는 숨긴다
   const hidden = useUiStore((s) => s.bagOpen || s.shopOpen || s.smithOpen || s.cookOpen || s.menuOpen || s.questJournalOpen || s.adminOpen);
   const talking = useQuestStore((s) => s.panel !== null);
+  const inHide = useNetworkStore((s) => isHideSeekSpace(s.selfSpace));
   const [mode, setMode] = useState<'none' | 'treat' | 'name'>('none');
   const [draft, setDraft] = useState('');
 
   // 반려동물이 바뀌거나 창이 열리면 작은 창은 닫는다
   useEffect(() => setMode('none'), [active, hidden, talking]);
 
-  if (!active || !pet || status !== 'connected' || hidden || talking) return null;
+  // 업데이트 20-C: 숨바꼭질 숲에서는 반려동물이 따라다니지 않는다
+  if (inHide || !active || !pet || status !== 'connected' || hidden || talking) return null;
   const view = petCareView(pet);
   const options = treatOptions(pet, inventory ?? []);
   const defName = PETS[active].name;

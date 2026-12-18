@@ -62,7 +62,7 @@ function Villager({ def }: { def: VillagerDef }) {
   });
 
   return (
-    <group ref={group} visible={false}>
+    <group ref={group} visible={false} scale={def.scale ?? 1}>
       <Avatar appearance={appearance} motionRef={motion} action={action} emote={talking ? 'heart' : ''} />
       {/* 업데이트 8-2: 오늘의 부탁 📋 / ❗ (말하는 중에는 하트와 겹치지 않게 숨김) */}
       {!talking && <DailyMark villagerId={def.id} height={AVATAR_TAG_HEIGHT[def.species]} />}

@@ -81,9 +81,10 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             </li>
             <li>마우스 오른쪽 드래그 — 시점 돌리기 (휴대폰은 손가락 드래그)</li>
             <li>모험의 숲: 왼쪽 클릭·J — 공격, Shift — 회오리 베기, 1 — 복숭아, 2 — 레몬</li>
+            <li>가방의 "먹기"·"쓰기" — 모험의 숲에서 물약·주먹밥·요리를 먹고, 숫돌로 10분 동안 공격을 세게 해요 (포근이의 "실용품 🌰" 탭에서 살 수 있어요)</li>
             <li>마우스 휠 — 확대·축소</li>
             <li>
-              <kbd>E</kbd> — 가까운 것과 상호작용 (주민과 이야기, 낚시, 꽃·열매 따기, 꽃밭 가꾸기, 친구에게 인사, 표지판)
+              <kbd>E</kbd> — 가까운 것과 상호작용 (주민과 이야기, 낚시, 꽃·열매 따기, 꽃밭 가꾸기, 내 집 발코니 밭에 비료 주기, 친구에게 인사, 표지판)
             </li>
             <li>
               <kbd>1</kbd>~<kbd>7</kbd> 또는 😊 버튼 — 감정 표현 (손 흔들기·웃기·춤추기·앉기·하트·놀람·졸려요)
@@ -93,6 +94,9 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             </li>
             <li>
               <kbd>Space</kbd> — 낚시할 때 당기기, 대화 넘기기
+            </li>
+            <li>
+              <kbd>E</kbd> — 숨바꼭질 숲(마을 남서쪽 정자·두리)에서 숨기·찾기·나오기
             </li>
             <li>
               <kbd>B</kbd> — 가방 (가방·도감·장식물·반려동물·설정)

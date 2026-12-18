@@ -382,6 +382,38 @@ export const MESSAGE = {
    */
   PET_TREASURE_CLAIM: 'petTreasureClaim',
   /**
+   * 업데이트 20-A: 내 집 발코니 만들기 (HomeBalconyBuildMessage, 요청 id 만). 가격은 서버 상수(BALCONY_BUILD_COST)·DB 가 정한다.
+   * 집 주인이 자기 집 안에 있을 때만.
+   */
+  HOME_BALCONY_BUILD: 'homeBalconyBuild',
+  /** 업데이트 20-A: 발코니 밭에 심기 (HomePlotPlantMessage: 요청 id·칸·씨앗만 — 작물·시간은 서버가 정한다) */
+  HOME_PLOT_PLANT: 'homePlotPlant',
+  /** 업데이트 20-A: 발코니 밭 물 주기 (HomePlotMessage) */
+  HOME_PLOT_WATER: 'homePlotWater',
+  /** 업데이트 20-A: 발코니 밭 거두기 (HomePlotMessage — 보상은 서버가 정한다) */
+  HOME_PLOT_HARVEST: 'homePlotHarvest',
+  /** 업데이트 20-B: 발코니 밭 칸에 비료 주기 (HomePlotMessage — 가방의 비료 1개를 쓰고 남은 시간이 절반으로. 효과는 서버·DB 가 정한다) */
+  HOME_PLOT_FERTILIZE: 'homePlotFertilize',
+  /**
+   * 업데이트 20-B: 포근이에게서 도토리로 실용품 사기 (GoodsBuyMessage). 상품 id·수량·요청 id 만 읽는다 — 가격·합계·한도는 보내도 읽지 않는다.
+   * 결과는 보낸 사람에게만 SHOP_RESULT (type 'goods').
+   */
+  GOODS_BUY: 'goodsBuy',
+  /** 업데이트 20-C: 숨바꼭질 숲에 들어가기 (내용 없음 — 마을의 정자 앞이나 두리 가까이에서만. 위치는 서버가 본다) */
+  HIDE_ENTER: 'hideEnter',
+  /** 업데이트 20-C: 숨바꼭질 숲에서 마을로 나가기 (내용 없음 — 숲 출구 앞에서만) */
+  HIDE_LEAVE: 'hideLeave',
+  /** 업데이트 20-C: 대기 정자에서 판 시작 (HideStartMessage: solo 만 — 술래·숨는 자리는 서버가 정한다) */
+  HIDE_START: 'hideStart',
+  /** 업데이트 20-C: 술래 해 보고 싶어요 / 취소 (내용 없음, 누를 때마다 바뀜) */
+  HIDE_VOLUNTEER: 'hideVolunteer',
+  /** 업데이트 20-C: 숨는 자리에 숨기 (HideSpotMessage: 자리 id 만 — 좌표·시간은 읽지 않는다) */
+  HIDE_HIDE: 'hideHide',
+  /** 업데이트 20-C: 숨어 있다가 스스로 나오기 (내용 없음) */
+  HIDE_UNHIDE: 'hideUnhide',
+  /** 업데이트 20-C: 술래가 숨는 자리를 찾아보기 (HideSpotMessage) */
+  HIDE_SEARCH: 'hideSearch',
+  /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
    */
@@ -470,6 +502,31 @@ export interface PetCareResultEvent {
   levelUp?: number;
   /** 같은 요청 id 를 이미 처리했다 (이번에는 간식이 줄지 않았다) */
   duplicate?: boolean;
+}
+
+/** C→S 숨바꼭질 시작 (업데이트 20-C). solo = 혼자 놀기(두리가 술래) */
+export interface HideStartMessage {
+  solo?: boolean;
+}
+
+/** C→S 숨는 자리에 숨기·찾기 (업데이트 20-C). 자리 id 만 */
+/** 서버가 내 자리를 옮겼다 (그 사람에게만) */
+export interface HidePoseEvent {
+  x: number;
+  z: number;
+  rotY: number;
+  lastInputSeq: number;
+}
+
+export interface HideSpotMessage {
+  spotId: string;
+}
+
+/** C→S 도토리 실용품 사기 (업데이트 20-B) */
+export interface GoodsBuyMessage {
+  requestId: string;
+  itemId: string;
+  quantity: number;
 }
 
 /** C→S 잡화 사기 */
@@ -628,6 +685,33 @@ export interface VisitHomeEvent {
   ownerName: string;
   template: string;
   furniture: HomeFurniture[];
+  /** 업데이트 20-A: 이 집 발코니가 열려 있는지 */
+  balconyBuilt?: boolean;
+}
+
+/** C→S 발코니 만들기 */
+export interface HomeBalconyBuildMessage {
+  requestId: string;
+}
+
+/** C→S 발코니 밭 물 주기·거두기 (칸 id 만) */
+export interface HomePlotMessage {
+  requestId: string;
+  plotId: string;
+}
+
+/** C→S 발코니 밭 심기 (씨앗 id 만 — 작물은 서버가 표에서 정한다) */
+export interface HomePlotPlantMessage extends HomePlotMessage {
+  seedId: string;
+}
+
+/** S→C 발코니 밭 상태 (그 집 안 사람에게만) */
+export interface HomeFarmEvent {
+  space: string;
+  balconyBuilt: boolean;
+  plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number; fertilized?: boolean }[];
+  /** 서버 시각 (ms) — 클라 시계와의 차이 보정용 */
+  serverNow: number;
 }
 
 /** S→C 방문 중 주인이 가구를 바꿨을 때 새 배치 — 그 집의 손님에게만 (보관함·revision 없음) */
@@ -635,6 +719,8 @@ export interface HomeLayoutUpdateEvent {
   space: string;
   template: string;
   furniture: HomeFurniture[];
+  /** 업데이트 20-A */
+  balconyBuilt?: boolean;
 }
 
 /** 방문이 끝난 이유: 직접 나감 / 주인이 내보냄 / 주인이 집에서 나가거나 떠남 */
@@ -737,6 +823,8 @@ export const EVENT = {
   VISIT_HOME: 'visitHome',
   /** 4-7단계: 방문 중 집 배치가 바뀜 (HomeLayoutUpdateEvent) — 그 집 손님에게만 */
   HOME_LAYOUT_UPDATE: 'homeLayoutUpdate',
+  /** 업데이트 20-A: 이 집 발코니 밭 상태 (HomeFarmEvent) — 그 집 안에 있는 사람에게만 (주인·손님). 들어올 때와 칸이 바뀔 때 */
+  HOME_FARM: 'homeFarm',
   /** 4-7단계: 방문 끝 (HomeVisitEndedEvent) — 그 손님에게만 */
   HOME_VISIT_ENDED: 'homeVisitEnded',
   /** 4-7단계: 내 집 손님 목록 (HomeVisitorsEvent) — 집 주인에게만 */
@@ -795,6 +883,18 @@ export const EVENT = {
   GIFT_RESULT: 'giftResult',
   /** 업데이트 18: 선물을 받았다 (GiftReceivedEvent) — 받은 사람에게만 (그 사람의 모든 창) */
   GIFT_RECEIVED: 'giftReceived',
+  /** 업데이트 20-C: 숨바꼭질 판 상태 (HideStateEvent) — 숲 안 사람 각자에게, 역할에 맞는 정보만 (숨은 사람의 자리·위치는 없다) */
+  HIDE_STATE: 'hideState',
+  /** 업데이트 20-C: 판 결과 (HideResultEvent) — 숲 안 사람 각자에게 (내 보상 포함) */
+  HIDE_RESULT: 'hideResult',
+  /** 업데이트 20-C: 술래가 누군가를 찾았다 (HideFoundEvent) — 숲 안 모두에게 */
+  HIDE_FOUND: 'hideFound',
+  /** 업데이트 20-C: 찾았는데 없었다 (HideMissEvent) — 술래에게만, 어느 자리든 같은 글 */
+  HIDE_MISS: 'hideMiss',
+  /** 업데이트 20-C: 두리 술래의 위치 (HideDuriEvent) — 숲 안 모두에게 (술래라 공개 정보) */
+  HIDE_DURI: 'hideDuri',
+  /** 같은 숲 안에서 내 자리가 서버 쪽에서 바뀜 (숨기·나오기·정자로 돌아오기) — 내 화면의 예측 이동을 새 자리로 맞춘다 */
+  HIDE_POSE: 'hidePose',
   /** 업데이트 18: 마을 게시판 쪽지 목록 (BoardStateEvent) — 입장할 때 나에게, 바뀌면 마을 모두에게 */
   BOARD_STATE: 'boardState',
   /** 업데이트 18: 게시판 쓰기 결과 (BoardResultEvent) — 요청한 사람에게만 */
@@ -832,7 +932,18 @@ export type CollectionResultEvent =
 
 /** S→C 먹기 결과. 회복량은 서버가 정한 값 (바뀐 HP·MP 는 PlayerState 로도 온다) */
 export type UseItemResultEvent =
-  | { ok: true; requestId: string; itemId: string; hp: number; mp: number; gainedHp: number; gainedMp: number; message: string }
+  | {
+      ok: true;
+      requestId: string;
+      itemId: string;
+      hp: number;
+      mp: number;
+      gainedHp: number;
+      gainedMp: number;
+      message: string;
+      /** 업데이트 20-B: 숫돌처럼 한동안 힘이 세지는 아이템이면 남은 시간 (ms). 서버가 정한 값 */
+      buffMs?: number;
+    }
   | { ok: false; requestId: string; itemId: string; code: string; message: string };
 
 /** S→C 공격 결과. damage·killed 는 서버가 정한 값 */
@@ -926,7 +1037,10 @@ export type DailyResultEvent =
   | { ok: false; action: 'start' | 'claim'; villagerId: string; code: string; message: string };
 
 /** S→C 상점 열기 결과. 열 수 없으면 ok:false + 이유 */
-export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | { ok: false; reason: string };
+export type ShopStateEvent =
+  /** goodsBought: 오늘 산 실용품 개수 (상품 id → 개수. 하루 한도가 있는 것만, 업데이트 20-B) */
+  | { ok: true; storage: HomeStorageItem[] | null; goodsBought?: Record<string, number> }
+  | { ok: false; reason: string };
 
 /**
  * S→C 거래 결과. 금액·수량은 모두 DB 가 계산한 값.
@@ -934,7 +1048,7 @@ export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | {
  * duplicate = 같은 요청 id 가 이미 처리되어 있었음 (두 번째로 바뀐 것은 없음).
  */
 /** 거래 결과의 종류: 판매·가구 구매·반려동물 구매·잡화(은색 동전, 업데이트 8-4) 구매 */
-export type ShopResultType = ShopTradeType | 'pet' | 'coin';
+export type ShopResultType = ShopTradeType | 'pet' | 'coin' | 'goods';
 
 export type ShopResultEvent =
   | {
@@ -949,6 +1063,8 @@ export type ShopResultEvent =
       duplicate: boolean;
       message: string;
       storage?: HomeStorageItem[];
+      /** 실용품(type 'goods')을 샀을 때: 오늘 이 상품을 산 총 개수 (하루 한도 표시용) */
+      boughtToday?: number;
     }
   | { ok: false; requestId: string; code: string; message: string };
 
@@ -978,7 +1094,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack' | 'board';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack' | 'board' | 'hide';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;
@@ -998,6 +1114,8 @@ export interface MyHome {
   revision: number;
   /** 개인 집 가구 (공용 집 HOUSE_FURNITURE 와 무관) */
   furniture: HomeFurniture[];
+  /** 업데이트 20-A: 발코니를 만들었는지 (옛 서버가 보낸 값에는 없을 수 있다 = false) */
+  balconyBuilt?: boolean;
 }
 
 /**

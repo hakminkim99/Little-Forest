@@ -37,6 +37,10 @@ export const COOK_RECIPES = [
       { itemId: 'branch', quantity: 2 },
     ],
   },
+  // 업데이트 20-B: 포근이 실용품(소금·밀가루·설탕)을 쓰는 쉬운 요리 3가지 — 재료는 2~3종
+  { id: 'salt_mushroom', ingredients: [{ itemId: 'mushroom', quantity: 2 }, { itemId: 'salt', quantity: 1 }, { itemId: 'branch', quantity: 1 }] },
+  { id: 'apple_bread', ingredients: [{ itemId: 'apple', quantity: 2 }, { itemId: 'flour', quantity: 1 }, { itemId: 'branch', quantity: 1 }] },
+  { id: 'berry_cake', ingredients: [{ itemId: 'raspberry', quantity: 3 }, { itemId: 'flour', quantity: 1 }, { itemId: 'sugar', quantity: 1 }] },
 ] as const satisfies readonly CookRecipe[];
 
 export type CookRecipeId = (typeof COOK_RECIPES)[number]['id'];

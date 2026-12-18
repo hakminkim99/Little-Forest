@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -252,6 +252,20 @@ export function playSfx(kind: Sfx): void {
       tone(784, 800, t, 0.14, 0.07, 'triangle');
       tone(988, 1000, t + 0.1, 0.14, 0.07, 'triangle');
       tone(1319, 1340, t + 0.2, 0.3, 0.07, 'triangle');
+      break;
+    // 업데이트 20-C: 숨바꼭질
+    case 'hideTick': // 똑 (세는 동안 마지막 몇 초)
+      tone(520, 500, t, 0.06, 0.05, 'sine');
+      break;
+    case 'hideDing': // 찾았다! 띠링
+      tone(880, 900, t, 0.12, 0.07, 'triangle');
+      tone(1175, 1190, t + 0.1, 0.22, 0.07, 'triangle');
+      break;
+    case 'hideFanfare': // 한 판 끝! 팡파르
+      tone(523, 530, t, 0.14, 0.07, 'triangle');
+      tone(659, 665, t + 0.12, 0.14, 0.07, 'triangle');
+      tone(784, 790, t + 0.24, 0.14, 0.07, 'triangle');
+      tone(1047, 1060, t + 0.36, 0.4, 0.08, 'triangle');
       break;
     case 'talk': // 뾰로롱
       tone(660 + Math.random() * 120, 760, t, 0.07, 0.05, 'sine');

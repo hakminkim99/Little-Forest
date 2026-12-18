@@ -43,11 +43,11 @@ interface GuestHomeState {
   reset(): void;
 }
 
-function build(space: string, template: unknown, furniture: unknown, version: number): HouseInterior | null {
+function build(space: string, template: unknown, furniture: unknown, version: number, balconyBuilt = false): HouseInterior | null {
   const homeId = homeIdOfSpace(space);
   if (!homeId || typeof template !== 'string' || !Array.isArray(furniture)) return null;
   // 내 집과 같은 공용 검사로 실내를 만든다 (배치가 이상하면 그리지 않는다 — 서버도 같은 검사를 통과한 배치만 보낸다)
-  const built = buildHomeInterior({ homeId, template, revision: version, furniture });
+  const built = buildHomeInterior({ homeId, template, revision: version, furniture, balconyBuilt });
   return built.ok ? built.interior : null;
 }
 
@@ -58,7 +58,7 @@ export const useGuestHomeStore = create<GuestHomeState>()((set, get) => ({
   receiveVisit(event) {
     if (!event || typeof event !== 'object') return false;
     const version = get().version + 1;
-    const interior = build(event.space, event.template, event.furniture, version);
+    const interior = build(event.space, event.template, event.furniture, version, event.balconyBuilt === true);
     if (!interior) return false;
     const prev = get().interior;
     registerDynamicInterior(interior, HOLDER);
@@ -72,7 +72,7 @@ export const useGuestHomeStore = create<GuestHomeState>()((set, get) => ({
     // 지금 놀러 가 있는 집의 배치만 받는다
     if (!s.space || event.space !== s.space) return false;
     const version = s.version + 1;
-    const interior = build(event.space, event.template, event.furniture, version);
+    const interior = build(event.space, event.template, event.furniture, version, event.balconyBuilt === true);
     if (!interior) return false;
     registerDynamicInterior(interior, HOLDER);
     set({ interior, version });

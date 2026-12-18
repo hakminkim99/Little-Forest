@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ADVENTURE_NAME, ADVENTURE_SPACE, getHouseInterior, resolveMinimapOn } from '@little-forest/shared';
+import { ADVENTURE_NAME, ADVENTURE_SPACE, HIDE_NAME, getHouseInterior, resolveMinimapOn } from '@little-forest/shared';
+import { useHideSeekStore } from '../hideseek/hideSeekStore';
+import { showOtherPlayerDots } from '../hideseek/hideSeekModel';
 import { useActivityStore, villagerShown } from '../activity/activityStore';
 import { localPose } from '../game/interaction/interactables';
 import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
@@ -45,8 +47,10 @@ export function readMonsterPositions(): MinimapInput['monsters'] {
 /** 지금 그릴 점에 넣을 값들을 모은다 */
 function readInput(space: string): MinimapInput {
   const players: { x: number; z: number; space: string }[] = [];
+  // 업데이트 20-C: 숨바꼭질 판 중에는 다른 사람 점을 찍지 않는다 (대기·결과 단계에서만)
+  const dots = showOtherPlayerDots(space, useHideSeekStore.getState().state);
   for (const p of useNetworkStore.getState().players) {
-    if (p.isSelf || !p.connected) continue;
+    if (!dots || p.isSelf || !p.connected) continue;
     const pose = ownerPoses.get(p.sessionId);
     if (pose) players.push({ x: pose.x, z: pose.z, space: p.space });
   }
@@ -63,6 +67,7 @@ function frameTitle(frame: MinimapFrame): string {
   if (frame.kind === 'village') return '숲속 마을';
   if (frame.kind === 'mine') return '광산';
   if (frame.kind === 'adventure') return ADVENTURE_NAME;
+  if (frame.kind === 'hide') return HIDE_NAME;
   return getHouseInterior(frame.space)?.building.name ?? '집 안';
 }
 
@@ -75,7 +80,7 @@ function drawBackground(frame: MinimapFrame, size: number, dpr: number): HTMLCan
   if (!ctx) return canvas;
   ctx.scale(dpr, dpr);
   const k = size / (frame.half * 2);
-  ctx.fillStyle = frame.kind === 'village' ? BG_COLORS.sea : frame.kind === 'mine' ? '#3a332d' : frame.kind === 'adventure' ? '#3f6b48' : '#d9c3a0';
+  ctx.fillStyle = frame.kind === 'village' ? BG_COLORS.sea : frame.kind === 'mine' ? '#3a332d' : frame.kind === 'adventure' ? '#3f6b48' : frame.kind === 'hide' ? '#7fb46a' : '#d9c3a0';
   ctx.fillRect(0, 0, size, size);
   const at = (x: number, z: number) => worldToMinimap(frame, x, z, size);
   ctx.lineCap = 'round';
