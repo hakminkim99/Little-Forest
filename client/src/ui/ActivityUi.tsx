@@ -3,7 +3,7 @@ import { CURRENCY, SHOP_KEEPER_ID, SMITH_ID, getVillager, questInteraction, with
 import { useActivityStore } from '../activity/activityStore';
 import { useNetworkStore } from '../net/networkStore';
 import { interactWithCurrentTarget } from '../game/interaction/interactables';
-import { confirmDialogue, runDialogueEnd } from '../shop/shopActions';
+import { confirmDialogue, dialoguePlace, runDialogueEnd } from '../shop/shopActions';
 import { dialogueEndChoice, type DialogueEndAction } from '../activity/dialogueEnd';
 import { useQuestStore } from '../quest/questStore';
 import { useProgressStore } from '../progress/progressStore';
@@ -47,7 +47,7 @@ function DialogueBox() {
     ? dialogueEndChoice({
         quest: !!questInteraction(questState, dialogue.villagerId),
         daily: dailyInteraction(daily, dialogue.villagerId, inventory)?.kind ?? null,
-        place: dialogue.villagerId === SHOP_KEEPER_ID ? 'shop' : dialogue.villagerId === SMITH_ID ? 'smith' : null,
+        place: dialoguePlace(dialogue.villagerId),
       })
     : null;
   const dailyKind = dailyInteraction(daily, dialogue.villagerId, inventory)?.kind;
@@ -59,6 +59,8 @@ function DialogueBox() {
     if (action === 'daily') return dailyKind === 'claim' ? '📋 오늘의 부탁 보고' : dailyKind === 'offer' ? '📋 오늘의 부탁 듣기' : '📋 오늘의 부탁 보기';
     if (action === 'shop') return '🛒 상점 열기';
     if (action === 'smith') return '🔨 대장간 열기';
+    if (action === 'hide') return '🙈 놀러 들어가기';
+    if (action === 'hideRules') return '📖 규칙 듣기';
     return '고마워!';
   };
   const lastLabel = end ? label(end.primary) : '고마워!';

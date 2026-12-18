@@ -1,8 +1,9 @@
 import { useCompactHud } from './compactHud';
 import { useState, type MouseEvent } from 'react';
 import { loadControlsHelpOpen, saveControlsHelpOpen } from './controlsHelp';
+import { useNetworkStore } from '../net/networkStore';
 import { Minimap, MinimapBigOverlay } from './Minimap';
-import { SPECIES_INFO, type AvatarAppearance } from '@little-forest/shared';
+import { SPECIES_INFO, isHideSeekSpace, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { AdminPanel } from '../admin/AdminPanel';
 import { useUiStore } from '../store/uiStore';
@@ -30,6 +31,7 @@ import { MobileControls, useTouchControls } from './VirtualJoystick';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
 import { PetBar } from './PetBar';
+import { HideSeekBanner, HideSeekLobby, HideSeekOverlay } from './HideSeekUi';
 import { CURRENCY } from '@little-forest/shared';
 import { GiftPanel, ReceivedGifts } from './GiftPanel';
 import { BoardPanel } from './BoardPanel';
@@ -152,6 +154,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <NetworkBanner />
       {/* 위쪽 가운데: 손님 안내 → 받은 초대 → 알림을 위에서부터 차례로 (서로 겹치지 않게) */}
       <div className="hud-top-center">
+        {/* 업데이트 20-C: 숨바꼭질 단계 안내 (숨바꼭질 숲 안에서만) */}
+        <HideSeekBanner />
         {/* 업데이트 17: 보스와 싸우는 동안 보스 체력바 */}
         <BossBar />
         <GuestVisitBanner />
@@ -162,6 +166,9 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       </div>
       <MessageBubble />
       <ActivityUi />
+      {/* 업데이트 20-C: 숨바꼭질 대기 정자 패널 · 화면 가리기 · 결과 */}
+      <HideSeekLobby />
+      <HideSeekOverlay />
 
       <div className="hud-bottom">
         <div className="hud-bottom-left">
@@ -269,6 +276,8 @@ function ControlsHelp() {
   const [open, setOpen] = useState(loadControlsHelpOpen);
   // 업데이트 8-3B: 모험의 숲 안에서는 전투 키 위주로
   const inForest = useInAdventure();
+  // 업데이트 20-C: 숨바꼭질 숲 안에서는 숨기·찾기 위주로
+  const inHide = useNetworkStore((s) => isHideSeekSpace(s.selfSpace));
   const toggle = (e: MouseEvent<HTMLButtonElement>) => {
     // 버튼에 포커스가 남으면 다음 Enter(채팅)·Space 가 버튼을 또 누르므로 바로 놓는다
     e.currentTarget.blur();
@@ -295,7 +304,23 @@ function ControlsHelp() {
         <kbd>D</kbd>/방향키 이동
       </span>
       <span>마우스 오른쪽 드래그 카메라</span>
-      {inForest ? (
+      {inHide ? (
+        <>
+          <span>
+            <kbd>E</kbd> 숨기·찾기·나오기
+          </span>
+          <span>숨는 자리 앞에서 눌러요 🙈</span>
+          <span>
+            <kbd>3</kbd>~<kbd>7</kbd> 감정 표현
+          </span>
+          <span>
+            <kbd>M</kbd> 지도
+          </span>
+          <span>
+            <kbd>Esc</kbd> 메뉴
+          </span>
+        </>
+      ) : inForest ? (
         <>
           <span>
             왼쪽 클릭·<kbd>J</kbd> 공격

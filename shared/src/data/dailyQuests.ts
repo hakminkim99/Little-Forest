@@ -425,6 +425,12 @@ function shuffled<T>(list: readonly T[], rnd: () => number): T[] {
   return a;
 }
 
+/**
+ * 오늘의 부탁 게시판에 오르는 주민. 업데이트 20-C 의 두리는 숨바꼭질 전용 NPC 라 부탁을 하지 않는다 —
+ * 두리를 빼야 기존 11명의 순서·오늘의 게시판이 그대로다.
+ */
+export const DAILY_BOARD_VILLAGER_IDS: readonly VillagerId[] = VILLAGER_IDS.filter((id) => id !== 'duri');
+
 export interface DailyBoardSlot {
   villagerId: VillagerId;
   templateId: DailyTemplateId;
@@ -441,7 +447,7 @@ export interface DailyBoardSlot {
 export function pickDailyBoard(villageId: string, dayKey: string): DailyBoardSlot[] {
   const d = dayNumber(dayKey);
   if (!Number.isFinite(d)) return [];
-  const order = shuffled(VILLAGER_IDS, seededRandom(hashSeed(`board:${villageId}`)));
+  const order = shuffled(DAILY_BOARD_VILLAGER_IDS, seededRandom(hashSeed(`board:${villageId}`)));
   const n = order.length;
   const villagers = Array.from({ length: Math.min(DAILY_BOARD_SIZE, n) }, (_, k) => order[(((DAILY_BOARD_SIZE * d + k) % n) + n) % n]);
 

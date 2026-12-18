@@ -10,6 +10,7 @@
 import { localToWorld, worldToLocal, type Vec2 } from '../math';
 import type { Collider } from './colliders';
 import { isAdventureSpace } from './adventure';
+import { isHideSeekSpace } from './hideSeek';
 
 export const MINE_SPACE = 'mine';
 /** 광산에 들어왔을 때 들어간 사람에게만 보이는 안내 (업데이트 3-C) */
@@ -200,6 +201,7 @@ export function isAtMineEntrance(x: number, z: number, range = MINE_DOOR_RANGE):
 function spacePlaceName(space: string): string {
   if (isMineSpace(space)) return '광산';
   if (isAdventureSpace(space)) return '모험의 숲';
+  if (isHideSeekSpace(space)) return '숨바꼭질 숲';
   return '집';
 }
 

@@ -113,13 +113,22 @@ import {
   type GoodsBuyMessage,
   type SmithResultEvent,
   type SmithStateEvent,
+  type HideStateEvent,
+  type HideResultEvent,
+  type HideFoundEvent,
+  type HideMissEvent,
+  type HideDuriEvent,
+  type HidePoseEvent,
+  isHideSeekSpace,
 } from '@little-forest/shared';
+import { receiveDuri, receiveHidePose, useHideSeekStore } from '../hideseek/hideSeekStore';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
 import { usePetTreasureStore } from '../pets/petTreasureStore';
 import { usePetReactionStore } from '../pets/petReactionStore';
 import { receivePetCareResult } from '../pets/petCareResult';
 import { useSocialStore } from '../social/socialStore';
+import { playSfx } from '../sound/soundscape';
 import { GAME_SERVER_URL } from './config';
 import { getAccessToken } from '../auth/supabaseClient';
 import { useNetworkStore, type NetPlayer } from './networkStore';
@@ -574,6 +583,36 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.EXIT_ADVENTURE);
   }
 
+  /** 업데이트 20-C: 숨바꼭질 숲에 들어가기 / 나가기 (정자·두리 가까이인지, 출구 앞인지는 서버가 확인한다) */
+  hideEnter(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_ENTER);
+  }
+
+  hideLeave(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_LEAVE);
+  }
+
+  /** 숨바꼭질 진행 요청들 — 의도만 보낸다 (술래·단계·거리·쿨다운·결과는 모두 서버가 정한다) */
+  hideStart(solo = false): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_START, solo ? { solo: true } : {});
+  }
+
+  hideVolunteer(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_VOLUNTEER);
+  }
+
+  hideHide(spotId: string): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_HIDE, { spotId });
+  }
+
+  hideUnhide(): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_UNHIDE);
+  }
+
+  hideSearch(spotId: string): boolean {
+    return this.sendIfConnected(MESSAGE.HIDE_SEARCH, { spotId });
+  }
+
   /** 업데이트 8-3B: 기본 공격 (의도만 — 대상·데미지·쿨다운은 서버가 정한다) */
   attack(): boolean {
     return this.sendIfConnected(MESSAGE.ATTACK);
@@ -693,6 +732,7 @@ export class VillageConnection {
     useCombatStore.getState().setGear({});
     useCombatStore.getState().setFaint(null);
     this.stopPing();
+    useHideSeekStore.getState().clear();
     useNetworkStore.setState({ status: 'connecting', detail: null, retryAt: null, players: [], selfSessionId: null, selfSpace: '', pingMs: null });
     useSocialStore.getState().clear();
     useProgressStore.getState().reset();
@@ -912,6 +952,27 @@ export class VillageConnection {
     // 업데이트 6-1C: 같은 공간의 반려동물 반응 (모두에게)
     room.onMessage(EVENT.PET_REACTION, (event: PetReactionEvent) => {
       usePetReactionStore.getState().receive(event);
+    });
+    // ── 업데이트 20-C: 숨바꼭질 (서버가 나에게만 보낸 값 — 다른 사람의 숨은 자리는 없다) ──
+    room.onMessage(EVENT.HIDE_STATE, (event: HideStateEvent) => {
+      useHideSeekStore.getState().receiveState(event, performance.now());
+    });
+    room.onMessage(EVENT.HIDE_RESULT, (event: HideResultEvent) => {
+      useHideSeekStore.getState().receiveResult(event);
+    });
+    room.onMessage(EVENT.HIDE_FOUND, (event: HideFoundEvent) => {
+      const names = Array.isArray(event.foundNames) ? event.foundNames.join(', ') : '';
+      useSocialStore.getState().toast(`🔍 찾았다! ${names}`);
+      playSfx('hideDing');
+    });
+    room.onMessage(EVENT.HIDE_MISS, (event: HideMissEvent) => {
+      useSocialStore.getState().toast(event.text);
+    });
+    room.onMessage(EVENT.HIDE_DURI, (event: HideDuriEvent) => {
+      receiveDuri(event);
+    });
+    room.onMessage(EVENT.HIDE_POSE, (event: HidePoseEvent) => {
+      receiveHidePose(event);
     });
     room.onMessage(EVENT.ACTIVITY_RESULT, (event: ActivityResultEvent) => {
       useActivityStore.getState().receiveResult(event);
@@ -1215,6 +1276,8 @@ export class VillageConnection {
         const prevSpace = useNetworkStore.getState().selfSpace;
         if (prevSpace !== space) {
           useNetworkStore.setState({ selfSpace: space });
+          // 숨바꼭질 숲을 벗어나면 그 판 화면 상태를 지운다 (들어오면 서버가 새 상태를 보낸다)
+          if (isHideSeekSpace(prevSpace) && !isHideSeekSpace(space)) useHideSeekStore.getState().clear();
           // 손님으로 있던 집에서 벗어났으면 방문 상태 정리 (방문 끝 알림이 오지 못한 경우도)
           useGuestHomeStore.getState().onSpaceChange(prevSpace, space);
         }

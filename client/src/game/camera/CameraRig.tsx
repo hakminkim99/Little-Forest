@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ADVENTURE_NAME, ADVENTURE_ZONES, adventureZoneAt, findPlaceAt, getHouseInterior, isAdventureSpace, isMineSpace } from '@little-forest/shared';
+import { ADVENTURE_NAME, ADVENTURE_ZONES, HIDE_NAME, adventureZoneAt, findPlaceAt, getHouseInterior, isAdventureSpace, isHideSeekSpace, isMineSpace } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { interiorPlaceName } from '../../net/guestHomeStore';
@@ -159,7 +159,7 @@ export function CameraRig() {
     cameraFocus.snapRequested = false;
     // 업데이트 8-3A: 모험의 숲에 막 들어오면 캐릭터 등 뒤에서 숲 안쪽을 바라보게 (시점 범위는 마을과 같다)
     if (selfSpace !== lastSpace.current) {
-      const entered = lastSpace.current !== null && isAdventureSpace(selfSpace);
+      const entered = lastSpace.current !== null && (isAdventureSpace(selfSpace) || isHideSeekSpace(selfSpace));
       lastSpace.current = selfSpace;
       if (entered) {
         v.goalYaw = (cameraFocus.follow?.rotation.y ?? Math.PI) + Math.PI;
@@ -265,7 +265,9 @@ export function CameraRig() {
           ? interiorPlaceName(interior.id, interior.building.name)
           : inMine
             ? MINE_PLACE_NAME
-            : isAdventureSpace(selfSpace)
+            : isHideSeekSpace(selfSpace)
+              ? `🙈 ${HIDE_NAME}`
+              : isAdventureSpace(selfSpace)
               ? adventurePlaceName(focus.x, focus.z)
               : (findPlaceAt(focus.x, focus.z)?.name ?? null),
       );

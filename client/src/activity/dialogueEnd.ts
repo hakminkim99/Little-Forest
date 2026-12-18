@@ -8,7 +8,7 @@ import type { DailyKind } from '../quest/dailyJournal';
  * - 업데이트 13: 뚝딱·포근이는 예전엔 E 가 늘 대장간·상점을 열어서 오늘의 부탁을 받기 어려웠다.
  *   이제 받을 부탁이나 보고할 부탁이 있으면 그게 큰 버튼이 되고, 대장간·상점은 옆 버튼으로 간다.
  */
-export type DialogueEndAction = 'quest' | 'daily' | 'shop' | 'smith' | 'thanks';
+export type DialogueEndAction = 'quest' | 'daily' | 'shop' | 'smith' | 'hide' | 'hideRules' | 'thanks';
 
 export interface DialogueEndInput {
   /** 이 주민과 할 연속 퀘스트 일이 있는지 */
@@ -16,7 +16,7 @@ export interface DialogueEndInput {
   /** 오늘 이 주민의 부탁 상태 (없거나 끝났으면 null) */
   daily: DailyKind | null;
   /** 이 주민이 여는 가게 (포근이 상점·뚝딱 대장간) */
-  place: 'shop' | 'smith' | null;
+  place: 'shop' | 'smith' | 'hide' | null;
 }
 
 export interface DialogueEndChoice {
@@ -30,7 +30,9 @@ export function dialogueEndChoice({ quest, daily, place }: DialogueEndInput): Di
   const order: DialogueEndAction[] = [];
   if (quest) order.push('quest');
   if (dailyUrgent) order.push('daily');
-  if (place) order.push(place);
+  // 업데이트 20-C: 두리는 "놀러 들어가기"가 큰 버튼, "규칙 듣기"가 옆 버튼
+  if (place === 'hide') order.push('hide', 'hideRules');
+  else if (place) order.push(place);
   if (dailyOpen && !dailyUrgent) order.push('daily');
   if (order.length === 0) return { primary: 'thanks', secondary: null };
   return { primary: order[0], secondary: order[1] ?? null };

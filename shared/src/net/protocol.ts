@@ -399,6 +399,20 @@ export const MESSAGE = {
    * 결과는 보낸 사람에게만 SHOP_RESULT (type 'goods').
    */
   GOODS_BUY: 'goodsBuy',
+  /** 업데이트 20-C: 숨바꼭질 숲에 들어가기 (내용 없음 — 마을의 정자 앞이나 두리 가까이에서만. 위치는 서버가 본다) */
+  HIDE_ENTER: 'hideEnter',
+  /** 업데이트 20-C: 숨바꼭질 숲에서 마을로 나가기 (내용 없음 — 숲 출구 앞에서만) */
+  HIDE_LEAVE: 'hideLeave',
+  /** 업데이트 20-C: 대기 정자에서 판 시작 (HideStartMessage: solo 만 — 술래·숨는 자리는 서버가 정한다) */
+  HIDE_START: 'hideStart',
+  /** 업데이트 20-C: 술래 해 보고 싶어요 / 취소 (내용 없음, 누를 때마다 바뀜) */
+  HIDE_VOLUNTEER: 'hideVolunteer',
+  /** 업데이트 20-C: 숨는 자리에 숨기 (HideSpotMessage: 자리 id 만 — 좌표·시간은 읽지 않는다) */
+  HIDE_HIDE: 'hideHide',
+  /** 업데이트 20-C: 숨어 있다가 스스로 나오기 (내용 없음) */
+  HIDE_UNHIDE: 'hideUnhide',
+  /** 업데이트 20-C: 술래가 숨는 자리를 찾아보기 (HideSpotMessage) */
+  HIDE_SEARCH: 'hideSearch',
   /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
@@ -488,6 +502,24 @@ export interface PetCareResultEvent {
   levelUp?: number;
   /** 같은 요청 id 를 이미 처리했다 (이번에는 간식이 줄지 않았다) */
   duplicate?: boolean;
+}
+
+/** C→S 숨바꼭질 시작 (업데이트 20-C). solo = 혼자 놀기(두리가 술래) */
+export interface HideStartMessage {
+  solo?: boolean;
+}
+
+/** C→S 숨는 자리에 숨기·찾기 (업데이트 20-C). 자리 id 만 */
+/** 서버가 내 자리를 옮겼다 (그 사람에게만) */
+export interface HidePoseEvent {
+  x: number;
+  z: number;
+  rotY: number;
+  lastInputSeq: number;
+}
+
+export interface HideSpotMessage {
+  spotId: string;
 }
 
 /** C→S 도토리 실용품 사기 (업데이트 20-B) */
@@ -851,6 +883,18 @@ export const EVENT = {
   GIFT_RESULT: 'giftResult',
   /** 업데이트 18: 선물을 받았다 (GiftReceivedEvent) — 받은 사람에게만 (그 사람의 모든 창) */
   GIFT_RECEIVED: 'giftReceived',
+  /** 업데이트 20-C: 숨바꼭질 판 상태 (HideStateEvent) — 숲 안 사람 각자에게, 역할에 맞는 정보만 (숨은 사람의 자리·위치는 없다) */
+  HIDE_STATE: 'hideState',
+  /** 업데이트 20-C: 판 결과 (HideResultEvent) — 숲 안 사람 각자에게 (내 보상 포함) */
+  HIDE_RESULT: 'hideResult',
+  /** 업데이트 20-C: 술래가 누군가를 찾았다 (HideFoundEvent) — 숲 안 모두에게 */
+  HIDE_FOUND: 'hideFound',
+  /** 업데이트 20-C: 찾았는데 없었다 (HideMissEvent) — 술래에게만, 어느 자리든 같은 글 */
+  HIDE_MISS: 'hideMiss',
+  /** 업데이트 20-C: 두리 술래의 위치 (HideDuriEvent) — 숲 안 모두에게 (술래라 공개 정보) */
+  HIDE_DURI: 'hideDuri',
+  /** 같은 숲 안에서 내 자리가 서버 쪽에서 바뀜 (숨기·나오기·정자로 돌아오기) — 내 화면의 예측 이동을 새 자리로 맞춘다 */
+  HIDE_POSE: 'hidePose',
   /** 업데이트 18: 마을 게시판 쪽지 목록 (BoardStateEvent) — 입장할 때 나에게, 바뀌면 마을 모두에게 */
   BOARD_STATE: 'boardState',
   /** 업데이트 18: 게시판 쓰기 결과 (BoardResultEvent) — 요청한 사람에게만 */
@@ -1050,7 +1094,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack' | 'board';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack' | 'board' | 'hide';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

@@ -1,4 +1,4 @@
-import { SHOP_KEEPER_ID, SMITH_ID, petProductId, questInteraction, type PetKind, type ShopTradeType } from '@little-forest/shared';
+import { HIDE_DURI_ID, HIDE_RULES_LINES, SHOP_KEEPER_ID, SMITH_ID, petProductId, questInteraction, type PetKind, type ShopTradeType } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
 import { openDailyPanel, questPrimary } from '../quest/questActions';
 import { useQuestStore } from '../quest/questStore';
@@ -6,6 +6,7 @@ import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
 import { useShopStore } from './shopStore';
 import { openSmithy } from '../smith/smithActions';
+import { enterHideSeek } from '../hideseek/hideSeekActions';
 import { dailyInteraction } from '../quest/dailyJournal';
 import { useProgressStore } from '../progress/progressStore';
 import { dialogueEndChoice, type DialogueEndAction, type DialogueEndChoice } from '../activity/dialogueEnd';
@@ -18,6 +19,11 @@ function notify(text: string) {
   useUiStore.getState().setMessage({ sourceId: `villager:${SHOP_KEEPER_ID}`, title: '도토리 상점', text });
 }
 
+/** 이 주민이 여는 곳 (포근이 상점·뚝딱 대장간·두리 숨바꼭질) */
+export function dialoguePlace(villagerId: string): 'shop' | 'smith' | 'hide' | null {
+  return villagerId === SHOP_KEEPER_ID ? 'shop' : villagerId === SMITH_ID ? 'smith' : villagerId === HIDE_DURI_ID ? 'hide' : null;
+}
+
 /** 지금 대화의 마지막 줄 버튼 (마지막 줄이 아니면 null). 대화창 그림과 E 키가 같이 쓴다 */
 export function currentDialogueEnd(): DialogueEndChoice | null {
   const d = useActivityStore.getState().dialogue;
@@ -27,7 +33,7 @@ export function currentDialogueEnd(): DialogueEndChoice | null {
   return dialogueEndChoice({
     quest: !!questInteraction(q.state, d.villagerId),
     daily: daily?.kind ?? null,
-    place: d.villagerId === SHOP_KEEPER_ID ? 'shop' : d.villagerId === SMITH_ID ? 'smith' : null,
+    place: dialoguePlace(d.villagerId),
   });
 }
 
@@ -44,6 +50,8 @@ export function runDialogueEnd(action: DialogueEndAction): void {
   if (action === 'quest') useQuestStore.getState().openFor(d.villagerId);
   else if (action === 'daily') openDailyPanel(d.villagerId);
   else if (action === 'shop') openShop();
+  else if (action === 'hide') enterHideSeek();
+  else if (action === 'hideRules') useUiStore.getState().setMessage({ sourceId: `villager:${d.villagerId}`, title: '두리의 숨바꼭질 규칙', text: HIDE_RULES_LINES.join(' ') });
   else openSmithy();
 }
 

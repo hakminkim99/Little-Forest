@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { isAdventureSpace } from '@little-forest/shared';
+import { isAdventureSpace, isHideSeekSpace } from '@little-forest/shared';
 import { useNetworkStore } from '../../net/networkStore';
 import { weatherState } from './seasonLook';
 
@@ -75,7 +75,7 @@ export function Weather() {
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const space = useNetworkStore.getState().selfSpace;
-    const outdoors = !space || isAdventureSpace(space);
+    const outdoors = !space || isAdventureSpace(space) || isHideSeekSpace(space);
     const r = outdoors ? weatherState.rain : 0;
     const s = outdoors ? weatherState.snow : 0;
     const cx = camera.position.x;

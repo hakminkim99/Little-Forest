@@ -14,6 +14,7 @@ import {
   isBuffItemId,
   isUsableItemId,
   COLLECTION_REWARDS,
+  SPECIAL_TITLES,
   collectionRewardProgress,
   titleLabel,
 } from '@little-forest/shared';
@@ -279,6 +280,32 @@ function CollectionRewards({ collected }: { collected: string[] }) {
                 <button type="button" className="small-button" disabled={disabled || !prog.done} onClick={() => claimCollectionReward(r.id)}>
                   받기
                 </button>
+              )}
+            </li>
+          );
+        })}
+        {/* 업데이트 20-C: 도감과 상관없이 받는 특별 칭호 (숨바꼭질을 한 판 끝내면 서버가 준다 — 여기서 받기는 없다) */}
+        {SPECIAL_TITLES.map((t) => {
+          const got = claimed.includes(t.id);
+          return (
+            <li key={t.id} className={`bag-row collection-reward${got ? ' claimed' : ''}${active === t.id ? ' active' : ''}`}>
+              <span className="bag-emoji" aria-hidden>
+                {got ? t.emoji : '🔒'}
+              </span>
+              <div className="bag-row-main">
+                <strong>「{t.title}」</strong>
+                <span className="admin-meta">{t.goal}</span>
+              </div>
+              {got ? (
+                active === t.id ? (
+                  <span className="admin-meta">달고 있어요 ✨</span>
+                ) : (
+                  <button type="button" className="small-button" disabled={disabled} onClick={() => setTitle(t.id)}>
+                    달기
+                  </button>
+                )
+              ) : (
+                <span className="admin-meta">숨바꼭질을 해 봐요</span>
               )}
             </li>
           );

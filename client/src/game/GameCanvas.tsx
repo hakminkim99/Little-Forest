@@ -28,6 +28,9 @@ import { MineCave } from './world/mine/MineCave';
 import { MineEntrance } from './world/mine/MineEntrance';
 import { AdventureForest } from './world/adventure/AdventureForest';
 import { AdventureGate } from './world/adventure/AdventureGate';
+import { HidePavilion } from './world/places/HidePavilion';
+import { HideSeekForest } from './world/hideseek/HideSeekForest';
+import { ForestDuri } from './world/hideseek/ForestDuri';
 import { Smithy } from './world/places/Smithy';
 import { Kitchen } from './world/places/Kitchen';
 import { Weather } from './environment/Weather';
@@ -46,7 +49,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const showColliders = useUiStore((s) => s.showColliders);
   // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
-  const { interior, indoors, mine, adventure } = useCurrentInterior();
+  const { interior, indoors, mine, adventure, hide } = useCurrentInterior();
   const editingId = useHiddenFurnitureId();
   // 업데이트 16: 빛 번짐은 화질 효과 세기가 가장 높을 때만
   const fx = useQualityStore((s) => s.fx);
@@ -67,7 +70,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       onCreated={({ gl }) => gl.setClearColor(palette.skyHorizon)}
     >
       {indoors ? (
-        <color attach="background" args={[mine ? palette.mineHole : adventure ? palette.advSky : INTERIOR_BACKDROP]} />
+        <color attach="background" args={[mine ? palette.mineHole : adventure ? palette.advSky : hide ? palette.hide.sky : INTERIOR_BACKDROP]} />
       ) : (
         <fog attach="fog" args={[palette.fog, 70, 170]} />
       )}
@@ -82,6 +85,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
         <MineEntrance />
         {/* 업데이트 8-3A: 모험의 숲 입구 아치 */}
         <AdventureGate />
+        {/* 업데이트 20-C: 숨바꼭질 정자 */}
+        <HidePavilion />
         {/* 업데이트 8-3C: 뚝딱의 야외 대장간 */}
         <Smithy />
         {/* 업데이트 10: 모닥불 부엌 */}
@@ -106,6 +111,9 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       {mine && <MineCave />}
       {/* 업데이트 8-3A: 모험의 숲과 몬스터 (숲 안에 있을 때만) */}
       {adventure && <AdventureForest />}
+      {/* 업데이트 20-C: 숨바꼭질 숲 (숲 안에 있을 때만) + 두리가 술래일 때의 두리 */}
+      {hide && <HideSeekForest />}
+      {hide && <ForestDuri />}
       {adventure && <Monsters />}
       {/* 업데이트 8-3B: 데미지 숫자·🪙·"퐁!" 팝업 */}
       {adventure && <CombatEffects />}

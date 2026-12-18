@@ -150,8 +150,8 @@ describe('텃밭', () => {
 describe('주민 대화', () => {
   const base: DialogueContext = { visits: 1, sinceLastTalkMs: null, hour: 14, playerName: '숲지기', progress: { inventory: [] }, gotRefill: false };
 
-  it('주민 열한 명은 종과 성격이 다르다 (업데이트 8-3C 뚝딱 포함)', () => {
-    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'beaver', 'cat', 'elephant', 'fox', 'kangaroo', 'monkey', 'rabbit', 'raccoon', 'squirrel', 'tiger']);
+  it('주민 열두 명 (업데이트 8-3C 뚝딱·20-C 아기 너구리 두리 포함) — 종은 열한 가지', () => {
+    expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'beaver', 'cat', 'elephant', 'fox', 'kangaroo', 'monkey', 'rabbit', 'raccoon', 'raccoon', 'squirrel', 'tiger']);
     for (const v of VILLAGERS) expect(isCircleBlocked(v.home.x, v.home.z), v.id).toBe(false);
   });
   it('처음 만나면 자기소개 + 내 이름', () => {

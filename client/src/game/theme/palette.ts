@@ -67,6 +67,8 @@ export const palette = {
   advSky: '#cfe9d9',
   advFogMeadow: '#e3f2dc',
   advFogDeep: '#6d8f78',
+  // 업데이트 20-C: 숨바꼭질 숲 (밝고 포근하게) · 정자 지붕 · 숨는 자리 색
+  hide: { ground: '#b4e08f', ground2: '#a3d482', path: '#e2cf9f', sky: '#dff2e4', fog: '#eaf6df', roof: '#e59a7c', hay: '#e9c96d', hayDark: '#c9a64d', crate: '#c99d74', rock: '#b8b0a6', log: '#b78860', hollow: '#8d6a4c', lobbyFloor: '#e7d6aa' },
   // 업데이트 8-3A: 몬스터 (귀엽게, 무섭지 않게)
   monster: {
     jelly: '#9be36b',

@@ -34,6 +34,7 @@ export type PlaceId =
   | 'villagerArea'
   | 'bridge'
   | 'smithy'
+  | 'hidePavilion'
   | 'kitchen'
   // 업데이트 12: 넓어진 바깥 땅
   | 'pineHill'
@@ -61,6 +62,8 @@ export const PLACES: readonly Place[] = [
   { id: 'bridge', name: '나무다리', x: 2.3, z: 16, radius: 2.6 },
   // 업데이트 8-3C: 뚝딱의 야외 대장간 (smithy.ts 의 SMITHY 와 같은 자리)
   { id: 'smithy', name: '대장간', x: -23.1, z: 4.8, radius: 2.6 },
+  // 업데이트 20-C: 숨바꼭질 정자 (hidePavilion.ts 의 HIDE_PAVILION 과 같은 자리)
+  { id: 'hidePavilion', name: '숨바꼭질 정자', x: -19, z: 22, radius: 2.6 },
   // 업데이트 10: 모닥불 부엌 (kitchen.ts 의 KITCHEN 과 같은 자리)
   { id: 'kitchen', name: '모닥불 부엌', x: 18.5, z: 2.5, radius: 2.6 },
   // 업데이트 12: 섬을 넓히며 생긴 바깥 땅 (섬 둘레길을 따라 한 바퀴)

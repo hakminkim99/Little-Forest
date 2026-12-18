@@ -11,6 +11,7 @@
  * - 포근이(너구리, Stage 5-3): 도토리 상점 주인. 대화가 끝나면 상점을 열 수 있다 (shop.ts)
  * - 업데이트 6-3A: 호두(호랑이, 씩씩한 척하는 겁쟁이 "~다구!"), 코코(코끼리, 옛이야기 할머니 "~지요, ~하렴"),
  *   루루(캥거루, 통통 튀는 배달부 "통! 통!"), 망고(원숭이, 과일 좋아하는 장난꾸러기 "우끼끼!")
+ * - 업데이트 20-C: 두리(아기 너구리, 장난꾸러기 "~헤헤!"). 숨바꼭질 정자 앞에 살고, 대화가 끝나면 숨바꼭질 숲에 놀러 들어갈 수 있다 (data/hideSeek.ts)
  * - 업데이트 8-3C: 뚝딱(비버, 무뚝뚝한 대장장이 "흠!", "…좋군."). 대화가 끝나면 대장간을 열 수 있다 (equipment.ts)
  */
 import type { CollectibleId, Reward } from './items';
@@ -18,7 +19,7 @@ import type { PlayerProgress } from './progress';
 import type { Season, Weather } from './gameTime';
 import { MORE_GREETS, SEASON_GREETS, WEATHER_GREETS, type TimeOfDay } from './villagerTalk';
 
-export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango', 'ttukttak'] as const;
+export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango', 'ttukttak', 'duri'] as const;
 export type VillagerId = (typeof VILLAGER_IDS)[number];
 
 /** 주민 모델 종류 (여우·다람쥐·너구리, 업데이트 6-3A 의 호랑이·코끼리·캥거루·원숭이는 주민 전용) */
@@ -42,6 +43,8 @@ export interface VillagerDef {
   speed: number;
   /** 쉬는 동안 가끔 하는 행동 */
   idleActions: readonly VillagerAction[];
+  /** 몸 크기 배율 (기본 1 — 아기 두리는 작게) */
+  scale?: number;
 }
 
 export const VILLAGERS: readonly VillagerDef[] = [
@@ -188,6 +191,21 @@ export const VILLAGERS: readonly VillagerDef[] = [
     speed: 0.9,
     idleActions: ['stretch', 'sniff', 'nap'],
   },
+  // ── 업데이트 20-C ──
+  {
+    // 숨바꼭질 정자 앞 (정자 문 앞 길을 막지 않게 옆으로 비껴 서 있다). 아기라 작고 정자 둘레만 총총 돈다
+    id: 'duri',
+    name: '두리',
+    species: 'raccoon',
+    emoji: '🦝',
+    personality: '숨바꼭질을 제일 좋아하는 장난꾸러기 아기 너구리. 정자 앞에서 같이 놀 친구를 기다려요.',
+    color: { id: 'duri', name: '새벽', main: '#b3a79b', belly: '#f4ede2', accent: '#5a4a44' },
+    home: { x: -22.5, z: 20 },
+    wanderRadius: 1.1,
+    speed: 1.6,
+    idleActions: ['hop', 'spin', 'wave'],
+    scale: 0.8,
+  },
 ];
 
 export function getVillager(id: string): VillagerDef | undefined {
@@ -246,6 +264,30 @@ interface Script {
   /** 헤어질 때 */
   farewell: string[];
 }
+
+// 업데이트 20-C: 두리 (장난꾸러기 아기 너구리 — "~헤헤!", 말끝에 🙈)
+const DURI_SCRIPT: Script = {
+  firstMeet: [
+    '어! 새 친구다! 나는 두리야, 헤헤!',
+    '{name}이라고? 이름 예쁘다! 나랑 숨바꼭질 할래? 🙈',
+    '저기 정자에서 들어가면 숨바꼭질 숲이 나와! 친구랑 같이 가도 좋고, 혼자 오면 내가 술래 해 줄게!',
+    '이기고 지는 건 없어! 그냥 같이 노는 게 제일 재밌거든, 헤헤!',
+  ],
+  greet: {
+    morning: ['{name}! 좋은 아침! 숨바꼭질 할래? 🙈', '아침엔 숲이 조용해서 숨기 딱 좋아, 헤헤!'],
+    day: ['{name}! 숨바꼭질 할래? 🙈', '지금 놀면 딱 좋은 시간이야! 정자로 가자!'],
+    evening: ['노을 지기 전에 한 판만 하자, {name}! 🙈', '저녁엔 그림자가 길어서 숨기 좋아, 헤헤!'],
+    night: ['{name}, 밤인데도 안 졸려? 나도 안 졸려! 🙈', '쉿… 밤엔 살금살금 숨는 거야, 헤헤!'],
+  },
+  again: ['어! 또 왔네! 한 판 더 할래? 🙈', '{name}! 방금 봤는데 또 봐서 좋아, 헤헤!'],
+  topics: [
+    ['숨바꼭질 숲엔 숨는 자리가 열두 곳이나 있어! 덤불, 통나무, 바위, 나무 구멍…', '한 자리에 여러 명이 같이 숨어도 돼! 비밀이야, 헤헤.'],
+    ['술래는 먼저 하나, 둘, 셋 세야 해. 그동안 나머지는 숨는 거야!', '술래가 하고 싶으면 "술래 할래요!" 하고 손들면 돼! 🙋'],
+    ['들켜도 괜찮아! 들키면 구경꾼이 돼서 다른 친구들 찾는 걸 볼 수 있어!', '벌칙 같은 건 없어. 같이 놀면 도토리도 조금 줘! 🌰'],
+    ['혼자 오면 내가 술래 할게! 나는 천천히 하나씩 확인하러 가거든!', '너무 잘 숨으면 내가 못 찾을지도… 그땐 시간이 끝나길 기다려 줘, 헤헤.'],
+  ],
+  farewell: ['또 놀자, {name}! 🙈', '다음에 꼭 숨바꼭질 하자, 헤헤!'],
+};
 
 const SCRIPTS: Record<VillagerId, Script> = {
   momo: {
@@ -476,6 +518,8 @@ const SCRIPTS: Record<VillagerId, Script> = {
     ],
     farewell: ['우끼끼! 또 놀자!', '바이바이, {name}! 우끼!'],
   },
+  // ── 업데이트 20-C: 장난꾸러기 아기 너구리 ──
+  duri: DURI_SCRIPT,
   // ── 업데이트 8-3C: 무뚝뚝한 장인. 짧게 끊어 말하고 "흠!", "…좋군." ──
   ttukttak: {
     firstMeet: [

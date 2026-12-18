@@ -9,6 +9,8 @@ import type { Client } from '@colyseus/core';
 import {
   EVENT,
   getCollectionReward,
+  getTitleDef,
+  isCollectableRewardId,
   hasBatchim,
   isCollectionRewardId,
   type CollectionResultEvent,
@@ -61,7 +63,8 @@ export class CollectionSystem {
   async claim(client: Client, player: PlayerState, rewardId: string): Promise<void> {
     const fail = (code: string, message: string) =>
       client.send(EVENT.COLLECTION_RESULT, { ok: false, action: 'claim', code, message } satisfies CollectionResultEvent);
-    if (!isCollectionRewardId(rewardId)) return fail('unknown_reward', ERRORS.unknown_reward);
+    // 특별 칭호(숨바꼭질 꿈나무 등)는 도감으로 받을 수 없다
+    if (!isCollectableRewardId(rewardId)) return fail('unknown_reward', ERRORS.unknown_reward);
     const userId = player.userId;
     if (this.pending.has(userId)) return fail('busy', '앞의 요청을 처리하는 중이에요.');
     this.pending.add(userId);
@@ -108,7 +111,7 @@ export class CollectionSystem {
     }
     if (!r.ok) return fail(r.code, ERRORS[r.code] ?? '바꾸지 못했어요.');
     this.publish(userId, r.state);
-    const def = titleId ? getCollectionReward(titleId) : null;
+    const def = titleId ? getTitleDef(titleId) : null;
     client.send(EVENT.COLLECTION_RESULT, {
       ok: true,
       action: 'title',

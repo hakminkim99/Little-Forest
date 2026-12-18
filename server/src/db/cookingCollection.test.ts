@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { BUFF_ITEM_IDS, COLLECTION_REWARDS, COLLECTIBLES, CONSUMABLE_IDS, COOK_RECIPES } from '@little-forest/shared';
+import { BUFF_ITEM_IDS, COLLECTION_REWARDS, COLLECTIBLES, CONSUMABLE_IDS, COOK_RECIPES, SPECIAL_TITLES } from '@little-forest/shared';
 import { openLocalDatabase } from './pgliteDb';
 import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { cookingRepo, type CookingRepo } from './cookingRepo';
@@ -75,7 +75,11 @@ describe('DB 표가 shared 데이터와 똑같다', () => {
         'select reward_id, need_count, acorns, coins from public.collection_rewards order by sort_order',
       )
     ).rows;
-    expect(rows).toEqual(COLLECTION_REWARDS.map((r) => ({ reward_id: r.id, need_count: r.needCount, acorns: r.acorns, coins: r.coins })));
+    // 업데이트 20-C: 도감 조건으로는 못 받는 특별 칭호(숨바꼭질 꿈나무)가 맨 뒤에 자리 표시 행(필요 999개·보상 없음)으로 있다
+    expect(rows).toEqual([
+      ...COLLECTION_REWARDS.map((r) => ({ reward_id: r.id, need_count: r.needCount, acorns: r.acorns, coins: r.coins })),
+      ...SPECIAL_TITLES.map((t) => ({ reward_id: t.id, need_count: 999, acorns: 0, coins: 0 })),
+    ]);
     const items = (await pg.query<{ reward_id: string; item_id: string }>('select reward_id, item_id from public.collection_reward_items order by reward_id, item_id')).rows;
     const expected = COLLECTION_REWARDS.flatMap((r) => (r.items ?? []).map((item_id) => ({ reward_id: r.id, item_id }))).sort(
       (a, b) => a.reward_id.localeCompare(b.reward_id) || a.item_id.localeCompare(b.item_id),

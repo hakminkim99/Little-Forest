@@ -54,6 +54,12 @@ import {
   kitchenPotPoint,
   NOTICE_BOARD,
   BOARD_READ_RANGE,
+  HIDE_PAVILION,
+  hidePavilionGatePoint,
+  isAtHideGate,
+  isAtHideExit,
+  isHideSeekSpace,
+  nearestHideSpot,
   type GardenSeedId,
   type VillagerId,
   petDisplayName,
@@ -83,6 +89,9 @@ import { monsterTargets } from '../monsters/monsterTargets';
 import { openKitchen } from '../../cooking/cookingActions';
 import { openBoard } from '../../friends/friendsActions';
 import { serverNow } from '../environment/gameClock';
+import { useHideSeekStore } from '../../hideseek/hideSeekStore';
+import { enterHideSeek } from '../../hideseek/hideSeekActions';
+import { canGreetInForest, isHideFrozen, spotAction } from '../../hideseek/hideSeekModel';
 
 /** 업데이트 10: 모닥불 부엌 솥 */
 const KITCHEN_TARGET = 'kitchen:pot';
@@ -146,6 +155,8 @@ const PET_PREFIX = 'pet:';
 const TREASURE_PREFIX = 'treasure:';
 /** 업데이트 20-A: 집 발코니 — "balcony:build" (유리문, 주인만) / "balcony:plot:<칸 id>:<할 일>:<단계>" (밭 칸) */
 const BALCONY_PREFIX = 'balcony:';
+/** 업데이트 20-C: 숨바꼭질 숲 안 — "hide:hide:<자리 id>" / "hide:unhide" / "hide:search:<자리 id>" */
+const HIDE_PREFIX = 'hide:';
 /** 문은 같은 거리의 표지판·장식물보다 먼저 */
 const DOOR_PRIORITY = 1.0;
 
@@ -276,6 +287,20 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     if (isAtAdventureExit(x, z)) return { id: `${DOOR_PREFIX}adventure-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
     const friend = nearestFriend(x, z, net.selfSpace, Infinity);
     return friend?.target ?? nearestPet(x, z, net.selfSpace);
+  }
+  // 숨바꼭질 숲(업데이트 20-C): 숨는 자리 앞 행동 · 출구 · 대기·결과 때만 친구 인사
+  if (isHideSeekSpace(net.selfSpace)) {
+    const hs = useHideSeekStore.getState().state;
+    const nearSpot = nearestHideSpot(x, z);
+    const act = spotAction(hs, !!nearSpot);
+    if (act) {
+      const id = act.kind === 'unhide' ? `${HIDE_PREFIX}unhide` : `${HIDE_PREFIX}${act.kind}:${nearSpot!.id}`;
+      return { id, actionLabel: act.label, keyboardLabel: act.keyboardLabel };
+    }
+    // 숨어 있거나 세는 중인 술래는 움직일 수 없으니 다른 건 없다
+    if (isHideFrozen(hs)) return null;
+    if (isAtHideExit(x, z)) return { id: `${DOOR_PREFIX}hide-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    return canGreetInForest(hs) ? nearestFriend(x, z, net.selfSpace, Infinity)?.target ?? null : null;
   }
   const interior = getHouseInterior(net.selfSpace);
   if (interior) {
@@ -432,6 +457,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
         bestDist = d;
       }
     }
+    // 숨바꼭질 정자 (업데이트 20-C): 친구 인사보다 먼저
+    if (isAtHideGate(x, z)) {
+      const gate = hidePavilionGatePoint();
+      const d = Math.hypot(x - gate.x, z - gate.z) - DOOR_PRIORITY;
+      if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
+        best = { id: `${DOOR_PREFIX}hide`, actionLabel: `${HIDE_PAVILION.label}에 놀러 들어가기`, keyboardLabel: 'E 키를 눌러 숨바꼭질 숲에 들어가기' };
+        bestDist = d;
+      }
+    }
     // 광산 입구 (업데이트 3-A): 친구 인사보다 먼저
     if (isAtMineEntrance(x, z)) {
       const hole = mineEntrancePoint();
@@ -520,6 +554,7 @@ export function interactWithCurrentTarget(): boolean {
   const target = useUiStore.getState().interactTarget;
   if (!target) return false;
   if (target.id.startsWith(DOOR_PREFIX)) return openDoor(target.id.slice(DOOR_PREFIX.length));
+  if (target.id.startsWith(HIDE_PREFIX)) return hideSeekAction(target.id.slice(HIDE_PREFIX.length));
   if (target.id.startsWith(FURNITURE_PREFIX)) return useFurniture(target.id);
   if (target.id.startsWith(PLAYER_PREFIX)) return greet(target.id.slice(PLAYER_PREFIX.length));
   if (target.id.startsWith(TREASURE_PREFIX)) return claimTreasure(target.id.slice(TREASURE_PREFIX.length));
@@ -574,6 +609,12 @@ function openDoor(what: string): boolean {
     });
     return true;
   }
+  // 업데이트 20-C: 숨바꼭질 숲 (들어가면 나에게만 안내)
+  if (what === 'hide') return enterHideSeek();
+  if (what === 'hide-exit') {
+    void runSpaceTransition(() => connection.hideLeave());
+    return true;
+  }
   if (what === 'adventure-exit') {
     void runSpaceTransition(() => connection.exitAdventure());
     return true;
@@ -587,6 +628,18 @@ function openDoor(what: string): boolean {
     void runSpaceTransition(() => connection.enterHouse(buildingId));
     return true;
   }
+  return false;
+}
+
+/** 숨는 자리 앞 행동 (의도만 보낸다 — 거리·단계·결과는 서버가 정한다) */
+function hideSeekAction(what: string): boolean {
+  const connection = getVillageConnection();
+  if (!connection) return false;
+  if (what === 'unhide') return connection.hideUnhide();
+  const [kind, spotId] = what.split(':');
+  if (!spotId) return false;
+  if (kind === 'hide') return connection.hideHide(spotId);
+  if (kind === 'search') return connection.hideSearch(spotId);
   return false;
 }
 

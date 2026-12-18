@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DAILY_BOARD_SIZE,
+  DAILY_BOARD_VILLAGER_IDS,
   DAILY_TEMPLATES,
   dailyCountedDone,
   dailyKey,
@@ -13,7 +14,7 @@ import {
 } from './dailyQuests';
 import { isCollectibleId } from './items';
 import { isMonsterKind } from './monsters';
-import { VILLAGER_IDS, getVillager } from './villagers';
+import { getVillager } from './villagers';
 
 const VILLAGE = '11111111-2222-3333-4444-555555555555';
 const days = (start: string, count: number) => {
@@ -81,7 +82,7 @@ describe('오늘의 부탁 — 템플릿', () => {
 
   it('어울리는 주민은 실제 주민이고, 모든 주민에게 어울리는 부탁이 하나 이상', () => {
     for (const t of DAILY_TEMPLATES) for (const v of t.villagers) expect(getVillager(v), t.id).toBeTruthy();
-    for (const v of VILLAGER_IDS) expect(DAILY_TEMPLATES.some((t) => t.villagers.includes(v)), v).toBe(true);
+    for (const v of DAILY_BOARD_VILLAGER_IDS) expect(DAILY_TEMPLATES.some((t) => t.villagers.includes(v)), v).toBe(true);
   });
 
   it('주민별 대사 덮어쓰기', () => {
@@ -124,7 +125,8 @@ describe('오늘의 부탁 — 게시판', () => {
     const list = days('2026-12-01', 30).map((d) => pickDailyBoard(VILLAGE, d));
     for (let i = 1; i < list.length; i++) expect(list[i]).not.toEqual(list[i - 1]);
     const seen = new Set(list.flatMap((b) => b.map((s) => s.villagerId)));
-    expect([...seen].sort()).toEqual([...VILLAGER_IDS].sort());
+    expect([...seen].sort()).toEqual([...DAILY_BOARD_VILLAGER_IDS].sort());
+    expect(seen.has('duri' as never)).toBe(false);
   });
 
   it('대부분은 그 주민에게 어울리는 부탁', () => {

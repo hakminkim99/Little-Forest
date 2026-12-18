@@ -9,6 +9,7 @@ import { PROP_COLLIDER_RADIUS, WORLD_PROPS, type GeneratedWorldProps } from './p
 import { MINE_ENTRANCE_COLLIDER } from './mine';
 import { ADVENTURE_GATE_COLLIDERS } from './adventure';
 import { SMITHY_COLLIDERS } from './smithy';
+import { HIDE_PAVILION_COLLIDERS } from './hidePavilion';
 import { KITCHEN_COLLIDERS } from './kitchen';
 
 export type ColliderTag = 'building' | 'tree' | 'rock' | 'bush' | 'stump' | 'water' | 'fountain' | 'decor' | 'garden' | 'bridgeRail' | 'wall' | 'furniture' | 'villager';
@@ -68,6 +69,9 @@ export function buildWorldColliders(worldProps: GeneratedWorldProps = WORLD_PROP
 
   // 뚝딱의 야외 대장간: 화덕·모루·작업대 (업데이트 8-3C)
   colliders.push(...SMITHY_COLLIDERS);
+
+  // 숨바꼭질 정자 기둥 (업데이트 20-C)
+  colliders.push(...HIDE_PAVILION_COLLIDERS);
 
   // 모닥불 부엌: 손질대·솥·장작더미 (업데이트 10)
   colliders.push(...KITCHEN_COLLIDERS);
