@@ -94,6 +94,7 @@ export function CombatButtons() {
   if (!inForest) return null;
   return (
     <div className="combat-buttons">
+      <WhetstoneBadge />
       <EatButton itemId="peach" emoji="🍑" name="복숭아 먹기" keyName="1" />
       <EatButton itemId="lemon" emoji="🍋" name="레몬 먹기" keyName="2" />
       <CombatButton move="whirl" emoji="🌀" name="회오리 베기" keyName="Shift" dim={mp < WHIRL.mpCost} note={`MP ${WHIRL.mpCost}`} />
@@ -161,5 +162,31 @@ function EatButton({ itemId, emoji, name, keyName }: { itemId: ConsumableId; emo
       <span className="combat-button-key">{keyName}</span>
       <span className="combat-button-note count">{count}</span>
     </button>
+  );
+}
+
+/** 업데이트 20-B: 숫돌 남은 시간 (서버가 알려 준 시간으로 1초마다 다시 그린다). 없으면 아무것도 안 보인다 */
+export function formatBuffLeft(ms: number): string {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+function WhetstoneBadge() {
+  const until = useCombatStore((s) => s.buffUntil);
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (until === null) return;
+    const id = window.setInterval(() => {
+      const t = performance.now();
+      setNow(t);
+      if (t >= until) useCombatStore.getState().setBuff(null);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [until]);
+  if (until === null || now >= until) return null;
+  return (
+    <div className="hud-card combat-buff" role="status" aria-label={`날 세우는 숫돌 효과 ${formatBuffLeft(until - now)} 남음`}>
+      <span aria-hidden>🗡️</span> {formatBuffLeft(until - now)}
+    </div>
   );
 }

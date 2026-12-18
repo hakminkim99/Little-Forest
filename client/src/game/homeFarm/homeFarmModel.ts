@@ -2,9 +2,9 @@
  * 업데이트 20-A: 발코니 밭 화면 규칙 (테스트할 수 있는 작은 함수들).
  * 칸의 단계는 shared 의 homePlotStage 로 계산하고, 여기서는 문구·버튼 종류·유리문 상태만 정한다.
  */
-import { GARDEN_CROPS, BALCONY_BUILD_COST, homePlotRemainingMs, homePlotStage, seedForCrop, type HomePlot, type PlotStage } from '@little-forest/shared';
+import { GARDEN_CROPS, BALCONY_BUILD_COST, homePlotCanFertilize, homePlotRemainingMs, homePlotStage, seedForCrop, type HomePlot, type PlotStage } from '@little-forest/shared';
 
-export type HomePlotAction = 'plant' | 'water' | 'harvest' | 'look';
+export type HomePlotAction = 'plant' | 'water' | 'harvest' | 'fertilize' | 'look';
 
 export interface HomePlotView {
   action: HomePlotAction;
@@ -32,7 +32,7 @@ function cropName(plot: Pick<HomePlot, 'cropId'>): { crop: string; tree: boolean
  * 칸 하나에서 지금 할 수 있는 일.
  * owner=false(친구 집 구경) 이면 언제나 look — 버튼 없이 이름표만 ("○○네 밭 · 자라는 중").
  */
-export function homePlotView(plot: HomePlot | null, now: number, owner: boolean, ownerName = '이웃', hasSeeds = true): HomePlotView {
+export function homePlotView(plot: HomePlot | null, now: number, owner: boolean, ownerName = '이웃', hasSeeds = true, hasFertilizer = false): HomePlotView {
   if (!plot) {
     return owner
       ? { action: 'plant', label: hasSeeds ? '🌱 심기' : '빈 칸 살펴보기', tag: '빈 칸' }
@@ -56,6 +56,8 @@ export function homePlotView(plot: HomePlot | null, now: number, owner: boolean,
       return { action: 'water', label: '💧 물 주기', tag };
     case 'growingSprout':
     case 'growingBloom':
+      // 업데이트 20-B: 가방에 비료가 있고 아직 비료를 안 준 칸이면 비료 주기 (남은 시간이 절반으로)
+      if (hasFertilizer && homePlotCanFertilize(plot, now)) return { action: 'fertilize', label: `🌿 비료 주기 (${remainingText(left)} → ${remainingText(Math.floor(left / 2))})`, tag };
       return { action: 'look', label: `${crop}이(가) 자라는 중이에요 (${remainingText(left)})`, tag };
     case 'bloom':
       return { action: 'harvest', label: '🧺 거두기', tag };

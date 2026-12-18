@@ -14,6 +14,7 @@ interface RawPlot {
   cropId: string;
   waterCount: number;
   wateredAgoMs: number | null;
+  fertilized?: boolean;
 }
 
 /** DB 칸 → 서버 시계 기준 칸 */
@@ -24,6 +25,7 @@ export function toHomePlot(raw: RawPlot, now: number): HomePlot {
     cropId: raw.cropId,
     waterCount: raw.waterCount,
     wateredAt: raw.wateredAgoMs === null || raw.wateredAgoMs === undefined ? 0 : now - raw.wateredAgoMs,
+    ...(raw.fertilized ? { fertilized: true } : {}),
   };
 }
 
@@ -31,6 +33,7 @@ export type HomeFarmFail = { ok: false; code: string };
 export type HomePlotsResult = { ok: true; balconyBuilt: boolean; plots: HomePlot[] } | HomeFarmFail;
 export type BuildBalconyResult = { ok: true; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type PlantResult = { ok: true; plot: HomePlot; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
+export type FertilizeResult = { ok: true; plot: HomePlot; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type WaterResult = { ok: true; plot: HomePlot; duplicate?: boolean } | HomeFarmFail;
 export type HarvestResult = { ok: true; reward: Reward; newEntries: string[]; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 
@@ -65,6 +68,14 @@ export function homeFarmRepo(db: Db) {
         p_user: userId, p_request: requestId, p_plot: plotId, p_grow_ms: growMs,
       });
       return r.ok ? { ok: true, plot: toHomePlot(r.plot, now), ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
+    },
+
+    /** 비료 주기 (업데이트 20-B): 가방의 비료 1개를 쓰고 남은 성장 시간을 절반으로. growMs 는 서버 상수 HOME_GROW_MS */
+    async fertilize(userId: string, requestId: string, plotId: string, growMs: number, now: number): Promise<FertilizeResult> {
+      const r = await db.rpc<Raw<{ plot: RawPlot; progress: PlayerProgress; duplicate?: boolean }>>('lf_home_plot_fertilize', {
+        p_user: userId, p_request: requestId, p_plot: plotId, p_grow_ms: growMs,
+      });
+      return r.ok ? { ok: true, plot: toHomePlot(r.plot, now), progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
     },
 
     /** 거두기: 다 자랐는지는 DB 시각으로 확인한다. 보상은 게임 서버가 뽑아 넘긴다 */

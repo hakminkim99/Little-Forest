@@ -25,6 +25,8 @@ interface ShopState {
   status: 'closed' | 'opening' | 'open';
   /** 가구 보관함 (보유 수량 표시용). 못 읽었으면 null */
   storage: HomeStorageItem[] | null;
+  /** 오늘 산 실용품 개수 (상품 id → 개수, 하루 한도 표시용 — 서버가 알려 준 값) */
+  goodsBought: Record<string, number>;
   pending: ShopPending | null;
   notice: ShopNotice | null;
   requestOpen: () => void;
@@ -38,7 +40,7 @@ interface ShopState {
   reset: () => void;
 }
 
-const initial = { status: 'closed' as const, storage: null, pending: null, notice: null };
+const initial = { status: 'closed' as const, storage: null, goodsBought: {} as Record<string, number>, pending: null, notice: null };
 
 export const useShopStore = create<ShopState>((set, get) => ({
   ...initial,
@@ -49,7 +51,7 @@ export const useShopStore = create<ShopState>((set, get) => ({
       set({ status: 'closed' });
       return { ok: false, reason: e.reason };
     }
-    set({ status: 'open', storage: e.storage });
+    set({ status: 'open', storage: e.storage, goodsBought: e.goodsBought ?? {} });
     return { ok: true };
   },
   beginTrade: (p) => set({ pending: p, notice: null }),
@@ -58,7 +60,12 @@ export const useShopStore = create<ShopState>((set, get) => ({
     const p = get().pending;
     if (!p || p.requestId !== e.requestId) return false;
     if (e.ok) {
-      set({ pending: null, notice: { ok: true, text: e.message }, ...(e.storage ? { storage: e.storage } : {}) });
+      set({
+        pending: null,
+        notice: { ok: true, text: e.message },
+        ...(e.storage ? { storage: e.storage } : {}),
+        ...(e.type === 'goods' && typeof e.boughtToday === 'number' ? { goodsBought: { ...get().goodsBought, [e.productId]: e.boughtToday } } : {}),
+      });
     } else {
       set({ pending: null, notice: { ok: false, text: e.message } });
     }

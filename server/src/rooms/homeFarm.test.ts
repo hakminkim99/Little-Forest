@@ -307,6 +307,7 @@ const build = (j: Joined) => act(j, MESSAGE.HOME_BALCONY_BUILD, { requestId: rid
 const plant = (j: Joined, plotId: string, extra: Record<string, unknown> = {}) => act(j, MESSAGE.HOME_PLOT_PLANT, { requestId: rid(), plotId, seedId: 'flower_seed', ...extra });
 const water = (j: Joined, plotId: string) => act(j, MESSAGE.HOME_PLOT_WATER, { requestId: rid(), plotId });
 const harvest = (j: Joined, plotId: string) => act(j, MESSAGE.HOME_PLOT_HARVEST, { requestId: rid(), plotId });
+const fertilize = (j: Joined, plotId: string, extra: Record<string, unknown> = {}) => act(j, MESSAGE.HOME_PLOT_FERTILIZE, { requestId: rid(), plotId, ...extra });
 
 /** 공사까지 끝낸 주인 */
 async function farmer(name: string, acorns = 500) {
@@ -437,6 +438,73 @@ describe('밭 가꾸기', () => {
     expect((await plant(j, 'hp-1', { seedId: 'branch' })).ok).toBe(false);
     expect(await seedsOf(u)).toBe(5);
     expect(await dbPlots(u)).toEqual([]);
+  });
+});
+
+describe('업데이트 20-B: 비료', () => {
+  const fertilizerOf = (u: string) => seedsOf(u, 'fertilizer');
+
+  it('물을 준 칸에 비료를 주면 비료 1개가 줄고, 칸은 비료 준 상태(fertilized)로 모두에게 알려진다. 한 칸에 한 번만', async () => {
+    const { j } = await farmer('비료주인');
+    const u = j.member.userId;
+    await giveSeeds(u, 2, 'fertilizer');
+    atPlot(j, 0);
+    expect((await plant(j, 'hp-0')).ok).toBe(true);
+    // 물을 안 준 칸은 거절 (비료 그대로)
+    expect((await fertilize(j, 'hp-0')).ok).toBe(false);
+    expect(await fertilizerOf(u)).toBe(2);
+    expect((await water(j, 'hp-0')).ok).toBe(true);
+    // 클라가 효과·시간·개수를 넣어 보내도 스키마가 버린다
+    const r = await fertilize(j, 'hp-0', { remainingMs: 0, count: 99, wateredAt: 1, fertilized: false });
+    expect(r.ok).toBe(true);
+    expect(await fertilizerOf(u)).toBe(1);
+    await until(() => j.farms.at(-1)?.plots[0]?.fertilized === true);
+    expect((await fertilize(j, 'hp-0')).ok).toBe(false);
+    expect(await fertilizerOf(u)).toBe(1);
+  });
+
+  it('빈 칸·가방에 비료가 없을 때·칸에서 먼 곳·남의 집(손님)에서는 거절 — 아무것도 바뀌지 않는다', async () => {
+    const { j: owner } = await farmer('비료주인2', 600);
+    const ou = owner.member.userId;
+    atPlot(owner, 4);
+    expect((await fertilize(owner, 'hp-4')).ok).toBe(false); // 빈 칸
+    expect((await plant(owner, 'hp-4')).ok).toBe(true);
+    expect((await water(owner, 'hp-4')).ok).toBe(true);
+    expect((await fertilize(owner, 'hp-4')).ok).toBe(false); // 비료 없음
+    await giveSeeds(ou, 1, 'fertilizer');
+    standAt(owner, 4, -1); // 방 안쪽 구석: 뒤쪽 칸과는 멀다
+    expect((await fertilize(owner, 'hp-4')).ok).toBe(false); // 멀다
+    expect(await fertilizerOf(ou)).toBe(1);
+    // 손님이 자기 비료로 내 칸에 주려 해도 거절
+    const guest = await join(await newMember('비료손님'));
+    await giveSeeds(guest.member.userId, 3, 'fertilizer');
+    await visit(owner, guest);
+    await until(() => guest.farms.length > 0);
+    atPlot(guest, 4);
+    expect((await fertilize(guest, 'hp-4')).ok).toBe(false);
+    expect(await fertilizerOf(guest.member.userId)).toBe(3);
+    expect(await fertilizerOf(ou)).toBe(1);
+  });
+
+  it('자라는 시간이 절반으로: 주기 전보다 다 자라는 때가 앞당겨진다 (DB 시각)', async () => {
+    const { j } = await farmer('비료주인3');
+    const u = j.member.userId;
+    await giveSeeds(u, 1, 'fertilizer');
+    atPlot(j, 2);
+    expect((await plant(j, 'hp-2')).ok).toBe(true);
+    expect((await water(j, 'hp-2')).ok).toBe(true);
+    await ageDb(u, 60_000); // 1분 지남 → 남은 9분
+    expect((await fertilize(j, 'hp-2')).ok).toBe(true);
+    const row = (
+      await pg.query<{ ago: number }>(
+        `select floor(extract(epoch from (now() - p.watered_at)) * 1000)::int as ago from public.home_plots p join public.personal_homes h on h.id = p.home_id where h.owner_id = $1 and p.plot_id = 'hp-2'`,
+        [u],
+      )
+    ).rows[0];
+    // 남은 시간 ≈ 4분 30초
+    const remain = HOME_GROW_MS - row.ago;
+    expect(remain).toBeGreaterThan(270_000 - 3000);
+    expect(remain).toBeLessThan(270_000 + 3000);
   });
 });
 

@@ -72,8 +72,20 @@ export interface HomePlot {
   /** 다 자라면 거두는 작물 id */
   cropId: string;
   waterCount: number;
-  /** 마지막으로 물을 준 서버 시각 (ms, 없으면 0) */
+  /** 마지막으로 물을 준 서버 시각 (ms, 없으면 0). 비료를 주면 남은 시간이 절반이 되도록 이 값이 앞당겨진다 */
   wateredAt: number;
+  /** 업데이트 20-B: 이번 심기에 비료를 이미 줬는지 (칸마다 한 번) */
+  fertilized?: boolean;
+}
+
+/** 비료를 줄 수 있는 칸인가: 물을 준 뒤 아직 자라는 중이고 비료를 안 준 칸 (화면 표시용 — 최종 판단은 DB) */
+export function homePlotCanFertilize(plot: Pick<HomePlot, 'waterCount' | 'wateredAt' | 'fertilized'>, now: number, growMs: number = HOME_GROW_MS): boolean {
+  return plot.waterCount > 0 && plot.fertilized !== true && homePlotRemainingMs(plot, now, growMs) > 0;
+}
+
+/** 비료를 준 뒤의 마지막 물 준 시각: 남은 시간의 절반만큼 앞당긴다 (DB 의 lf_home_plot_fertilize 와 같은 계산) */
+export function fertilizedWateredAt(plot: Pick<HomePlot, 'waterCount' | 'wateredAt'>, now: number, growMs: number = HOME_GROW_MS): number {
+  return plot.wateredAt - Math.floor(homePlotRemainingMs(plot, now, growMs) / 2);
 }
 
 /** 칸의 단계 (마을 텃밭과 같은 단계, 성장 시간만 HOME_GROW_MS) */

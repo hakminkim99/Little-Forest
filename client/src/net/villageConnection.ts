@@ -110,6 +110,7 @@ import {
   type UseItemMessage,
   type UseItemResultEvent,
   type CoinShopBuyMessage,
+  type GoodsBuyMessage,
   type SmithResultEvent,
   type SmithStateEvent,
 } from '@little-forest/shared';
@@ -473,10 +474,11 @@ export class VillageConnection {
   }
 
   /** 업데이트 20-A: 발코니 밭 심기·물 주기·거두기 (칸·씨앗 id 만 — 작물·보상·시간은 서버가 정한다) */
-  homePlot(action: 'plant' | 'water' | 'harvest', plotId: string, seedId?: string): boolean {
+  homePlot(action: 'plant' | 'water' | 'harvest' | 'fertilize', plotId: string, seedId?: string): boolean {
     const requestId = crypto.randomUUID();
     if (action === 'plant') return this.sendIfConnected(MESSAGE.HOME_PLOT_PLANT, { requestId, plotId, seedId: seedId ?? '' } satisfies HomePlotPlantMessage);
-    return this.sendIfConnected(action === 'water' ? MESSAGE.HOME_PLOT_WATER : MESSAGE.HOME_PLOT_HARVEST, { requestId, plotId } satisfies HomePlotMessage);
+    const type = action === 'water' ? MESSAGE.HOME_PLOT_WATER : action === 'fertilize' ? MESSAGE.HOME_PLOT_FERTILIZE : MESSAGE.HOME_PLOT_HARVEST;
+    return this.sendIfConnected(type, { requestId, plotId } satisfies HomePlotMessage);
   }
 
   /** 텃밭. 업데이트 8-4: 심을 때 씨앗을 고를 수 있다 (없으면 꽃씨 — 작물은 서버가 정한다) */
@@ -527,6 +529,11 @@ export class VillageConnection {
   }
 
   /** 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (요청 id·아이템·수량만. 가격은 서버·DB) */
+  /** 업데이트 20-B: 도토리 실용품 사기 (상품 id·수량·요청 id 만 — 가격·한도는 서버·DB) */
+  goodsBuy(msg: GoodsBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.GOODS_BUY, msg);
+  }
+
   coinShopBuy(msg: CoinShopBuyMessage): boolean {
     return this.sendIfConnected(MESSAGE.COIN_SHOP_BUY, msg);
   }

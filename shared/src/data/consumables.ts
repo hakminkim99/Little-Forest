@@ -23,9 +23,35 @@ export const CONSUMABLES = {
   lemonade: { mp: 40 },
   fruit_punch: { hp: 60, mp: 30 },
   forest_bento: { hp: 150, mp: 20 },
+  // 업데이트 20-B: 도토리 실용품 (은색 동전 과일보다 조금 적게 찬다 — 편한 대신 효율은 낮다) + 새 요리 3가지
+  potion_hp: { hp: 30 },
+  potion_mp: { mp: 20 },
+  rice_ball: { hp: 50 },
+  salt_mushroom: { hp: 70 },
+  apple_bread: { hp: 90 },
+  berry_cake: { hp: 50, mp: 40 },
 } as const satisfies Partial<Record<CollectibleId, ConsumableDef>>;
 export type ConsumableId = keyof typeof CONSUMABLES;
 export const CONSUMABLE_IDS = Object.keys(CONSUMABLES) as ConsumableId[];
+
+/**
+ * 업데이트 20-B: 쓰면 한동안 힘이 세지는 아이템 (HP·MP 는 안 찬다). 효과는 서버 메모리에만 있고 저장하지 않는다
+ * (접속이 끊기거나 방이 바뀌면 사라져도 된다). 1개 차감은 먹기와 같은 DB 함수(lf_use_consumable)가 한다.
+ */
+export const BUFF_ITEMS = {
+  /** 날 세우는 숫돌: 10분 동안 공격 ×1.15 */
+  whetstone: { durationMs: 10 * 60_000, attackMultiplier: 1.15 },
+} as const;
+export type BuffItemId = keyof typeof BUFF_ITEMS;
+export const BUFF_ITEM_IDS = Object.keys(BUFF_ITEMS) as BuffItemId[];
+export function isBuffItemId(v: unknown): v is BuffItemId {
+  return typeof v === 'string' && Object.hasOwn(BUFF_ITEMS, v);
+}
+/** 먹거나 쓸 수 있는 모든 아이템 (DB consumable_items 와 같다) */
+export type UsableItemId = ConsumableId | BuffItemId;
+export function isUsableItemId(v: unknown): v is ConsumableId | BuffItemId {
+  return isConsumableId(v) || isBuffItemId(v);
+}
 
 /** 한 번 먹고 다음에 먹을 수 있을 때까지 */
 export const EAT_COOLDOWN_MS = 1000;

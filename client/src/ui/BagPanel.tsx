@@ -11,7 +11,8 @@ import {
   getCollectible,
   getDecoration,
   isAdventureSpace,
-  isConsumableId,
+  isBuffItemId,
+  isUsableItemId,
   COLLECTION_REWARDS,
   collectionRewardProgress,
   titleLabel,
@@ -181,9 +182,9 @@ function BagGrid({ items }: { items: readonly { itemId: string; quantity: number
             </span>
             <span className="bag-name">{def?.name ?? it.itemId}</span>
             <span className="bag-qty">×{it.quantity}</span>
-            {inForest && isConsumableId(id) && (
+            {inForest && isUsableItemId(id) && (
               <button type="button" className="bag-eat" disabled={!online} onClick={() => tryEat(id, { fromBag: true })}>
-                먹기
+                {isBuffItemId(id) ? '쓰기' : '먹기'}
               </button>
             )}
           </li>

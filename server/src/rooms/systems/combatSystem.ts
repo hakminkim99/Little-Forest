@@ -70,6 +70,8 @@ const REWARD_RETRY_MS = 1500;
 
 export interface CombatHost {
   villageId: string;
+  /** 업데이트 20-B: 숫돌 같은 효과로 이 사람의 공격이 얼마나 센지 (기본 1). 없으면 1 — 데미지 배율에만 곱한다 */
+  attackMultiplier?: (sessionId: string) => number;
   /** 없으면 보상을 주지 않는다 (DB 가 없는 테스트 등) */
   repo: MonsterRepo | null;
   monsters: MonsterSystem;
@@ -162,7 +164,7 @@ export class CombatSystem {
 
     const stats = combatStatsFor(player.weaponTier, player.armorTier);
     const ids = attackTargets({ x: player.x, z: player.z, rotY: player.rotY }, host.monsters.targets(), move);
-    const multiplier = move === 'whirl' ? WHIRL.multiplier : 1;
+    const multiplier = (move === 'whirl' ? WHIRL.multiplier : 1) * (host.attackMultiplier?.(sessionId) ?? 1);
     const targets: CombatHitEvent['targets'] = [];
     for (const id of ids) {
       const damage = damageRoll(stats.attack, () => host.random(), multiplier);

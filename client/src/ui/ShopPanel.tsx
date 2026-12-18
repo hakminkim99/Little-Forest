@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ACORN_GOODS_CATEGORIES,
   COIN_SHOP_GREETING,
   COIN_SHOP_ITEM_IDS,
   COIN_SHOP_PRICES,
@@ -16,6 +17,8 @@ import {
   SHOP_MAX_BUY,
   SHOP_NAME,
   getCollectible,
+  type AcornGoodsCategory,
+  type AcornGoodsDef,
   type CoinShopItemId,
   type HomeFurnitureKind,
   type SellableItemId,
@@ -24,10 +27,11 @@ import { HOME_FURNITURE_INFO } from '../game/homeEdit/homeEditModel';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
-import { buyPet, buyWithCoins, sendTrade } from '../shop/shopActions';
+import { buyGoods, buyPet, buyWithCoins, sendTrade } from '../shop/shopActions';
+import { goodsOfCategory, goodsRowView } from '../shop/goodsModel';
 import { useShopStore } from '../shop/shopStore';
 
-type Tab = 'sell' | 'buy' | 'pet' | 'coin';
+type Tab = 'sell' | 'buy' | 'pet' | 'coin' | 'goods';
 
 const SHOP_HINT: Record<Tab, string> = {
   sell: '모은 채집물을 도토리로 바꿔 줄게!',
@@ -35,6 +39,8 @@ const SHOP_HINT: Record<Tab, string> = {
   pet: '같은 친구는 한 번만 데려올 수 있어요. 데리고 다닐 친구는 가방에서 골라요.',
   // 업데이트 8-4
   coin: COIN_SHOP_GREETING,
+  // 업데이트 20-B
+  goods: '편하게 쓰는 물건이야. 복숭아·레몬은 은색 동전으로 사는 게 더 알차지!',
 };
 
 /** 가구는 싼 것부터 */
@@ -75,6 +81,7 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
               ['buy', '가구 구매'],
               ['pet', '반려동물 🐾'],
               ['coin', '잡화 🪙'],
+              ['goods', '실용품 🌰'],
             ] as const
           ).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
@@ -89,6 +96,8 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
             <BuyTab disabled={!online || !!pending} />
           ) : tab === 'pet' ? (
             <PetTab disabled={!online || !!pending} />
+          ) : tab === 'goods' ? (
+            <GoodsTab disabled={!online || !!pending} />
           ) : (
             <CoinTab disabled={!online || !!pending} />
           )}
@@ -272,6 +281,66 @@ function CoinRow({ itemId, coins, disabled }: { itemId: CoinShopItemId; coins: n
       </div>
       <button type="button" className="small-button shop-action" disabled={disabled || poor} onClick={() => buyWithCoins(itemId, qty)}>
         {busy ? '사는 중…' : poor ? '동전 부족' : `사기 🪙 ${total}`}
+      </button>
+    </li>
+  );
+}
+
+/** 업데이트 20-B: 실용품 🌰 탭 — 몬스터·농사·요리 세 갈래. 가격·하루 남은 개수·가방 개수를 보여 주고, 최종 확인은 서버·DB */
+function GoodsTab({ disabled }: { disabled: boolean }) {
+  const [category, setCategory] = useState<AcornGoodsCategory>('monster');
+  return (
+    <>
+      <div className="gate-tabs shop-subtabs" role="tablist" aria-label="실용품 분류">
+        {ACORN_GOODS_CATEGORIES.map((c) => (
+          <button key={c.id} type="button" role="tab" aria-selected={category === c.id} onClick={() => setCategory(c.id)}>
+            {c.emoji} {c.label}
+          </button>
+        ))}
+      </div>
+      <ul className="shop-rows">
+        {goodsOfCategory(category).map((g) => (
+          <GoodsRow key={g.id} def={g} disabled={disabled} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function GoodsRow({ def, disabled }: { def: AcornGoodsDef; disabled: boolean }) {
+  const currency = useProgressStore((s) => s.progress?.currency ?? 0);
+  const have = useProgressStore((s) => s.progress?.inventory.find((i) => i.itemId === def.grant.itemId)?.quantity ?? 0);
+  const bought = useShopStore((s) => s.goodsBought[def.id] ?? 0);
+  const busy = useShopStore((s) => s.pending?.productId === def.id);
+  const [want, setWant] = useState(1);
+  const item = getCollectible(def.grant.itemId);
+  const view = goodsRowView(def, want, currency, bought);
+  const set = (n: number) => setWant(Math.min(Math.max(n, 1), Math.max(view.maxQty, 1)));
+  const name = def.grant.quantity > 1 ? `${item?.name ?? def.id} 꾸러미 (${def.grant.quantity}개)` : (item?.name ?? def.id);
+  return (
+    <li className="bag-row shop-row">
+      <span className="bag-emoji" aria-hidden>
+        {item?.emoji ?? '❔'}
+      </span>
+      <div className="bag-row-main">
+        <span className="bag-name">{name}</span>
+        <span className="bag-qty">
+          가방 {have}개 · 개당 {CURRENCY.emoji} {def.price}
+        </span>
+        <span className="bag-qty">{item?.description}</span>
+        {view.limitText && <span className="pet-shop-poor">{view.limitText}</span>}
+      </div>
+      <div className="shop-qty" aria-label={`${name} 구매 수량`}>
+        <button type="button" onClick={() => set(view.qty - 1)} disabled={disabled || view.qty <= 1} aria-label="하나 줄이기">
+          −
+        </button>
+        <span className="shop-qty-value">{view.qty}</span>
+        <button type="button" onClick={() => set(view.qty + 1)} disabled={disabled || view.qty >= view.maxQty} aria-label="하나 늘리기">
+          +
+        </button>
+      </div>
+      <button type="button" className="small-button shop-action" disabled={disabled || view.reason !== null} onClick={() => buyGoods(def.id, view.qty)}>
+        {busy ? '사는 중…' : view.reason === 'soldOut' ? '오늘은 끝' : view.reason === 'poor' ? '도토리 부족' : `사기 ${CURRENCY.emoji} ${view.total}`}
       </button>
     </li>
   );

@@ -245,11 +245,12 @@ function balconyTarget(interior: { id: string; balcony?: boolean }, x: number, z
   const plot = farm.plots.find((p) => p.plotId === def.id) ?? null;
   const seeds = ownedSeeds(useProgressStore.getState().progress?.inventory ?? []);
   const ownerName = useGuestHomeStore.getState().ownerName || '이웃';
-  const view = homePlotView(plot, Date.now() - farm.clockOffset, owner, ownerName, seeds.length > 0);
+  const hasFertilizer = (useProgressStore.getState().progress?.inventory.find((i) => i.itemId === 'fertilizer')?.quantity ?? 0) > 0;
+  const view = homePlotView(plot, Date.now() - farm.clockOffset, owner, ownerName, seeds.length > 0, hasFertilizer);
   // 손님은 버튼 없이 이름표("○○네 밭 · 자라는 중")만 — 누르면 구경 안내
   if (!owner) return { id: `${BALCONY_PREFIX}plot:${def.id}:look:g${plot ? plot.waterCount : 'e'}`, actionLabel: view.tag };
   // 남은 시간은 단계가 바뀔 때만 id 가 바뀌게 (매 프레임 새 버튼으로 보이지 않게) 분 단위로 둔다
-  const key = plot ? `${plot.waterCount}:${Math.floor((Date.now() - farm.clockOffset - plot.wateredAt) / 60000)}` : 'e';
+  const key = plot ? `${plot.waterCount}:${Math.floor((Date.now() - farm.clockOffset - plot.wateredAt) / 60000)}${plot.fertilized ? 'f' : ''}` : 'e';
   return { id: `${BALCONY_PREFIX}plot:${def.id}:${view.action}:${key}`, actionLabel: view.label || view.tag };
 }
 
@@ -768,11 +769,11 @@ function balconyAction(what: string): boolean {
     }
     return plantSeed(plotId, choice.seed.seedId);
   }
-  if (action !== 'water' && action !== 'harvest') return false;
+  if (action !== 'water' && action !== 'harvest' && action !== 'fertilize') return false;
   if (!connection?.homePlot(action, plotId)) return offline();
   const def = getHomePlot(plotId);
   if (def) localFacing.target = homePlotPoint(def);
-  playSfx(action === 'water' ? 'water' : 'pickup');
+  playSfx(action === 'water' || action === 'fertilize' ? 'water' : 'pickup');
   return true;
 }
 

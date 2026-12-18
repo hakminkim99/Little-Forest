@@ -3864,6 +3864,13 @@ div.quest-tracker {
 .combat-button.eat .combat-button-emoji {
   font-size: 1.3rem;
 }
+.combat-buff {
+  align-self: center;
+  padding: 4px 9px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #7a4a26;
+}
 .combat-button-note.count {
   top: 4px;
   right: 9px;

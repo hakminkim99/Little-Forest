@@ -123,3 +123,21 @@ describe('거래 보내기', () => {
     expect(useShopStore.getState().status).toBe('closed');
   });
 });
+
+describe('업데이트 20-B: 실용품 하루 한도 표시', () => {
+  it('상점을 열면 서버가 알려 준 오늘 산 개수를 받고, 실용품을 사면 서버가 알려 준 새 개수로 바뀐다', () => {
+    expect(openShop()).toBe(true);
+    useShopStore.getState().receiveState({ ok: true, storage: [], goodsBought: { whetstone: 1 } });
+    expect(useShopStore.getState().goodsBought).toEqual({ whetstone: 1 });
+    useShopStore.getState().beginTrade({ requestId: 'r1', type: 'goods', productId: 'whetstone', quantity: 2 });
+    useShopStore.getState().receiveResult({ ok: true, requestId: 'r1', type: 'goods', productId: 'whetstone', quantity: 2, unitPrice: 40, total: 80, duplicate: false, message: '샀어요', boughtToday: 3 });
+    expect(useShopStore.getState().goodsBought).toEqual({ whetstone: 3 });
+    expect(useShopStore.getState().notice).toEqual({ ok: true, text: '샀어요' });
+  });
+
+  it('한도 정보가 없으면 빈 값으로 시작한다 (다시 열면 새로 받는다)', () => {
+    expect(openShop()).toBe(true);
+    useShopStore.getState().receiveState({ ok: true, storage: [] });
+    expect(useShopStore.getState().goodsBought).toEqual({});
+  });
+});

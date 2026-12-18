@@ -78,6 +78,9 @@ from (values
     (26, '20270102000000_pet_treasure.sql', '함수 lf_pet_treasure (반려동물 보물 찾기)',
      exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_pet_treasure')),
     (27, '20270103000000_home_balcony_farm.sql', '함수 lf_home_plot_harvest (집 발코니 개인 밭)',
-     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_harvest'))
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_harvest')),
+    (28, '20270104000000_acorn_goods.sql', '표 acorn_goods (도토리 실용품) · 함수 lf_home_plot_fertilize (비료)',
+     to_regclass('public.acorn_goods') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_fertilize'))
 ) as t(n, migration, what, ok)
 order by t.n;

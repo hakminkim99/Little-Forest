@@ -23,7 +23,7 @@ import type { MonsterRepo } from '../../db/monsterRepo';
 
 const jelly = MONSTER_SPAWNS.find((s) => s.kind === 'jelly')!;
 
-function setup(opts: { failOnce?: boolean } = {}) {
+function setup(opts: { failOnce?: boolean; attackMultiplier?: (sessionId: string) => number } = {}) {
   const clock = { t: 1_000_000 };
   const map = new MapSchema<MonsterState>();
   const monsters = new MonsterSystem(map, () => 0.5);
@@ -43,6 +43,7 @@ function setup(opts: { failOnce?: boolean } = {}) {
   const revived: string[] = [];
   const combat = new CombatSystem({
     villageId: 'v',
+    ...(opts.attackMultiplier ? { attackMultiplier: opts.attackMultiplier } : {}),
     repo,
     monsters,
     now: () => clock.t,
@@ -291,5 +292,31 @@ describe('장비가 전투에 반영된다 (업데이트 8-3C)', () => {
     combat.applyEquipment(a.p, 0, 1);
     expect(a.p.hp).toBe(0);
     expect(a.p.maxHp).toBe(120);
+  });
+});
+
+describe('CombatSystem — 업데이트 20-B 숫돌 배율', () => {
+  it('공격 배율은 그 사람의 데미지에만 곱해진다 (다른 사람·MP·쿨다운은 그대로)', () => {
+    const { add, combat, sent, clock } = setup({ attackMultiplier: (id) => (id === 'a' ? 1.15 : 1) });
+    const a = add('a', ...facing(jelly.x, jelly.z));
+    const b = add('b', ...facing(jelly.x, jelly.z));
+    combat.use(a.client, a.p, 'attack');
+    clock.t += 700;
+    combat.use(b.client, b.p, 'attack');
+    const [ha, hb] = hits(sent);
+    // random() = 0.5 → 변동 ×1.0 이라 데미지 = attack × 배율 (반올림)
+    expect(hb.targets[0].damage).toBe(Math.round(hb.targets[0].damage));
+    expect(ha.targets[0].damage).toBe(Math.round(hb.targets[0].damage * 1.15));
+    expect(a.p.mp).toBe(40);
+  });
+
+  it('배율이 없으면(숫돌 안 씀) 예전과 똑같다', () => {
+    const plain = setup();
+    const withMult = setup({ attackMultiplier: () => 1 });
+    const x = plain.add('a', ...facing(jelly.x, jelly.z));
+    const y = withMult.add('a', ...facing(jelly.x, jelly.z));
+    plain.combat.use(x.client, x.p, 'attack');
+    withMult.combat.use(y.client, y.p, 'attack');
+    expect(hits(withMult.sent)[0].targets[0].damage).toBe(hits(plain.sent)[0].targets[0].damage);
   });
 });

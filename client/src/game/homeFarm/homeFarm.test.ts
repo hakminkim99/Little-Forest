@@ -7,6 +7,36 @@ const SPACE = 'home:11111111-1111-4111-8111-111111111111';
 const t0 = 1_000_000;
 const plot = (waterCount: number, wateredAt = t0, cropId = 'sunflower') => ({ plotId: 'hp-0', seedId: 'flower_seed', cropId, waterCount, wateredAt });
 
+describe('업데이트 20-B: 비료 버튼', () => {
+  it('가방에 비료가 있고 자라는 중이며 아직 안 준 칸에서만 "비료 주기" (남은 시간 → 절반)', () => {
+    const v = homePlotView(plot(2), t0 + 60_000, true, '나', true, true);
+    expect(v.action).toBe('fertilize');
+    expect(v.label).toContain('🌿 비료 주기');
+    expect(v.label).toContain('9분');
+    expect(v.label).toContain('4분 30초');
+  });
+
+  it('비료가 없거나 이미 줬거나 다 자랐거나 물이 필요하면 비료 버튼이 없다. 손님에게도 없다', () => {
+    expect(homePlotView(plot(2), t0 + 60_000, true, '나', true, false).action).toBe('look');
+    expect(homePlotView({ ...plot(2), fertilized: true }, t0 + 60_000, true, '나', true, true).action).toBe('look');
+    expect(homePlotView(plot(2), t0 + HOME_GROW_MS, true, '나', true, true).action).toBe('harvest');
+    expect(homePlotView(plot(0, 0), t0, true, '나', true, true).action).toBe('water');
+    expect(homePlotView(plot(1), t0 + HOME_GROW_MS, true, '나', true, true).action).toBe('water');
+    expect(homePlotView(plot(2), t0 + 60_000, false, '여우', true, true)).toMatchObject({ action: 'look', label: '' });
+  });
+
+  it('서버가 보낸 칸의 fertilized 는 그대로 받는다 (아니면 버린다)', () => {
+    const parsed = parseHomeFarm({
+      space: SPACE,
+      balconyBuilt: true,
+      serverNow: 5,
+      plots: [{ ...plot(2), fertilized: true }, { ...plot(1), plotId: 'hp-1', fertilized: 'yes' }],
+    });
+    expect(parsed?.plots[0]).toMatchObject({ plotId: 'hp-0', fertilized: true });
+    expect(parsed?.plots[1].fertilized).toBeUndefined();
+  });
+});
+
 describe('칸 단계 표시', () => {
   it('빈 칸: 주인은 심기, 손님은 이름표만', () => {
     expect(homePlotView(null, t0, true)).toMatchObject({ action: 'plant', label: '🌱 심기' });

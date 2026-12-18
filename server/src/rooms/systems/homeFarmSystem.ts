@@ -73,6 +73,9 @@ const ERRORS: Record<string, string> = {
   request_conflict: '이미 다른 요청에 쓴 id 예요. 다시 시도해 주세요.',
   bad_request: '요청이 올바르지 않아요.',
   bad_reward: '보상을 확인하지 못했어요.',
+  not_growing: '물을 준 뒤 자라는 중인 칸에만 비료를 줄 수 있어요.',
+  already_fertilized: '이 칸에는 이미 비료를 줬어요.',
+  no_fertilizer: '가방에 비료가 없어요. 포근이에게서 살 수 있어요.',
 };
 
 const HARVEST_CHEER: Record<GardenSeedId, string> = {
@@ -274,6 +277,31 @@ export class HomeFarmSystem {
     } catch (e) {
       console.error('[homeFarm] 물 주기 실패:', e);
       this.no(client, '밭을 저장하지 못했어요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.busy.delete(player.userId);
+    }
+  }
+
+  /** 업데이트 20-B: 비료 주기. 남은 시간 절반·칸마다 한 번·가방의 비료 1개는 DB(lf_home_plot_fertilize)가 정한다 */
+  async fertilize(client: Client, player: PlayerState, msg: { requestId: string; plotId: string }): Promise<void> {
+    const g = this.plotGuard(client, player, msg.plotId);
+    if (!g) return;
+    if (!g.farm.plots.has(msg.plotId)) return this.fail(client, 'empty');
+    if (!this.begin(player.userId)) return;
+    try {
+      player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
+      const r = await this.host.repo.fertilize(player.userId, msg.requestId, msg.plotId, HOME_GROW_MS, this.host.now());
+      if (!r.ok) return this.fail(client, r.code);
+      this.host.sendProgress(player.userId, r.progress);
+      const farm = this.farms.get(player.userId);
+      if (farm) {
+        farm.plots.set(r.plot.plotId, r.plot);
+        this.broadcast(farm);
+      }
+      this.ok(client, '비료를 줬어요! 자라는 시간이 절반으로 줄었어요. 🌿');
+    } catch (e) {
+      console.error('[homeFarm] 비료 주기 실패:', e);
+      this.no(client, '밭을 저장하지 못했어요. 비료는 그대로예요. 잠시 후 다시 해 주세요.');
     } finally {
       this.busy.delete(player.userId);
     }

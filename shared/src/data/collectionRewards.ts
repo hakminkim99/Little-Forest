@@ -40,7 +40,7 @@ export const COLLECTION_REWARDS: readonly CollectionRewardDef[] = [
   bundle('pond_friend', '연못의 친구', '🎣', '물고기 3종 모두 낚기', idsOf('fish'), 60, 3),
   bundle('fruit_basket', '과일 바구니', '🧺', '과일 4종 모두 모으기', idsOf('fruit'), 60, 3),
   bundle('shiny_miner', '반짝반짝 광부', '💎', '광석 6종 모두 캐기', idsOf('ore'), 100, 5),
-  bundle('forest_chef', '작은 숲 셰프', '🧑‍🍳', '요리 8종 모두 만들기', idsOf('dish'), 150, 10),
+  bundle('forest_chef', '작은 숲 셰프', '🧑‍🍳', `요리 ${idsOf('dish').length}종 모두 만들기`, idsOf('dish'), 150, 10),
   bundle('forest_legend', '작은 숲의 전설', '👑', `도감 ${ALL_IDS.length}종 모두 모으기`, ALL_IDS, 500, 30),
 ];
 

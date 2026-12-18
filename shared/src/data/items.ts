@@ -11,7 +11,7 @@
 /** 재화 이름 */
 export const CURRENCY = { id: 'acorn', name: '도토리', emoji: '🌰' } as const;
 
-export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore' | 'dish';
+export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore' | 'dish' | 'goods' | 'ingredient';
 
 export interface CollectibleDef {
   id: string;
@@ -66,6 +66,18 @@ export const COLLECTIBLES = [
   { id: 'lemonade', name: '레몬에이드', emoji: '🧃', description: '톡 쏘는 시원한 레몬에이드. 먹으면 MP 가 40 찬다.', category: 'dish', sellable: true },
   { id: 'fruit_punch', name: '과일 화채', emoji: '🍹', description: '복숭아·레몬·산딸기를 띄운 알록달록 화채. HP 60 · MP 30.', category: 'dish', sellable: true },
   { id: 'forest_bento', name: '숲속 도시락', emoji: '🍱', description: '붕어 구이에 버섯·사과까지 꾹꾹 담은 든든한 도시락. HP 150 · MP 20.', category: 'dish', sellable: true },
+  // 업데이트 20-B: 도토리 실용품 (사는 곳·값은 shop.ts 의 ACORN_GOODS_PRICES, 먹는 값은 consumables.ts, 비료는 homeFarm.ts)
+  { id: 'potion_hp', name: '작은 체력 물약', emoji: '🧪', description: '달콤한 물약. 먹으면 HP 가 30 찬다. (복숭아보다 조금 적게 차요)', category: 'goods' },
+  { id: 'potion_mp', name: '작은 마력 물약', emoji: '🧴', description: '반짝이는 물약. 먹으면 MP 가 20 찬다.', category: 'goods' },
+  { id: 'rice_ball', name: '든든한 주먹밥', emoji: '🍙', description: '꾹꾹 뭉친 간단한 주먹밥. 먹으면 HP 가 50 찬다.', category: 'goods' },
+  { id: 'whetstone', name: '날 세우는 숫돌', emoji: '🗡️', description: '모험의 숲에서 쓰면 10분 동안 공격이 15% 세져요.', category: 'goods' },
+  { id: 'fertilizer', name: '비료', emoji: '🌿', description: '내 집 발코니 밭에 주면 자라는 시간이 절반으로 줄어요. (칸마다 한 번)', category: 'goods' },
+  { id: 'salt', name: '소금', emoji: '🧂', description: '요리에 간을 맞추는 하얀 소금.', category: 'ingredient' },
+  { id: 'flour', name: '밀가루', emoji: '🌾', description: '빵과 케이크를 만들 때 쓰는 고운 밀가루.', category: 'ingredient' },
+  { id: 'sugar', name: '설탕', emoji: '🍬', description: '달콤한 요리에 쓰는 설탕.', category: 'ingredient' },
+  { id: 'salt_mushroom', name: '소금구이 버섯', emoji: '🥓', description: '소금을 솔솔 뿌려 구운 짭짤한 버섯. 먹으면 HP 가 70 찬다.', category: 'dish', sellable: true },
+  { id: 'apple_bread', name: '사과 빵', emoji: '🍞', description: '사과 조각을 넣어 폭신하게 구운 빵. 먹으면 HP 가 90 찬다.', category: 'dish', sellable: true },
+  { id: 'berry_cake', name: '산딸기 케이크', emoji: '🍰', description: '산딸기를 듬뿍 올린 케이크. HP 50 · MP 40.', category: 'dish', sellable: true },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 

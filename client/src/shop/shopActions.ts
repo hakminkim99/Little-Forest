@@ -148,3 +148,19 @@ export function buyWithCoins(itemId: string, quantity: number): boolean {
   }
   return true;
 }
+
+/**
+ * 업데이트 20-B: 실용품 🌰 — 도토리로 물약·숫돌·비료·꽃씨 꾸러미·요리 재료 사기. 요청 id·상품 id·수량만 보낸다.
+ * 가격·하루 한도는 서버와 DB 가 정한다. 결과는 SHOP_RESULT(type 'goods'), 바뀐 가방·도토리는 PLAYER_DATA 로 온다.
+ */
+export function buyGoods(itemId: string, quantity: number): boolean {
+  const shop = useShopStore.getState();
+  if (shop.status !== 'open' || shop.pending) return false;
+  const requestId = newRequestId();
+  shop.beginTrade({ requestId, type: 'goods', productId: itemId, quantity });
+  if (!getVillageConnection()?.goodsBuy({ requestId, itemId, quantity })) {
+    shop.abortTrade('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
+    return false;
+  }
+  return true;
+}

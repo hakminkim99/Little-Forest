@@ -392,6 +392,13 @@ export const MESSAGE = {
   HOME_PLOT_WATER: 'homePlotWater',
   /** 업데이트 20-A: 발코니 밭 거두기 (HomePlotMessage — 보상은 서버가 정한다) */
   HOME_PLOT_HARVEST: 'homePlotHarvest',
+  /** 업데이트 20-B: 발코니 밭 칸에 비료 주기 (HomePlotMessage — 가방의 비료 1개를 쓰고 남은 시간이 절반으로. 효과는 서버·DB 가 정한다) */
+  HOME_PLOT_FERTILIZE: 'homePlotFertilize',
+  /**
+   * 업데이트 20-B: 포근이에게서 도토리로 실용품 사기 (GoodsBuyMessage). 상품 id·수량·요청 id 만 읽는다 — 가격·합계·한도는 보내도 읽지 않는다.
+   * 결과는 보낸 사람에게만 SHOP_RESULT (type 'goods').
+   */
+  GOODS_BUY: 'goodsBuy',
   /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
@@ -481,6 +488,13 @@ export interface PetCareResultEvent {
   levelUp?: number;
   /** 같은 요청 id 를 이미 처리했다 (이번에는 간식이 줄지 않았다) */
   duplicate?: boolean;
+}
+
+/** C→S 도토리 실용품 사기 (업데이트 20-B) */
+export interface GoodsBuyMessage {
+  requestId: string;
+  itemId: string;
+  quantity: number;
 }
 
 /** C→S 잡화 사기 */
@@ -663,7 +677,7 @@ export interface HomePlotPlantMessage extends HomePlotMessage {
 export interface HomeFarmEvent {
   space: string;
   balconyBuilt: boolean;
-  plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number }[];
+  plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number; fertilized?: boolean }[];
   /** 서버 시각 (ms) — 클라 시계와의 차이 보정용 */
   serverNow: number;
 }
@@ -874,7 +888,18 @@ export type CollectionResultEvent =
 
 /** S→C 먹기 결과. 회복량은 서버가 정한 값 (바뀐 HP·MP 는 PlayerState 로도 온다) */
 export type UseItemResultEvent =
-  | { ok: true; requestId: string; itemId: string; hp: number; mp: number; gainedHp: number; gainedMp: number; message: string }
+  | {
+      ok: true;
+      requestId: string;
+      itemId: string;
+      hp: number;
+      mp: number;
+      gainedHp: number;
+      gainedMp: number;
+      message: string;
+      /** 업데이트 20-B: 숫돌처럼 한동안 힘이 세지는 아이템이면 남은 시간 (ms). 서버가 정한 값 */
+      buffMs?: number;
+    }
   | { ok: false; requestId: string; itemId: string; code: string; message: string };
 
 /** S→C 공격 결과. damage·killed 는 서버가 정한 값 */
@@ -968,7 +993,10 @@ export type DailyResultEvent =
   | { ok: false; action: 'start' | 'claim'; villagerId: string; code: string; message: string };
 
 /** S→C 상점 열기 결과. 열 수 없으면 ok:false + 이유 */
-export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | { ok: false; reason: string };
+export type ShopStateEvent =
+  /** goodsBought: 오늘 산 실용품 개수 (상품 id → 개수. 하루 한도가 있는 것만, 업데이트 20-B) */
+  | { ok: true; storage: HomeStorageItem[] | null; goodsBought?: Record<string, number> }
+  | { ok: false; reason: string };
 
 /**
  * S→C 거래 결과. 금액·수량은 모두 DB 가 계산한 값.
@@ -976,7 +1004,7 @@ export type ShopStateEvent = { ok: true; storage: HomeStorageItem[] | null } | {
  * duplicate = 같은 요청 id 가 이미 처리되어 있었음 (두 번째로 바뀐 것은 없음).
  */
 /** 거래 결과의 종류: 판매·가구 구매·반려동물 구매·잡화(은색 동전, 업데이트 8-4) 구매 */
-export type ShopResultType = ShopTradeType | 'pet' | 'coin';
+export type ShopResultType = ShopTradeType | 'pet' | 'coin' | 'goods';
 
 export type ShopResultEvent =
   | {
@@ -991,6 +1019,8 @@ export type ShopResultEvent =
       duplicate: boolean;
       message: string;
       storage?: HomeStorageItem[];
+      /** 실용품(type 'goods')을 샀을 때: 오늘 이 상품을 산 총 개수 (하루 한도 표시용) */
+      boughtToday?: number;
     }
   | { ok: false; requestId: string; code: string; message: string };
 

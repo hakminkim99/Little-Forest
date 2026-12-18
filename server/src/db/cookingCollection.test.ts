@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
-import { COLLECTION_REWARDS, COLLECTIBLES, CONSUMABLE_IDS, COOK_RECIPES } from '@little-forest/shared';
+import { BUFF_ITEM_IDS, COLLECTION_REWARDS, COLLECTIBLES, CONSUMABLE_IDS, COOK_RECIPES } from '@little-forest/shared';
 import { openLocalDatabase } from './pgliteDb';
 import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { cookingRepo, type CookingRepo } from './cookingRepo';
@@ -65,7 +65,8 @@ describe('DB 표가 shared 데이터와 똑같다', () => {
 
   it('consumable_items == CONSUMABLE_IDS', async () => {
     const rows = (await pg.query<{ item_id: string }>('select item_id from public.consumable_items order by item_id')).rows.map((r) => r.item_id);
-    expect(rows).toEqual([...CONSUMABLE_IDS].sort());
+    // 업데이트 20-B: 숫돌 같은 "쓰는 아이템"(BUFF_ITEM_IDS)도 같은 표에 있다
+    expect(rows).toEqual([...CONSUMABLE_IDS, ...BUFF_ITEM_IDS].sort());
   });
 
   it('collection_rewards · collection_reward_items == COLLECTION_REWARDS', async () => {
@@ -82,7 +83,7 @@ describe('DB 표가 shared 데이터와 똑같다', () => {
     expect(items).toEqual(expected);
   });
 
-  it('요리 8종이 모두 도감 아이템이다', () => {
+  it('요리 11종이 모두 도감 아이템이다', () => {
     const ids = new Set(COLLECTIBLES.map((c) => c.id));
     for (const r of COOK_RECIPES) expect(ids.has(r.id)).toBe(true);
   });

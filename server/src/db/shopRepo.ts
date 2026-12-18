@@ -22,18 +22,19 @@ export interface ShopTradeRecord {
 
 export type ShopTradeResult =
   /** quest: 이 거래로 퀘스트 진행도가 바뀌었으면 새 상태 (Stage 5-4) */
-  | { ok: true; trade: ShopTradeRecord; progress: PlayerProgress; storage?: HomeStorageItem[]; quest?: QuestState; pets?: MyPets; newEntries?: string[] }
+  | { ok: true; trade: ShopTradeRecord & { boughtToday?: number }; progress: PlayerProgress; storage?: HomeStorageItem[]; quest?: QuestState; pets?: MyPets; newEntries?: string[] }
   | { ok: false; code: string };
 
 interface Raw {
   ok: boolean;
   code?: string;
-  trade?: ShopTradeRecord;
+  trade?: ShopTradeRecord & { boughtToday?: number };
   progress?: PlayerProgress;
   storage?: unknown;
   quest?: QuestState;
   pets?: unknown;
   newEntries?: unknown;
+  goods?: unknown;
 }
 
 function parse(r: Raw): ShopTradeResult {
@@ -71,6 +72,19 @@ export function shopRepo(db: Db) {
      */
     coinBuy: async (userId: string, villageId: string, requestId: string, itemId: string, quantity: number): Promise<ShopTradeResult> =>
       parse(await db.rpc<Raw>('lf_coin_shop_buy', { p_user: userId, p_village: villageId, p_request: requestId, p_item: itemId, p_quantity: quantity })),
+    /**
+     * 업데이트 20-B: 도토리 실용품 사기 (lf_shop_buy_goods, 20270104000000_acorn_goods.sql). 가격·하루 한도는 DB 의 acorn_goods.
+     * 퀘스트 기록은 하지 않는다 (가구 구매 퀘스트와 섞이지 않게).
+     */
+    buyGoods: async (userId: string, villageId: string, requestId: string, itemId: string, quantity: number): Promise<ShopTradeResult> =>
+      parse(await db.rpc<Raw>('lf_shop_buy_goods', { p_user: userId, p_village: villageId, p_request: requestId, p_item: itemId, p_quantity: quantity })),
+    /** 오늘 산 실용품 개수 {상품 id: 개수} (하루 한도가 있는 상품만). 못 읽으면 빈 객체 */
+    goodsToday: async (userId: string): Promise<Record<string, number>> => {
+      const r = await db.rpc<Record<string, unknown>>('lf_goods_today', { p_user: userId });
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(r ?? {})) if (typeof v === 'number' && Number.isInteger(v) && v >= 0) out[k] = v;
+      return out;
+    },
   };
 }
 

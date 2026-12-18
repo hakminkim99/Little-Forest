@@ -27,7 +27,7 @@ export function parseHomeFarm(raw: unknown): { space: string; balconyBuilt: bool
   for (const p of e.plots) {
     if (!p || !isHomePlotId(p.plotId) || typeof p.seedId !== 'string' || typeof p.cropId !== 'string') continue;
     if (!Number.isInteger(p.waterCount) || p.waterCount < 0 || p.waterCount > 2 || !Number.isFinite(p.wateredAt)) continue;
-    plots.push({ plotId: p.plotId, seedId: p.seedId, cropId: p.cropId, waterCount: p.waterCount, wateredAt: p.wateredAt });
+    plots.push({ plotId: p.plotId, seedId: p.seedId, cropId: p.cropId, waterCount: p.waterCount, wateredAt: p.wateredAt, ...(p.fertilized === true ? { fertilized: true } : {}) });
   }
   return { space: e.space, balconyBuilt: e.balconyBuilt === true, plots, serverNow: Number.isFinite(e.serverNow) ? (e.serverNow as number) : Date.now() };
 }

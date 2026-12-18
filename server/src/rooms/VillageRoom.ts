@@ -233,6 +233,7 @@ const SendGiftSchema = z.object({
 });
 const BoardPostSchema = z.object({ requestId: z.string().uuid(), text: z.string().max(1000), color: z.string().min(1).max(20) });
 const BoardPostIdSchema = z.object({ postId: z.string().min(1).max(64) });
+const GoodsBuySchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40), quantity: z.number().int().min(1).max(10) });
 const CoinShopBuySchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40), quantity: z.number().int().min(1).max(10) });
 const EmptySchema = z.object({}).passthrough();
 const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
@@ -558,6 +559,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       }
       void this.shop.buyWithCoins(client, player, msg).catch((e) => console.error('[coinShopBuy]', e));
     }),
+    // ── 업데이트 20-B: 포근이 도토리 실용품 (가격·합계·한도 필드는 스키마가 버린다) ──
+    [MESSAGE.GOODS_BUY]: validate(GoodsBuySchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.shop) {
+        return client.send(EVENT.SHOP_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 거래할 수 없어요.' } satisfies ShopResultEvent);
+      }
+      void this.shop.buyGoods(client, player, msg).catch((e) => console.error('[goodsBuy]', e));
+    }),
     [MESSAGE.USE_ITEM]: validate(UseItemSchema, (client: Client, msg) => {
       const player = this.activePlayer(client);
       if (!player) return;
@@ -679,6 +689,12 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!player) return;
       if (!this.homeFarm) return this.sendFarmOff(client);
       void this.homeFarm.water(client, player, { requestId, plotId }).catch((e) => console.error('[homeFarm]', e));
+    }),
+    [MESSAGE.HOME_PLOT_FERTILIZE]: validate(HomePlotSchema, (client: Client, { requestId, plotId }) => {
+      const player = this.authedPlayer(client as VillageClient);
+      if (!player) return;
+      if (!this.homeFarm) return this.sendFarmOff(client);
+      void this.homeFarm.fertilize(client, player, { requestId, plotId }).catch((e) => console.error('[homeFarm]', e));
     }),
     [MESSAGE.HOME_PLOT_HARVEST]: validate(HomePlotSchema, (client: Client, { requestId, plotId }) => {
       const player = this.authedPlayer(client as VillageClient);
@@ -844,6 +860,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     // 업데이트 8-3B: 전투 (몬스터가 때리는 순간은 MonsterSystem 이 알려 준다)
     this.combat = new CombatSystem({
       villageId: this.villageId,
+      attackMultiplier: (sessionId) => this.consumables?.attackMultiplier(sessionId) ?? 1,
       repo: VillageRoom.monsterRepo,
       monsters: this.monsters,
       now: () => Date.now(),
