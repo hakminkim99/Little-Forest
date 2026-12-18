@@ -18,6 +18,8 @@ import { consumableRepo, type ConsumableRepo } from './db/consumableRepo';
 import { cookingRepo, type CookingRepo } from './db/cookingRepo';
 import { collectionRepo, type CollectionRepo } from './db/collectionRepo';
 import { hideSeekRepo, type HideSeekRepo } from './db/hideSeekRepo';
+import { visitGameRepo, type VisitGameRepo } from './db/visitGameRepo';
+import { eventRepo, type EventRepo } from './db/eventRepo';
 import { friendsRepo, type FriendsRepo } from './db/friendsRepo';
 import { questRepo, type QuestRepo } from './db/questRepo';
 import { dailyQuestRepo, type DailyQuestRepo } from './db/dailyQuestRepo';
@@ -61,6 +63,9 @@ export interface Services {
   friends: FriendsRepo;
   /** 업데이트 20-C: 숨바꼭질 보상 */
   hideSeek: HideSeekRepo;
+  /** 업데이트 21-C: 방문 놀이 보상 */
+  visitGames: VisitGameRepo;
+  events: EventRepo;
   verifyAccess: AccessVerifier;
   /** 로컬 개발 모드일 때만 */
   localAuth?: LocalAuth;
@@ -83,5 +88,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), homeFarm: homeFarmRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), friends: friendsRepo(db), hideSeek: hideSeekRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), homeFarm: homeFarmRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), friends: friendsRepo(db), hideSeek: hideSeekRepo(db), visitGames: visitGameRepo(db), events: eventRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }

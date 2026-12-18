@@ -47,8 +47,9 @@ describe('발코니 규칙', () => {
     expect(isOnBalcony(HOME_ORIGIN, HOME_ORIGIN.x, HOME_ORIGIN.z - 3)).toBe(false);
   });
 
-  it('밭 6칸: id hp-0~hp-5, 모두 발코니 안, 서로 겹치지 않는다', () => {
-    expect(HOME_PLOTS.map((p) => p.id)).toEqual(['hp-0', 'hp-1', 'hp-2', 'hp-3', 'hp-4', 'hp-5']);
+  it('밭 칸: id hp-0~hp-9 (처음 6칸은 자리가 그대로), 모두 발코니 안, 서로 겹치지 않는다', () => {
+    expect(HOME_PLOTS.map((p) => p.id)).toEqual(['hp-0', 'hp-1', 'hp-2', 'hp-3', 'hp-4', 'hp-5', 'hp-6', 'hp-7', 'hp-8', 'hp-9']);
+    expect(HOME_PLOTS.slice(0, 6).map((p) => [p.lx, p.lz])).toEqual([[-2.6, -5], [0, -5], [2.6, -5], [-2.6, -6.2], [0, -6.2], [2.6, -6.2]]);
     for (const p of HOME_PLOTS) {
       expect(p.lx).toBeGreaterThan(HOME_BALCONY_LOCAL.minX + 0.7);
       expect(p.lx).toBeLessThan(HOME_BALCONY_LOCAL.maxX - 0.7);

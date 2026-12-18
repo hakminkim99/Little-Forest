@@ -5320,3 +5320,220 @@ div.quest-tracker {
     bottom: 150px;
   }
 }
+
+/* ───────────── 업데이트 21-A: 발코니 꾸미기 ───────────── */
+.balcony-deco {
+  max-height: 86vh;
+  overflow-y: auto;
+  width: min(94vw, 460px);
+}
+.deco-fences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.deco-fence {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.deco-fence.selected {
+  outline: 3px solid #e98a5b;
+  cursor: default;
+}
+.deco-shop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* ───────────── 업데이트 21-B: 마을 이벤트 ───────────── */
+.event-banner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  max-width: min(92vw, 460px);
+  border-color: #ffe0a8;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+.event-banner.ready {
+  border-color: #ffb84d;
+  box-shadow: 0 0 0 3px rgba(255, 184, 77, 0.35);
+}
+.event-banner-emoji {
+  font-size: 1.5rem;
+}
+.event-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.event-banner-text strong {
+  font-size: 0.98rem;
+}
+.event-banner-text span {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.event-banner-gift {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #b9690a;
+  white-space: nowrap;
+}
+.event-panel {
+  width: min(94vw, 440px);
+  max-height: 86vh;
+  overflow-y: auto;
+}
+.event-meter {
+  height: 12px;
+  border-radius: 999px;
+  background: #f1ead9;
+  overflow: hidden;
+  margin: 8px 0 4px;
+}
+.event-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ffcf6e, #ff9f5a);
+  transition: width 0.3s ease;
+}
+.event-meter-text {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+.event-stage.locked {
+  opacity: 0.6;
+}
+.event-stage.claimed {
+  opacity: 0.8;
+}
+@media (max-width: 560px) {
+  .event-banner {
+    padding: 6px 10px;
+  }
+  .event-banner-gift {
+    display: none;
+  }
+}
+
+/* ───────── 업데이트 21-C: 방문 놀이 (가위바위보 · 주사위) ───────── */
+.visit-game-launch {
+  position: relative;
+}
+.visit-game-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  z-index: 5;
+}
+.visit-game-panel {
+  width: min(92vw, 360px);
+  text-align: center;
+}
+.visit-game-timer {
+  margin: 4px 0;
+  font-weight: 800;
+  color: var(--brown-soft);
+}
+.visit-game-picks,
+.visit-game-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.visit-game-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 78px;
+  min-height: 78px;
+  padding: 8px 10px;
+  border: 2px solid #ffe0a8;
+  border-radius: 16px;
+  background: #fffaf0;
+  font: inherit;
+  cursor: pointer;
+}
+.visit-game-pick > span {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+.visit-game-pick:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.visit-game-pick.chosen {
+  opacity: 1;
+  border-color: #ffb84d;
+  box-shadow: 0 0 0 3px rgba(255, 184, 77, 0.35);
+}
+.visit-game-reveal {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.visit-game-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 96px;
+  font-size: 1.5rem;
+}
+.visit-game-side small {
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.visit-game-vs {
+  font-weight: 800;
+  color: var(--brown-soft);
+}
+.visit-game-result {
+  margin: 4px 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.visit-dice-spin {
+  display: inline-block;
+  animation: visit-dice-spin 0.6s linear infinite;
+}
+@keyframes visit-dice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visit-dice-spin {
+    animation: none;
+  }
+}
+@media (max-width: 600px) {
+  .visit-game-menu {
+    right: auto;
+    left: 0;
+  }
+}

@@ -20,6 +20,7 @@ import type { CombatMove, SkillId } from '../data/combat';
 import type { MonsterKind } from '../data/monsters';
 import type { Equipment, EquipmentSlot, EquipmentTier } from '../data/equipment';
 import type { BoardPost } from '../data/friends';
+import type { RpsPick, VisitGameEndReason, VisitGameKind, VisitOutcome } from '../data/visitGames';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -394,6 +395,12 @@ export const MESSAGE = {
   HOME_PLOT_HARVEST: 'homePlotHarvest',
   /** 업데이트 20-B: 발코니 밭 칸에 비료 주기 (HomePlotMessage — 가방의 비료 1개를 쓰고 남은 시간이 절반으로. 효과는 서버·DB 가 정한다) */
   HOME_PLOT_FERTILIZE: 'homePlotFertilize',
+  /** 업데이트 21-A: 발코니 울타리 색 / 가구 놓기·치우기 / 밭 늘리기 / 친구 물 주기 허용 / 손님이 대신 물 주기 */
+  HOME_BALCONY_FENCE: 'homeBalconyFence',
+  HOME_BALCONY_ITEM: 'homeBalconyItem',
+  HOME_BALCONY_EXPAND: 'homeBalconyExpand',
+  HOME_HELP_SET: 'homeHelpSet',
+  HOME_PLOT_HELP_WATER: 'homePlotHelpWater',
   /**
    * 업데이트 20-B: 포근이에게서 도토리로 실용품 사기 (GoodsBuyMessage). 상품 id·수량·요청 id 만 읽는다 — 가격·합계·한도는 보내도 읽지 않는다.
    * 결과는 보낸 사람에게만 SHOP_RESULT (type 'goods').
@@ -413,6 +420,20 @@ export const MESSAGE = {
   HIDE_UNHIDE: 'hideUnhide',
   /** 업데이트 20-C: 술래가 숨는 자리를 찾아보기 (HideSpotMessage) */
   HIDE_SEARCH: 'hideSearch',
+  /** 업데이트 21-B: 마을 이벤트 단계 보상 받기 (EventClaimMessage: 단계 번호만 — 이벤트·점수·보상은 서버가 정한다) */
+  EVENT_CLAIM: 'eventClaim',
+  /** 업데이트 21-C: 내 집에서 둘이 노는 놀이 신청 (VisitGameInviteMessage: 놀이 종류만) */
+  VISIT_GAME_INVITE: 'visitGameInvite',
+  /** 업데이트 21-C: 받은 놀이 신청 수락 (내용 없음) */
+  VISIT_GAME_ACCEPT: 'visitGameAccept',
+  /** 업데이트 21-C: 받은 놀이 신청 거절 (내용 없음) */
+  VISIT_GAME_DECLINE: 'visitGameDecline',
+  /** 업데이트 21-C: 가위바위보 고르기 (VisitGamePickMessage: 가위·바위·보 중 하나 — 결과는 서버가 정한다) */
+  VISIT_GAME_PICK: 'visitGamePick',
+  /** 업데이트 21-C: 주사위 굴리기 의도 (내용 없음 — 눈은 서버가 굴린다) */
+  VISIT_GAME_ROLL: 'visitGameRoll',
+  /** 업데이트 21-C: 놀이 그만두기·신청 취소 (내용 없음) */
+  VISIT_GAME_LEAVE: 'visitGameLeave',
   /**
    * 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (CoinShopBuyMessage). 아이템 id·수량·요청 id 만 읽는다.
    * 가격은 서버·DB 의 잡화 상품표로. 결과는 보낸 사람에게만 SHOP_RESULT (type 'coin').
@@ -709,6 +730,13 @@ export interface HomePlotPlantMessage extends HomePlotMessage {
 export interface HomeFarmEvent {
   space: string;
   balconyBuilt: boolean;
+  /** 업데이트 21-A: 열려 있는 밭 칸 수 (6·8·10), 울타리 색 id, 놓인 가구, 친구 물 주기 허용 여부 */
+  plotCount: number;
+  fence: string;
+  items: { slot: number; kind: string }[];
+  help: boolean;
+  /** 이 사람이 오늘 이 집에서 도와줄 수 있는 남은 횟수 (손님에게만 의미, 주인에게는 0) */
+  helpLeft?: number;
   plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number; fertilized?: boolean }[];
   /** 서버 시각 (ms) — 클라 시계와의 차이 보정용 */
   serverNow: number;
@@ -895,6 +923,14 @@ export const EVENT = {
   HIDE_DURI: 'hideDuri',
   /** 같은 숲 안에서 내 자리가 서버 쪽에서 바뀜 (숨기·나오기·정자로 돌아오기) — 내 화면의 예측 이동을 새 자리로 맞춘다 */
   HIDE_POSE: 'hidePose',
+  /** 업데이트 21-B: 지금 열린 마을 이벤트와 내 진행 (VillageEventEvent) — 입장할 때·점수가 오를 때·열리고 닫힐 때, 그 사람의 모든 창에 */
+  VILLAGE_EVENT: 'villageEvent',
+  /** 업데이트 21-B: 이벤트 단계 보상 받기 결과 (EventResultEvent) — 요청한 사람에게만 */
+  EVENT_RESULT: 'eventResult',
+  /** 업데이트 21-C: 방문 놀이 상태 (VisitGameEvent) — 놀이 중인 두 사람 각자에게, 자기 입장에 맞는 정보만 (공개 전 상대의 선택은 없다) */
+  VISIT_GAME: 'visitGame',
+  /** 업데이트 21-C: 놀이 보상 결과 (VisitGameRewardEvent) — 받은 사람에게만 */
+  VISIT_GAME_REWARD: 'visitGameReward',
   /** 업데이트 18: 마을 게시판 쪽지 목록 (BoardStateEvent) — 입장할 때 나에게, 바뀌면 마을 모두에게 */
   BOARD_STATE: 'boardState',
   /** 업데이트 18: 게시판 쓰기 결과 (BoardResultEvent) — 요청한 사람에게만 */
@@ -1025,6 +1061,82 @@ export interface QuestStateEvent {
 export type QuestResultEvent =
   | { ok: true; action: 'start' | 'claim'; questId: QuestId; reward?: number; message: string }
   | { ok: false; action: 'start' | 'claim'; code: string; message: string };
+
+/** C→S 마을 이벤트 단계 보상 받기 */
+export interface EventClaimMessage {
+  stage: number;
+}
+
+/** 지금 열린 마을 이벤트와 내 진행 (나에게만) */
+export interface VillageEventState {
+  id: string;
+  /** 이번 회차 키 */
+  period: string;
+  /** 끝나는 시각 (epoch ms, 서버 시계) */
+  endsAt: number;
+  /** 이번 회차에 모은 점수 */
+  points: number;
+  /** 오늘 올린 점수 (하루 한도 확인용 표시) */
+  dayPoints: number;
+  /** 지금까지 받은 단계 (0~3) */
+  claimedStage: number;
+}
+
+/** S→C 지금 열린 이벤트 (없으면 null) */
+export interface VillageEventEvent {
+  event: VillageEventState | null;
+  /** 서버 시계 (epoch ms) — 클라가 남은 시간을 서버 시계 기준으로 계산하는 데 쓴다 */
+  serverNow: number;
+}
+
+/** S→C 이벤트 보상 받기 결과 */
+export type EventResultEvent =
+  | { ok: true; stage: number; acorns: number; decoration: string | null; duplicate: boolean; message: string }
+  | { ok: false; stage: number; code: string; message: string };
+
+/** C→S 놀이 신청 */
+export interface VisitGameInviteMessage {
+  kind: VisitGameKind;
+}
+
+/** C→S 가위바위보 고르기 */
+export interface VisitGamePickMessage {
+  pick: RpsPick;
+}
+
+/**
+ * S→C 방문 놀이 화면 (받는 사람 입장의 정보만).
+ * play 단계에는 "내가 골랐는지·상대가 골랐는지" 참/거짓만 있고 고른 값은 없다. 값은 둘 다 모였을 때 result 에서 같이 공개된다.
+ */
+export type VisitGameView =
+  /** 신청: mine = 내가 신청한 쪽 (기다리는 중), 아니면 받은 쪽 ([좋아요/다음에]) */
+  | { phase: 'invited'; kind: VisitGameKind; partnerName: string; mine: boolean; expiresAt: number }
+  | { phase: 'play'; kind: VisitGameKind; partnerName: string; round: number; maxRounds: number; myDone: boolean; partnerDone: boolean; expiresAt: number }
+  /** mine·theirs: 가위바위보는 'rock'|'paper'|'scissors', 주사위는 눈(1~6). final = 이 판이 끝났다 (false 면 비겨서 곧 다시) */
+  | {
+      phase: 'result';
+      kind: VisitGameKind;
+      partnerName: string;
+      round: number;
+      maxRounds: number;
+      mine: string | number;
+      theirs: string | number;
+      outcome: VisitOutcome;
+      final: boolean;
+      /** final 일 때 보상이 없는 이유 (메모리에서 알 수 있는 것만). 없으면 보상을 시도한다 */
+      noReward: 'cooldown' | 'daily_full' | null;
+    }
+  /** 놀이가 아무 일 없이 끝났다 (보상·벌칙 없음) */
+  | { phase: 'ended'; reason: VisitGameEndReason; message: string };
+
+export interface VisitGameEvent {
+  view: VisitGameView;
+  /** 서버 시계 (epoch ms) — 남은 시간 표시용 */
+  serverNow: number;
+}
+
+/** S→C 놀이 보상 결과 (도토리가 바뀌면 PLAYER_DATA 가 함께 간다) */
+export type VisitGameRewardEvent = { ok: true; acorns: number; message: string } | { ok: false; code: string; message: string };
 
 /** S→C 오늘의 부탁 (게시판 4명 + 각자의 내 진행) */
 export interface DailyStateEvent {

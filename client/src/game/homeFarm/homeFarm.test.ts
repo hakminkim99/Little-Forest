@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BALCONY_BUILD_COST, HOME_GROW_MS, buildHomeInterior, getHomeTemplate, type HomeFurniture } from '@little-forest/shared';
-import { balconyDoorView, homePlotView, remainingText } from './homeFarmModel';
+import { balconyDoorView, decoView, homePlotView, remainingText } from './homeFarmModel';
 import { parseHomeFarm, useHomeFarmStore } from './homeFarmStore';
 
 const SPACE = 'home:11111111-1111-4111-8111-111111111111';
@@ -97,7 +97,7 @@ describe('밭 상태 받기', () => {
   });
 
   it('받으면 저장하고, reset 하면 비운다', () => {
-    expect(useHomeFarmStore.getState().receive({ space: SPACE, balconyBuilt: true, plots: [plot(0, 0)], serverNow: Date.now() - 500 })).toBe(true);
+    expect(useHomeFarmStore.getState().receive({ space: SPACE, balconyBuilt: true, plotCount: 6, fence: 'cream', items: [], help: false, plots: [plot(0, 0)], serverNow: Date.now() - 500 })).toBe(true);
     const s = useHomeFarmStore.getState();
     expect(s.space).toBe(SPACE);
     expect(s.balconyBuilt).toBe(true);
@@ -105,5 +105,65 @@ describe('밭 상태 받기', () => {
     expect(s.clockOffset).toBeGreaterThanOrEqual(400);
     s.reset();
     expect(useHomeFarmStore.getState().plots).toEqual([]);
+  });
+});
+
+describe('업데이트 21-A: 꾸미기·늘리기·친구 물 주기', () => {
+  beforeEach(() => useHomeFarmStore.getState().reset());
+
+  it('새 값(칸 수·울타리 색·가구·허용)을 받고, 이상한 값은 기본값으로 바꾼다', () => {
+    const ok = parseHomeFarm({ space: SPACE, balconyBuilt: true, serverNow: 5, plots: [], plotCount: 8, fence: 'mint', help: true, items: [{ slot: 2, kind: 'pot' }, { slot: 2, kind: 'lantern' }, { slot: 9, kind: 'pot' }, { slot: 1, kind: 'rocket' }] });
+    expect(ok).toMatchObject({ plotCount: 8, fence: 'mint', help: true, items: [{ slot: 2, kind: 'pot' }] });
+    const bad = parseHomeFarm({ space: SPACE, balconyBuilt: true, serverNow: 5, plots: [], plotCount: 7, fence: 'neon', items: 'x' });
+    expect(bad).toMatchObject({ plotCount: 6, fence: 'cream', help: false, items: [] });
+    // 옛 서버처럼 새 키가 아예 없어도 괜찮다
+    expect(parseHomeFarm({ space: SPACE, balconyBuilt: true, serverNow: 5, plots: [] })).toMatchObject({ plotCount: 6, fence: 'cream', items: [] });
+  });
+
+  it('스토어에 저장하고 reset 하면 기본값으로 돌아간다', () => {
+    useHomeFarmStore.getState().receive({ space: SPACE, balconyBuilt: true, plotCount: 10, fence: 'wood', items: [{ slot: 0, kind: 'table' }], help: true, plots: [], serverNow: Date.now() });
+    const s = useHomeFarmStore.getState();
+    expect(s).toMatchObject({ plotCount: 10, fence: 'wood', help: true });
+    expect(s.items).toEqual([{ slot: 0, kind: 'table' }]);
+    s.setDecoOpen(true);
+    expect(useHomeFarmStore.getState().decoOpen).toBe(true);
+    s.reset();
+    expect(useHomeFarmStore.getState()).toMatchObject({ plotCount: 6, fence: 'cream', help: false, decoOpen: false });
+  });
+
+  it('손님은 허용된 집에서 물이 필요한 칸에만 "도와주기", 나머지는 구경만. 주인은 그대로', () => {
+    expect(homePlotView(plot(0), t0, false, '친구', true, false, true)).toMatchObject({ action: 'help' });
+    expect(homePlotView(plot(0), t0, false, '친구', true, false, true).label).toContain('🌰 +2');
+    expect(homePlotView(plot(0), t0, false, '친구', true, false, false).action).toBe('look');
+    // 자라는 중·다 자란 칸·빈 칸은 도울 일이 없다
+    expect(homePlotView(plot(2), t0 + 1000, false, '친구', true, false, true).action).toBe('look');
+    expect(homePlotView(plot(2), t0 + HOME_GROW_MS + 1, false, '친구', true, false, true).action).toBe('look');
+    expect(homePlotView(null, t0, false, '친구', true, false, true).action).toBe('look');
+    expect(homePlotView(plot(0), t0, true, '나', true, false, true).action).toBe('water');
+  });
+});
+
+describe('업데이트 21-A: 꾸미기 창 모델', () => {
+  const farm = { fence: 'mint', items: [{ slot: 1, kind: 'pot' }], plotCount: 6, help: false };
+
+  it('울타리 색·가구 자리·살 수 있는 가구·다음 늘리기를 보여 준다', () => {
+    const v = decoView(farm, 100);
+    expect(v.fences).toHaveLength(6);
+    expect(v.fences.filter((f) => f.selected).map((f) => f.id)).toEqual(['mint']);
+    expect(v.slots).toHaveLength(6);
+    expect(v.slots[1].item).toMatchObject({ kind: 'pot', name: '화분' });
+    expect(v.slots[0].item).toBeNull();
+    expect(v.shop.every((g) => g.affordable)).toBe(true);
+    expect(v.expand).toMatchObject({ count: 8, cost: 150, affordable: false });
+    expect(v.expand!.label).toContain('8칸');
+  });
+
+  it('도토리가 모자라면 못 사는 것으로 표시하고, 다 늘렸으면 늘리기가 없다', () => {
+    const poor = decoView(farm, 10);
+    expect(poor.shop.every((g) => !g.affordable)).toBe(true);
+    expect(decoView({ ...farm, plotCount: 10 }, 9999).expand).toBeNull();
+    expect(decoView({ ...farm, plotCount: 8 }, 9999).expand).toMatchObject({ count: 10, affordable: true });
+    // 내 도토리를 아직 모르면 서버가 판단하게 누를 수 있다
+    expect(decoView(farm, null).shop.every((g) => g.affordable)).toBe(true);
   });
 });

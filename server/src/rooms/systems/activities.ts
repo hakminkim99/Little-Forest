@@ -139,6 +139,10 @@ export interface ActivityHost {
   sendProgress(userId: string, progress: PlayerProgress): void;
   /** 업데이트 8-2: 퀘스트 사건(채집·판매·낚시·소원·사냥)이 저장된 뒤 — 오늘의 부탁 상태를 다시 보낼지 정한다 */
   afterTrackedEvent?(userId: string): void;
+  /** 업데이트 21-B: 마을 이벤트 점수가 오르는 활동이 저장된 뒤 (낚시 성공·꽃 채집·꽃 거두기). 이벤트인지는 받는 쪽이 서버 시계로 본다 */
+  onEventActivity?(userId: string, activity: 'fish' | 'flower'): void;
+  /** 업데이트 21-B: 마을 이벤트가 열려 있으면 주민이 인사 뒤에 하는 한 마디 (없으면 null) */
+  eventLine?(): string | null;
 }
 
 interface FishingSession {
@@ -306,6 +310,7 @@ export class Activities {
         weather: weatherAt(clockMs),
         lastGreeting: this.lastGreeting.get(greetKey) ?? null,
         random: () => this.host.random(),
+        eventLine: this.host.eventLine?.() ?? null,
       });
       if (r.visitsBefore > 0 && lines[0]) this.lastGreeting.set(greetKey, lines[0]);
       client.send(EVENT.VILLAGER_TALK, { villagerId, lines, gift: r.gift ?? undefined, visits: r.visitsBefore + 1 } satisfies VillagerTalkEvent);
@@ -375,6 +380,7 @@ export class Activities {
       // 업데이트 2: 여울의 "연못의 비밀 친구" 진행도 (나에게만)
       if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
       this.host.afterTrackedEvent?.(player.userId);
+      this.host.onEventActivity?.(player.userId, 'fish');
     } catch (e) {
       this.saveFailed(client, '잡은 물고기를 저장하지 못했어요. 다시 낚아 주세요.', e);
     } finally {
@@ -519,6 +525,7 @@ export class Activities {
       // Stage 5-4: 이 채집으로 퀘스트 진행도가 바뀌었으면 (같은 트랜잭션에서 저장됨) 나에게만
       if (r.quest) client.send(EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
       this.host.afterTrackedEvent?.(player.userId);
+      if (spot.kind === 'flower' || spot.kind === 'wildflower') this.host.onEventActivity?.(player.userId, 'flower');
       client.send(EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
         ok: true,
@@ -577,6 +584,8 @@ export class Activities {
       this.host.sendProgress(u.userId, r.progress);
       this.host.sendToUser(u.userId, EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
       this.host.afterTrackedEvent?.(u.userId);
+      const savedKind = getGatherSpot(u.spotId)?.kind;
+      if (savedKind === 'flower' || savedKind === 'wildflower') this.host.onEventActivity?.(u.userId, 'flower');
       this.host.sendToUser(u.userId, EVENT.ACTIVITY_RESULT, {
         kind: 'gather',
         ok: true,
@@ -664,6 +673,7 @@ export class Activities {
         if (!r.ok) return this.gardenFail(client, r.code);
         this.host.state.garden.delete(plotId);
         this.host.sendProgress(player.userId, r.progress);
+        if (cropSeed === 'flower_seed') this.host.onEventActivity?.(player.userId, 'flower');
         client.send(EVENT.ACTIVITY_RESULT, {
           kind: 'garden',
           ok: true,

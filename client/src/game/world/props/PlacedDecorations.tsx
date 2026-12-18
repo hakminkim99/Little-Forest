@@ -28,6 +28,8 @@ const DecorationModel = memo(function DecorationModel({ decoration: d }: { decor
       {d.itemId === 'mushroom_lamp' && <MushroomLamp />}
       {d.itemId === 'pinwheel' && <Pinwheel />}
       {d.itemId === 'wood_crate' && <WoodCrate />}
+      {d.itemId === 'fishing_flag' && <FishingFlag />}
+      {d.itemId === 'flower_arch' && <FlowerArch />}
     </group>
   );
 });
@@ -138,6 +140,63 @@ function WoodCrate() {
         <mesh key={y} position={[0, 0.22 + y, 0]}>
           <boxGeometry args={[0.48, 0.05, 0.48]} />
           <meshStandardMaterial color="#a57b57" roughness={0.9} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** 업데이트 21-B: 주말 낚시 대회 한정 — 바람에 나부끼는 깃발 */
+function FishingFlag() {
+  const flag = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (flag.current) flag.current.rotation.y = Math.sin(clock.elapsedTime * 2.4) * 0.3;
+  });
+  return (
+    <group>
+      <mesh position={[0, 0.55, 0]} castShadow>
+        <cylinderGeometry args={[0.025, 0.035, 1.1, 6]} />
+        <meshStandardMaterial color="#c99d74" />
+      </mesh>
+      <mesh ref={flag} position={[0.2, 0.92, 0]}>
+        <planeGeometry args={[0.4, 0.26]} />
+        <meshStandardMaterial color="#6fb7e9" side={THREE.DoubleSide} roughness={0.7} />
+      </mesh>
+      <mesh position={[0.2, 0.92, 0.002]}>
+        <planeGeometry args={[0.16, 0.08]} />
+        <meshStandardMaterial color="#ffffff" side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 1.12, 0]}>
+        <sphereGeometry args={[0.045, 8, 6]} />
+        <meshStandardMaterial color="#ffd36e" />
+      </mesh>
+    </group>
+  );
+}
+
+/** 업데이트 21-B: 꽃 축제 한정 — 꽃으로 엮은 둥근 아치 */
+function FlowerArch() {
+  const colors = ['#ff9eb5', '#ffd36e', '#b9a3ec', '#ffffff'];
+  const flowers = Array.from({ length: 9 }, (_, i) => {
+    const a = (i / 8) * Math.PI;
+    return { x: Math.cos(a) * 0.5, y: 0.72 + Math.sin(a) * 0.5, c: colors[i % colors.length]! };
+  });
+  return (
+    <group>
+      {[-0.5, 0.5].map((x) => (
+        <mesh key={x} position={[x, 0.36, 0]} castShadow>
+          <cylinderGeometry args={[0.035, 0.045, 0.72, 6]} />
+          <meshStandardMaterial color="#c99d74" />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.72, 0]} castShadow>
+        <torusGeometry args={[0.5, 0.035, 6, 20, Math.PI]} />
+        <meshStandardMaterial color="#6fb35d" roughness={0.9} />
+      </mesh>
+      {flowers.map((f, i) => (
+        <mesh key={i} position={[f.x, f.y, 0]}>
+          <sphereGeometry args={[0.07, 8, 6]} />
+          <meshStandardMaterial color={f.c} roughness={0.6} />
         </mesh>
       ))}
     </group>

@@ -612,6 +612,8 @@ export interface DialogueContext {
   lastGreeting?: string | null;
   /** 업데이트 11: 0 이상 1 미만 난수 (테스트에서 고정하려고. 기본은 Math.random) */
   random?: () => number;
+  /** 업데이트 21-B: 마을 이벤트가 열려 있을 때 인사 뒤에 한 줄 끼워 넣는 말 (없으면 기존 대사 그대로) */
+  eventLine?: string | null;
 }
 
 /** 업데이트 11: 이번 대화에서 첫 마디로 고를 수 있는 인사 목록 ("또 왔네"가 아닐 때) */
@@ -652,7 +654,8 @@ export function pickDialogue(id: VillagerId, ctx: DialogueContext): string[] {
   }
   const greet = pickFresh(greetingPool(id, ctx.hour, ctx.season, ctx.weather));
   const body = context ?? at(s.topics, ctx.visits - 1);
-  return [greet, ...body, at(s.farewell, ctx.visits)].map(fill);
+  // 첫 마디(지난번과 다르게 고르는 기준)는 그대로 두고, 이벤트 한 줄은 그 바로 뒤에 끼워 넣는다
+  return [greet, ...(ctx.eventLine ? [ctx.eventLine] : []), ...body, at(s.farewell, ctx.visits)].map(fill);
 }
 
 /** 주민의 이야깃거리 개수 (테스트·문서용) */
