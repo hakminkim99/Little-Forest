@@ -75,6 +75,13 @@ export const PlayerState = schema(
      * (입장할 때 DB 의 player_progress.active_title, 보상을 받거나 칭호를 바꿀 때). 모두에게 보인다.
      */
     title: t.string().default(''),
+    /**
+     * 업데이트 22-A: 입은 옷 (옷 id, '' = 그 칸 없음). 서버만 바꾼다 (입장할 때 DB 의 profiles.outfit_*, 옷을 입을 때).
+     * 모두에게 보인다 — 숨바꼭질에서 숨은 사람은 PlayerState 가 통째로 다른 사람 view 에 없으므로 옷도 새지 않는다.
+     */
+    hat: t.string().default(''),
+    top: t.string().default(''),
+    acc: t.string().default(''),
   },
   'PlayerState',
 );

@@ -1,3 +1,4 @@
+import { openOutfitPanel } from '../outfits/outfitActions';
 import { useEffect, useRef, useState } from 'react';
 import {
   EQUIPMENT_TIERS,
@@ -159,6 +160,10 @@ function EquipmentSection() {
           {sum.armor}
         </span>
       </div>
+      {/* 업데이트 22-A: 옷 입기 */}
+      <button type="button" className="small-button bag-outfit-button" onClick={() => openOutfitPanel()}>
+        👕 옷 입기
+      </button>
       <span className="bag-equipment-stats">
         공격력 {sum.attack} · 최대 HP {sum.maxHp} · 방어력 {sum.defense}
         {gear.weapon === 0 && gear.armor === 0 && ' — 광산 길 남쪽 대장간의 뚝딱에게 장비를 만들어 달라고 해 보세요'}

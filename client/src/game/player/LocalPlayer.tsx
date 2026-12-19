@@ -1,3 +1,4 @@
+import { useOutfitStore } from '../../outfits/outfitStore';
 import { friendsPanelOpen } from '../../friends/friendsStore';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -98,9 +99,13 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
   // 업데이트 8-3C: 내 장비 (모험의 숲에서는 칼을 손에, 마을에서는 등에)
   const gear = useGear(selfSessionId);
   const inForest = useNetworkStore((s) => isAdventureSpace(s.selfSpace));
+  // 업데이트 22-A: 내가 입은 옷 (방 상태 = 서버가 정한 값)
+  const selfHat = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.hat ?? '');
+  const selfTop = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.top ?? '');
+  const selfAcc = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.acc ?? '');
   const modelAppearance = useMemo(
-    () => ({ ...appearance, gear: { weapon: gear.weapon, armor: gear.armor, inHand: inForest } }),
-    [appearance, gear.weapon, gear.armor, inForest],
+    () => ({ ...appearance, gear: { weapon: gear.weapon, armor: gear.armor, inHand: inForest }, outfit: { hat: selfHat, top: selfTop, acc: selfAcc } }),
+    [appearance, gear.weapon, gear.armor, inForest, selfHat, selfTop, selfAcc],
   );
 
   useEffect(() => {
@@ -206,7 +211,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
     // 가구에 앉거나 누워 있는 동안에도 (일어나기는 E·상호작용 버튼으로)
     const seated = s.seat !== '';
     // 업데이트 8-3B: 기절(HP 0) 중에도 (서버도 입력을 버린다)
-    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || friendsPanelOpen() || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted() || isHideFrozen(useHideSeekStore.getState().state);
+    const frozen = ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || friendsPanelOpen() || useOutfitStore.getState().panelOpen || talking || status === 'replaced' || isSpaceTransitioning() || seated || isSelfFainted() || isHideFrozen(useHideSeekStore.getState().state);
     // 키보드 + 모바일 조이스틱 (PC 에서는 조이스틱이 없어 0). 같은 입력 흐름으로 서버에 보낸다
     const input = frozen ? { x: 0, forward: 0 } : combineMoves(keyboardInput.getMove(), touchInput.getMove());
     const yaw = cameraFocus.yaw;

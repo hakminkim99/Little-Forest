@@ -4,6 +4,7 @@ import { getAvatarColor, type AvatarColor, type Species } from '@little-forest/s
 import type { AnimalKind, AvatarModelProps } from '../types';
 import { createEmptyRig, useAvatarAnimation, type AvatarRig } from '../useAvatarAnimation';
 import { Armor, SwordInHand, SwordOnBack } from '../Equipment';
+import { BodyOutfit, HeadOutfit } from '../outfits/OutfitParts';
 
 /**
  * 기본 도형으로 만든 동물 캐릭터 (임시 모델).
@@ -80,6 +81,8 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
         </group>
         {/* 몸에 붙는 종별 부품 (호랑이 줄무늬·캥거루 주머니 등). 꼬리와 달리 흔들리지 않는다 */}
         {Parts.Body && <Parts.Body color={color} rig={rig} />}
+        {/* 업데이트 22-A: 옷·목 소품 (갑옷보다 안쪽) */}
+        <BodyOutfit outfit={appearance.outfit} />
         {gear && <Armor tier={gear.armor} />}
         {gear && !gear.inHand && <SwordOnBack tier={gear.weapon} />}
       </group>
@@ -92,6 +95,8 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
         </mesh>
         <Face rig={rig} />
         <Parts.Head color={color} rig={rig} />
+        {/* 업데이트 22-A: 모자·얼굴 소품 */}
+        <HeadOutfit outfit={appearance.outfit} species={appearance.species} />
       </group>
     </group>
   );

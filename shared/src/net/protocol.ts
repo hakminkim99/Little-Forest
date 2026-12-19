@@ -21,6 +21,7 @@ import type { MonsterKind } from '../data/monsters';
 import type { Equipment, EquipmentSlot, EquipmentTier } from '../data/equipment';
 import type { BoardPost } from '../data/friends';
 import type { RpsPick, VisitGameEndReason, VisitGameKind, VisitOutcome } from '../data/visitGames';
+import type { OutfitState } from '../avatar/outfits';
 
 /** Colyseus 방 이름 */
 export const ROOM_NAME = 'village';
@@ -463,6 +464,16 @@ export const MESSAGE = {
   BOARD_DELETE: 'boardDelete',
   /** 업데이트 18: 쪽지에 하트 누르기·거두기 (BoardPostIdMessage) */
   BOARD_HEART: 'boardHeart',
+  /**
+   * 업데이트 22-A: 포근이 상점에서 옷 사기 (OutfitBuyMessage). 요청 id·옷 id 만 읽는다 — 가격·잔액은 DB 가격표(outfit_prices)로.
+   * 결과는 보낸 사람에게만 OUTFIT_RESULT, 바뀐 잔액은 PLAYER_DATA, 가진 옷은 그 사람의 모든 창에 OUTFIT_STATE.
+   */
+  OUTFIT_BUY: 'outfitBuy',
+  /**
+   * 업데이트 22-A: 옷 입기·벗기 (OutfitWearMessage, 칸마다 옷 id 또는 '' = 벗기). 가진 옷(무료 포함)·칸이 맞는지는 DB 가 확인.
+   * 성공하면 PlayerState.hat/top/acc 가 바뀌어 모두에게 보이고, 내 창들에 OUTFIT_STATE.
+   */
+  OUTFIT_WEAR: 'outfitWear',
 } as const;
 
 /** C→S 요리하기 (의도만 — 재료·결과는 서버·DB 가 정한다) */
@@ -935,6 +946,10 @@ export const EVENT = {
   BOARD_STATE: 'boardState',
   /** 업데이트 18: 게시판 쓰기 결과 (BoardResultEvent) — 요청한 사람에게만 */
   BOARD_RESULT: 'boardResult',
+  /** 업데이트 22-A: 입은 옷·가진 옷 (OutfitStateEvent) — 나에게만 (입장할 때·사거나 입을 때, 그 사람의 모든 창) */
+  OUTFIT_STATE: 'outfitState',
+  /** 업데이트 22-A: 옷 사기·입기 결과 (OutfitResultEvent) — 요청한 사람에게만 */
+  OUTFIT_RESULT: 'outfitResult',
 } as const;
 
 /** S→C 보스 땅 쿵 준비: (x, z) 둘레 radius 안이 windupMs 뒤 쿵! */
@@ -1297,3 +1312,29 @@ export interface BoardStateEvent {
 export type BoardResultEvent =
   | { ok: true; action: 'post' | 'delete' | 'heart'; requestId?: string; message: string }
   | { ok: false; action: 'post' | 'delete' | 'heart'; requestId?: string; code: string; message: string };
+
+// ───────────── 업데이트 22-A: 옷·모자 ─────────────
+
+/** C→S 옷 사기 (의도만 — 가격·잔액은 DB 가 정한다) */
+export interface OutfitBuyMessage {
+  /** 같은 구매를 두 번 보내도 한 번만 처리되게 하는 요청 id (UUID) */
+  requestId: string;
+  outfitId: string;
+}
+
+/** C→S 옷 입기 (칸마다 옷 id, '' = 벗기) */
+export interface OutfitWearMessage {
+  hat: string;
+  top: string;
+  acc: string;
+}
+
+export interface OutfitStateEvent {
+  outfit: OutfitState;
+  /** 산 옷 id (무료 옷은 넣지 않는다 — 늘 가진 것으로 본다) */
+  owned: string[];
+}
+
+export type OutfitResultEvent =
+  | { ok: true; action: 'buy' | 'wear'; outfitId?: string; message: string }
+  | { ok: false; action: 'buy' | 'wear'; code: string; message: string };

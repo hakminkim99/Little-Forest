@@ -1,3 +1,4 @@
+import { useOutfitStore } from '../outfits/outfitStore';
 import { Component, useEffect, type ReactNode } from 'react';
 import { EMOTES, decideSpaceAction, isAdventureSpace, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
@@ -115,6 +116,11 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
             const digit = digitKeyAction(code, false);
             if (digit && 'emote' in digit) sendEmote(EMOTES[digit.emote]);
           }
+          return;
+        }
+        // 업데이트 22-A: 옷 입기 창이 열려 있으면 Esc 로 닫기만
+        if (useOutfitStore.getState().panelOpen) {
+          if (code === 'Escape') useOutfitStore.getState().closePanel();
           return;
         }
         // 업데이트 18: 선물·게시판 창이 열려 있으면 Esc 로 닫기만

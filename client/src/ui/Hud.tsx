@@ -36,6 +36,7 @@ import { VillageEventBanner, VillageEventPanel } from './VillageEventUi';
 import { VisitGameButton, VisitGameWindow } from '../visitGame/VisitGameUi';
 import { HideSeekBanner, HideSeekLobby, HideSeekOverlay } from './HideSeekUi';
 import { CURRENCY } from '@little-forest/shared';
+import { OutfitPanel } from './OutfitPanel';
 import { GiftPanel, ReceivedGifts } from './GiftPanel';
 import { BoardPanel } from './BoardPanel';
 import { useBoardUnread } from '../friends/friendsStore';
@@ -231,6 +232,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {/* 업데이트 18: 선물하기 · 마을 게시판 */}
       <GiftPanel />
       <BoardPanel />
+      {/* 업데이트 22-A: 옷 입기 */}
+      <OutfitPanel />
     </div>
   );
 }

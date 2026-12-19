@@ -15,6 +15,7 @@ import { useSmithStore } from '../smith/smithStore';
 import { useCookingStore } from '../cooking/cookingStore';
 import { toastCookResult } from '../cooking/cookingActions';
 import { useCollectionStore } from '../collection/collectionStore';
+import { useOutfitStore } from '../outfits/outfitStore';
 import { useFriendsStore } from '../friends/friendsStore';
 import { toastIfClosed } from '../friends/friendsActions';
 import {
@@ -106,6 +107,12 @@ import {
   type CollectionClaimMessage,
   type SetTitleMessage,
   type CollectionStateEvent,
+  type OutfitBuyMessage,
+  type OutfitResultEvent,
+  type OutfitStateEvent,
+  type OutfitWearMessage,
+  sanitizeOutfit,
+  sanitizeOwnedOutfits,
   type CollectionResultEvent,
   type UseItemMessage,
   type UseItemResultEvent,
@@ -187,6 +194,10 @@ interface PlayerView {
   armorTier?: number;
   /** 업데이트 10: 이름표 칭호 (서버만 바꾼다) */
   title?: string;
+  /** 업데이트 22-A: 입은 옷 (서버만 바꾼다, '' = 없음) */
+  hat?: string;
+  top?: string;
+  acc?: string;
 }
 interface VillagerStateView {
   id: string;
@@ -583,6 +594,16 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.SET_TITLE, { titleId } satisfies SetTitleMessage);
   }
 
+  /** 업데이트 22-A: 옷 사기 (요청 id·옷 id 만 — 가격·잔액은 서버·DB) */
+  outfitBuy(msg: OutfitBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.OUTFIT_BUY, msg);
+  }
+
+  /** 업데이트 22-A: 옷 입기 (칸마다 옷 id, '' = 벗기) */
+  outfitWear(msg: OutfitWearMessage): boolean {
+    return this.sendIfConnected(MESSAGE.OUTFIT_WEAR, msg);
+  }
+
   /** 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (요청 id·아이템·수량만. 가격은 서버·DB) */
   /** 업데이트 20-B: 도토리 실용품 사기 (상품 id·수량·요청 id 만 — 가격·한도는 서버·DB) */
   goodsBuy(msg: GoodsBuyMessage): boolean {
@@ -788,6 +809,7 @@ export class VillageConnection {
     useSmithStore.getState().close();
     useCookingStore.getState().reset();
     useCollectionStore.getState().reset();
+    useOutfitStore.getState().reset();
     useFriendsStore.getState().reset();
     useUiStore.getState().setSmithOpen(false);
     useUiStore.getState().setCookOpen(false);
@@ -1103,6 +1125,14 @@ export class VillageConnection {
       useFriendsStore.getState().receiveBoardResult(event);
       toastIfClosed(useFriendsStore.getState().boardOpen, event.ok, event.message);
     });
+    // 업데이트 22-A: 내 옷
+    room.onMessage(EVENT.OUTFIT_STATE, (event: OutfitStateEvent) => {
+      useOutfitStore.getState().receiveState({ outfit: sanitizeOutfit(event?.outfit), owned: sanitizeOwnedOutfits(event?.owned) });
+    });
+    room.onMessage(EVENT.OUTFIT_RESULT, (event: OutfitResultEvent) => {
+      useOutfitStore.getState().receiveResult(event);
+      useSocialStore.getState().toast(event.message, event.ok ? 'info' : 'warn');
+    });
     room.onMessage(EVENT.COLLECTION_STATE, (event: CollectionStateEvent) => {
       useCollectionStore.getState().receiveState(event);
     });
@@ -1377,6 +1407,7 @@ export class VillageConnection {
         pet: isPetKind(p.pet) ? p.pet : '',
         petName: typeof p.petName === 'string' ? p.petName : '',
         title: isCollectionRewardId(p.title) ? p.title : '',
+        ...outfitOf(p),
         isSelf,
       });
     });
@@ -1411,7 +1442,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}|${p.hat ?? ''}|${p.top ?? ''}|${p.acc ?? ''}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });
@@ -1458,4 +1489,9 @@ export function releaseVillageConnection(connection: VillageConnection): void {
 /** 3D 쪽(useFrame)에서 지금 연결을 꺼내 쓸 때 */
 export function getVillageConnection(): VillageConnection | null {
   return current;
+}
+
+/** 업데이트 22-A: 방 상태의 옷 칸 → 아는 옷만 (모르는 id 는 빈 칸) */
+function outfitOf(p: PlayerView): { hat: string; top: string; acc: string } {
+  return sanitizeOutfit({ hat: p.hat, top: p.top, acc: p.acc });
 }

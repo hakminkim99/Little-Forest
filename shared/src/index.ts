@@ -23,6 +23,7 @@ export * from './world/personalHome';
 export * from './movement/stepMovement';
 export * from './movement/jump';
 export * from './avatar/avatar';
+export * from './avatar/outfits';
 export * from './net/protocol';
 export * from './net/prediction';
 export * from './net/interpolation';

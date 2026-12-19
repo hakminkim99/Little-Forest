@@ -1,3 +1,4 @@
+import { openOutfitPanel } from '../outfits/outfitActions';
 import { useState } from 'react';
 import { SoundTimeSettings } from './SoundSettings';
 import { VersionLine } from './VersionLine';
@@ -47,6 +48,18 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
           <button type="button" className="menu-item menu-friend" onClick={() => usePhotoStore.getState().open()}>
             <span aria-hidden>📷</span>
             <span>사진 찍기</span>
+          </button>
+          {/* 업데이트 22-A */}
+          <button
+            type="button"
+            className="menu-item menu-friend"
+            onClick={() => {
+              onClose();
+              openOutfitPanel();
+            }}
+          >
+            <span aria-hidden>👕</span>
+            <span>옷 입기</span>
           </button>
         </div>
         <button
@@ -109,6 +122,9 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             </li>
             <li>
               <kbd>B</kbd> — 가방 (가방·도감·장식물·반려동물·설정)
+            </li>
+            <li>
+              👕 옷 입기 — 가방의 장비 칸이나 이 메뉴에서 모자·옷·소품을 골라 입어요. 새 옷은 포근이 상점의 "👒 옷" 탭에서 🌰 로 사요 (무료 옷도 있어요)
             </li>
             <li>🐾 반려동물을 데리고 다니면 왼쪽 아래 막대로 🍎 간식 주기 · ✏️ 이름 짓기 (가까이에서 <kbd>E</kbd> 는 쓰다듬기)</li>
             <li>친구 목록의 🔈 — 그 친구의 채팅 숨기기 (음소거)</li>

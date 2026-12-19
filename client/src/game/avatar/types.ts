@@ -1,5 +1,5 @@
 import type { MutableRefObject } from 'react';
-import type { AvatarColor, Emote, EquipmentTier, Species } from '@little-forest/shared';
+import type { AvatarColor, Emote, EquipmentTier, OutfitState, Species } from '@little-forest/shared';
 
 /** 3D 모델 종류: 플레이어가 고를 수 있는 동물 + 주민 전용(여우·다람쥐·너구리, 업데이트 6-3A 호랑이·코끼리·캥거루·원숭이) */
 export type AnimalKind = Species | 'fox' | 'squirrel' | 'raccoon' | 'tiger' | 'elephant' | 'kangaroo' | 'monkey' | 'beaver';
@@ -22,6 +22,8 @@ export interface ModelAppearance {
   color?: AvatarColor;
   /** 업데이트 8-3C: 플레이어 장비 (없으면 맨손·갑옷 없음) */
   gear?: AvatarGear;
+  /** 업데이트 22-A: 입은 옷 (플레이어만, 없으면 옷 없음) */
+  outfit?: OutfitState;
 }
 
 /**
