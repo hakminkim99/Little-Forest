@@ -1,6 +1,6 @@
 import { COOK_RECIPES, CONSUMABLES, SELL_PRICES, checkCookRecipe, getCollectible, type CookRecipeId } from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
-import { useProgressStore } from '../progress/progressStore';
+import { NO_COLLECTION, useProgressStore } from '../progress/progressStore';
 import { cookRecipe } from '../cooking/cookingActions';
 import { useCookingStore } from '../cooking/cookingStore';
 
@@ -11,7 +11,7 @@ import { useCookingStore } from '../cooking/cookingStore';
 export function CookingPanel({ onClose }: { onClose: () => void }) {
   const online = useNetworkStore((s) => s.status === 'connected');
   const inventory = useProgressStore((s) => s.progress?.inventory ?? null);
-  const collection = useProgressStore((s) => s.progress?.collection ?? []);
+  const collection = useProgressStore((s) => s.progress?.collection ?? NO_COLLECTION);
   const pending = useCookingStore((s) => s.pending);
   const notice = useCookingStore((s) => s.notice);
   const done = useCookingStore((s) => s.done);

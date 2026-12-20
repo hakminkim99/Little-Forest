@@ -24,7 +24,7 @@ import { localPose } from '../game/interaction/interactables';
 import { villagerTargets } from '../activity/activityStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useNetworkStore } from '../net/networkStore';
-import { useProgressStore } from '../progress/progressStore';
+import { NO_COLLECTION, NO_DECORATIONS, NO_INVENTORY, useProgressStore } from '../progress/progressStore';
 import { useSocialStore } from '../social/socialStore';
 import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
 import { splitBagSections } from './bagSections';
@@ -115,7 +115,7 @@ export function BagPanel({ onClose }: { onClose: () => void }) {
 }
 
 function BagTab() {
-  const inventory = useProgressStore((s) => s.progress?.inventory ?? []);
+  const inventory = useProgressStore((s) => s.progress?.inventory ?? NO_INVENTORY);
   if (inventory.length === 0)
     return (
       <>
@@ -202,7 +202,7 @@ function BagGrid({ items }: { items: readonly { itemId: string; quantity: number
 }
 
 function CollectionTab() {
-  const collection = useProgressStore((s) => s.progress?.collection ?? []);
+  const collection = useProgressStore((s) => s.progress?.collection ?? NO_COLLECTION);
   const found = new Map(collection.map((c) => [c.itemId, c.firstCollectedAt]));
   return (
     <>
@@ -345,7 +345,7 @@ function findSpotInFront(itemId: string) {
 }
 
 function DecorationsTab({ online, onPlaced }: { online: boolean; onPlaced: () => void }) {
-  const owned = useProgressStore((s) => s.progress?.decorations ?? []);
+  const owned = useProgressStore((s) => s.progress?.decorations ?? NO_DECORATIONS);
   const village = useProgressStore((s) => s.village);
   const role = useProgressStore((s) => s.role);
   const canDecorate = role === 'owner' || village?.settings.membersCanDecorate !== false;
