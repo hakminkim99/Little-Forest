@@ -41,6 +41,10 @@ export const COOK_RECIPES = [
   { id: 'salt_mushroom', ingredients: [{ itemId: 'mushroom', quantity: 2 }, { itemId: 'salt', quantity: 1 }, { itemId: 'branch', quantity: 1 }] },
   { id: 'apple_bread', ingredients: [{ itemId: 'apple', quantity: 2 }, { itemId: 'flour', quantity: 1 }, { itemId: 'branch', quantity: 1 }] },
   { id: 'berry_cake', ingredients: [{ itemId: 'raspberry', quantity: 3 }, { itemId: 'flour', quantity: 1 }, { itemId: 'sugar', quantity: 1 }] },
+  // 업데이트 22-B: 텃밭 채소 요리 3가지
+  { id: 'carrot_stirfry', ingredients: [{ itemId: 'carrot', quantity: 2 }, { itemId: 'branch', quantity: 1 }] },
+  { id: 'tomato_soup', ingredients: [{ itemId: 'tomato', quantity: 2 }, { itemId: 'salt', quantity: 1 }, { itemId: 'branch', quantity: 1 }] },
+  { id: 'pumpkin_porridge', ingredients: [{ itemId: 'pumpkin', quantity: 1 }, { itemId: 'sugar', quantity: 1 }, { itemId: 'branch', quantity: 1 }] },
 ] as const satisfies readonly CookRecipe[];
 
 export type CookRecipeId = (typeof COOK_RECIPES)[number]['id'];

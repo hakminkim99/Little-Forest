@@ -1,30 +1,50 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { GARDEN, GARDEN_CROPS, GARDEN_GROW_MS, plotNeedsWater, plotStage, seedForCrop, type GardenPlot, type PlotStage } from '@little-forest/shared';
+import {
+  GARDEN_BEDS,
+  GARDEN_CROPS,
+  GARDEN_GROW_MS,
+  GARDEN_PLOT_LOCAL,
+  GARDEN_SCARECROW_LOCAL,
+  gardenPlotGrowMs,
+  plotNeedsWater,
+  plotStage,
+  seedForCrop,
+  type GardenPlot,
+  type PlotStage,
+} from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { useActivityStore } from '../../../activity/activityStore';
+import { useUiStore } from '../../../store/uiStore';
+import { NameTag } from '../../avatar/NameTag';
+import { plotNameTag } from '../../interaction/gardenSeeds';
 /** 길이 len 울타리의 기둥 x 위치들 (약 0.6 간격, 양 끝 포함) */
 function fencePosts(len: number): number[] {
   const gaps = Math.max(1, Math.round(len / 0.6));
   return Array.from({ length: gaps + 1 }, (_, k) => -len / 2 + (len / gaps) * k);
 }
 
-/** 텃밭 칸의 텃밭 안쪽 좌표 (shared 의 GARDEN_PLOTS 와 같은 순서: plot-0 ~ plot-5) */
-const PLOT_LOCAL = [-0.55, 0.55].flatMap((lz) => [-1.1, 0, 1.1].map((lx) => ({ x: lx, z: lz })));
+/** 지금 상호작용 대상인 텃밭 칸 id ('garden:plot-3:water:…' → 'plot-3') */
+function focusedPlotId(targetId: string | undefined): string | null {
+  if (!targetId?.startsWith('garden:')) return null;
+  return targetId.split(':')[1] ?? null;
+}
 
 /**
- * 주민의 집 옆 작은 텃밭 (8단계: 마을 사람이 함께 쓰는 꽃밭 6칸).
+ * 주민의 집 옆 작은 텃밭 (8단계: 마을 사람이 함께 쓰는 칸).
+ * 업데이트 22-B: 밭 두 개 — 기존 밭(plot-0~5) + 서쪽 새 밭(plot-6~11, 허수아비).
  * 칸 상태는 서버가 방 상태로 보내 주고, 여기서는 자라는 단계에 맞는 모양만 그린다.
  */
 export function Garden() {
   const plots = useActivityStore((s) => s.garden);
   const offset = useActivityStore((s) => s.clockOffset);
+  const focused = useUiStore((s) => focusedPlotId(s.interactTarget?.id));
   // 자라는 단계는 시간이 지나면 바뀌므로 1초마다 다시 계산
   const [now, setNow] = useState(() => Date.now());
   // 자라는 중인 칸이 있을 때만 1초마다 다시 계산 (없으면 다시 그릴 필요 없음)
-  const growing = plots.some((p) => p.plantedBy && p.waterCount > 0 && now - offset < p.wateredAt + GARDEN_GROW_MS + 1000);
+  const growing = plots.some((p) => p.plantedBy && p.waterCount > 0 && now - offset < p.wateredAt + gardenPlotGrowMs(p, GARDEN_GROW_MS) + 1000);
   useEffect(() => {
     if (!growing) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -35,43 +55,90 @@ export function Garden() {
   const byId = new Map(plots.map((p) => [p.plotId, p]));
 
   return (
-    <group position={[GARDEN.x, 0, GARDEN.z]} rotation-y={GARDEN.rotY}>
-      <mesh position-y={0.06} receiveShadow>
-        <boxGeometry args={[GARDEN.width, 0.12, GARDEN.depth]} />
-        <LowPolyMaterial color={palette.soil} roughness={1} />
-      </mesh>
-      {PLOT_LOCAL.map((l, i) => {
-        const plot = byId.get(`plot-${i}`);
-        return (
-          <group key={i} position={[l.x, 0.12, l.z]}>
-            {/* 칸마다 살짝 볼록한 두둑 */}
-            <mesh position-y={0.02} receiveShadow>
-              <boxGeometry args={[0.9, 0.06, 0.85]} />
-              <LowPolyMaterial color={plot && plot.waterCount > 0 ? '#7a5238' : '#9a6b4b'} roughness={1} />
-            </mesh>
-            {plot?.plantedBy && <PlotPlant plot={plot} stage={plotStage(plot, now - offset)} seed={i} />}
-          </group>
-        );
-      })}
-      {/* 낮은 울타리 (앞쪽은 열려 있음) */}
-      {[
-        { x: 0, z: -GARDEN.depth / 2 - 0.1, len: GARDEN.width, rot: 0 },
-        { x: -GARDEN.width / 2 - 0.1, z: 0, len: GARDEN.depth, rot: Math.PI / 2 },
-        { x: GARDEN.width / 2 + 0.1, z: 0, len: GARDEN.depth, rot: Math.PI / 2 },
-      ].map((f, i) => (
-        <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}>
-          <mesh position-y={0.35} castShadow>
-            <boxGeometry args={[f.len, 0.08, 0.06]} />
-            <LowPolyMaterial color={palette.woodLight} />
+    <>
+      {GARDEN_BEDS.map((bed, b) => (
+        <group key={b} position={[bed.x, 0, bed.z]} rotation-y={bed.rotY}>
+          <mesh position-y={0.06} receiveShadow>
+            <boxGeometry args={[bed.width, 0.12, bed.depth]} />
+            <LowPolyMaterial color={palette.soil} roughness={1} />
           </mesh>
-          {fencePosts(f.len).map((x, k) => (
-            <mesh key={k} position={[x, 0.25, 0]} castShadow>
-              <boxGeometry args={[0.09, 0.5, 0.09]} />
-              <LowPolyMaterial color={palette.woodLight} />
-            </mesh>
+          {GARDEN_PLOT_LOCAL.map((l, i) => {
+            const n = b * GARDEN_PLOT_LOCAL.length + i;
+            const plotId = `plot-${n}`;
+            const plot = byId.get(plotId);
+            const stage = plot ? plotStage(plot, now - offset, gardenPlotGrowMs(plot, GARDEN_GROW_MS)) : null;
+            return (
+              <group key={i} position={[l.x, 0.12, l.z]}>
+                {/* 칸마다 살짝 볼록한 두둑 */}
+                <mesh position-y={0.02} receiveShadow>
+                  <boxGeometry args={[0.9, 0.06, 0.85]} />
+                  <LowPolyMaterial color={plot && plot.waterCount > 0 ? '#7a5238' : '#9a6b4b'} roughness={1} />
+                </mesh>
+                {plot?.plantedBy && stage && <PlotPlant plot={plot} stage={stage} seed={n} />}
+                {plot?.plantedBy && stage && focused === plotId && (
+                  <NameTag name={plotNameTag(plot.flowerId, plot.plantedByName, plot.waterCount, stage === 'bloom')} height={1.25} />
+                )}
+              </group>
+            );
+          })}
+          {/* 낮은 울타리 (앞쪽은 열려 있음) */}
+          {[
+            { x: 0, z: -bed.depth / 2 - 0.1, len: bed.width, rot: 0 },
+            { x: -bed.width / 2 - 0.1, z: 0, len: bed.depth, rot: Math.PI / 2 },
+            { x: bed.width / 2 + 0.1, z: 0, len: bed.depth, rot: Math.PI / 2 },
+          ].map((f, i) => (
+            <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}>
+              <mesh position-y={0.35} castShadow>
+                <boxGeometry args={[f.len, 0.08, 0.06]} />
+                <LowPolyMaterial color={palette.woodLight} />
+              </mesh>
+              {fencePosts(f.len).map((x, k) => (
+                <mesh key={k} position={[x, 0.25, 0]} castShadow>
+                  <boxGeometry args={[0.09, 0.5, 0.09]} />
+                  <LowPolyMaterial color={palette.woodLight} />
+                </mesh>
+              ))}
+            </group>
           ))}
+          {b === 1 && <Scarecrow />}
         </group>
       ))}
+    </>
+  );
+}
+
+/** 업데이트 22-B: 새 밭의 허수아비 (밀짚모자를 쓴 웃는 얼굴, 기본 도형만) */
+function Scarecrow() {
+  return (
+    <group position={[GARDEN_SCARECROW_LOCAL.x, 0, GARDEN_SCARECROW_LOCAL.z]}>
+      <mesh position-y={0.55} castShadow>
+        <cylinderGeometry args={[0.04, 0.05, 1.1, 6]} />
+        <LowPolyMaterial color={palette.trunk} />
+      </mesh>
+      {/* 양팔 막대 */}
+      <mesh position-y={0.82} rotation-z={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.03, 0.03, 0.8, 5]} />
+        <LowPolyMaterial color={palette.trunk} />
+      </mesh>
+      {/* 체크무늬 옷 대신 둥근 조끼 */}
+      <mesh position-y={0.78} scale={[1, 1.15, 0.8]} castShadow>
+        <sphereGeometry args={[0.17, 7, 6]} />
+        <LowPolyMaterial color="#e07a5f" />
+      </mesh>
+      {/* 머리 */}
+      <mesh position-y={1.1} castShadow>
+        <sphereGeometry args={[0.14, 8, 6]} />
+        <LowPolyMaterial color="#f3e2c4" />
+      </mesh>
+      {/* 밀짚모자 */}
+      <mesh position-y={1.2}>
+        <cylinderGeometry args={[0.24, 0.24, 0.03, 10]} />
+        <LowPolyMaterial color="#f2c46d" />
+      </mesh>
+      <mesh position-y={1.27}>
+        <cylinderGeometry args={[0.1, 0.13, 0.12, 8]} />
+        <LowPolyMaterial color="#f2c46d" />
+      </mesh>
     </group>
   );
 }
@@ -79,10 +146,12 @@ export function Garden() {
 /**
  * 씨앗 → 새싹 → 꽃봉오리 → 해바라기. 물이 필요하면 위에 물방울 표시가 둥실둥실.
  * 업데이트 8-4: 복숭아·레몬은 씨앗 → 새싹 → 작은 나무 → 열매 달린 작은 나무 (FruitTree).
+ * 업데이트 22-B: 채소(Veg: 잎 + 살짝 보이는 열매)·호박 덩굴(Vine). 제철에 심은 칸은 팻말 옆에 작은 분홍 꽃.
  */
 export function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: PlotStage; seed: number }) {
   const cropSeed = seedForCrop(plot.flowerId);
-  const tree = GARDEN_CROPS[cropSeed].look === 'fruitTree';
+  const look = GARDEN_CROPS[cropSeed].look;
+  const tree = look === 'fruitTree';
   const sway = useRef<THREE.Group>(null);
   const drop = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
@@ -122,7 +191,12 @@ export function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: Plot
           <FruitTree fruit={plot.flowerId === 'lemon' ? 'lemon' : 'peach'} ripe={stage === 'bloom'} />
         </group>
       )}
-      {!tree && (stage === 'growingBloom' || stage === 'bloom') && (
+      {(look === 'veg' || look === 'vine') && (stage === 'growingBloom' || stage === 'bloom') && (
+        <group ref={sway} position-y={0.04}>
+          {look === 'vine' ? <Vine ripe={stage === 'bloom'} /> : <Veg crop={plot.flowerId} ripe={stage === 'bloom'} />}
+        </group>
+      )}
+      {look === 'flower' && (stage === 'growingBloom' || stage === 'bloom') && (
         <group ref={sway} position-y={0.05}>
           <mesh position-y={0.32}>
             <cylinderGeometry args={[0.035, 0.045, 0.64, 6]} />
@@ -181,6 +255,114 @@ export function PlotPlant({ plot, stage, seed }: { plot: GardenPlot; stage: Plot
         </mesh>
       )}
       <PlantedBy name={plot.plantedByName} />
+      {plot.inSeason && <SeasonMark />}
+    </group>
+  );
+}
+
+/** 업데이트 22-B: 제철에 심은 칸 표시 — 팻말 옆 작은 분홍 꽃 한 송이 */
+function SeasonMark() {
+  return (
+    <group position={[-0.36, 0, 0.32]}>
+      <mesh position-y={0.09}>
+        <cylinderGeometry args={[0.012, 0.012, 0.18, 4]} />
+        <LowPolyMaterial color={palette.leaf[1]} />
+      </mesh>
+      <mesh position-y={0.2}>
+        <octahedronGeometry args={[0.055, 0]} />
+        <LowPolyMaterial color="#ff9fc0" />
+      </mesh>
+    </group>
+  );
+}
+
+const VEG_COLORS: Record<string, { fruit: string; leaf: string }> = {
+  carrot: { fruit: '#f28c38', leaf: '#5fae4f' },
+  tomato: { fruit: '#e8503a', leaf: '#4f9e4a' },
+  cabbage: { fruit: '#c8e6a0', leaf: '#8cc56a' },
+};
+
+/** 업데이트 22-B: 채소 — 땅 위 잎 + 살짝 보이는 열매 (당근: 주황 뿌리 끝 / 토마토: 빨간 열매 / 배추: 둥근 통) */
+function Veg({ crop, ripe }: { crop: string; ripe: boolean }) {
+  const c = VEG_COLORS[crop] ?? VEG_COLORS.carrot;
+  const scale = ripe ? 1 : 0.75;
+  if (crop === 'cabbage') {
+    return (
+      <group scale={scale}>
+        <mesh position-y={0.14} scale={[1, 0.8, 1]}>
+          <icosahedronGeometry args={[0.2, 0]} />
+          <LowPolyMaterial color={ripe ? c.fruit : c.leaf} />
+        </mesh>
+        <mesh position-y={0.1} scale={[1.35, 0.45, 1.35]}>
+          <icosahedronGeometry args={[0.2, 0]} />
+          <LowPolyMaterial color={c.leaf} />
+        </mesh>
+      </group>
+    );
+  }
+  if (crop === 'tomato') {
+    return (
+      <group scale={scale}>
+        <mesh position-y={0.24} scale={[1, 1.1, 1]}>
+          <icosahedronGeometry args={[0.2, 0]} />
+          <LowPolyMaterial color={c.leaf} />
+        </mesh>
+        {ripe &&
+          [
+            [0.15, 0.2, 0.1],
+            [-0.12, 0.28, 0.12],
+            [0.02, 0.16, -0.17],
+          ].map(([x, y, z], k) => (
+            <mesh key={k} position={[x, y, z]}>
+              <sphereGeometry args={[0.07, 7, 6]} />
+              <LowPolyMaterial color={c.fruit} />
+            </mesh>
+          ))}
+      </group>
+    );
+  }
+  // 당근: 뾰족한 잎 세 줄기 + 땅 위로 살짝 보이는 주황 뿌리
+  return (
+    <group scale={scale}>
+      {[-0.5, 0, 0.5].map((r, k) => (
+        <mesh key={k} position={[r * 0.12, 0.2, 0]} rotation-z={-r * 0.5}>
+          <coneGeometry args={[0.05, 0.32, 5]} />
+          <LowPolyMaterial color={c.leaf} />
+        </mesh>
+      ))}
+      {ripe && (
+        <mesh position-y={0.04} rotation-x={Math.PI}>
+          <coneGeometry args={[0.08, 0.14, 6]} />
+          <LowPolyMaterial color={c.fruit} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+/** 업데이트 22-B: 호박 덩굴 — 넓은 잎 두 장 + 다 자라면 둥근 주황 호박 */
+function Vine({ ripe }: { ripe: boolean }) {
+  return (
+    <group>
+      {[
+        [-0.18, -0.08, 0.4],
+        [0.2, 0.12, -0.5],
+      ].map(([x, z, r], k) => (
+        <mesh key={k} position={[x, 0.05, z]} rotation={[-Math.PI / 2 + 0.25, 0, r]} scale={[1, 0.8, 1]}>
+          <circleGeometry args={[0.17, 6]} />
+          <meshStandardMaterial color={k ? palette.leaf[0] : palette.leaf[1]} flatShading roughness={0.9} side={2} />
+        </mesh>
+      ))}
+      <mesh position={[0.05, 0.1, 0.05]} scale={ripe ? [1.25, 0.85, 1.25] : [0.6, 0.6, 0.6]}>
+        <sphereGeometry args={[0.13, 8, 6]} />
+        <LowPolyMaterial color={ripe ? '#f2913d' : '#9bc46a'} />
+      </mesh>
+      {ripe && (
+        <mesh position={[0.05, 0.22, 0.05]}>
+          <cylinderGeometry args={[0.015, 0.02, 0.07, 5]} />
+          <LowPolyMaterial color={palette.trunk} />
+        </mesh>
+      )}
     </group>
   );
 }

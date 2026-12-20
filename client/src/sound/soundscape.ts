@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare' | 'bugCatch';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -190,6 +190,11 @@ export function playSfx(kind: Sfx): void {
     case 'cast':
       tone(600, 300, t, 0.25, 0.03, 'sine');
       burst(t + 0.35, 0.25, 1500, 0.18);
+      break;
+    case 'bugCatch': // 사락~ 퐁! (업데이트 22-C: 곤충을 살짝 잡아 병에 쏙)
+      burst(t, 0.18, 3200, 0.08);
+      tone(700, 1100, t + 0.12, 0.12, 0.07, 'sine');
+      tone(1400, 1420, t + 0.24, 0.2, 0.06, 'triangle');
       break;
     case 'bite': // 퐁퐁
       tone(520, 380, t, 0.1, 0.09, 'sine');

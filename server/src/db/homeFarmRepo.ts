@@ -15,6 +15,8 @@ interface RawPlot {
   waterCount: number;
   wateredAgoMs: number | null;
   fertilized?: boolean;
+  /** 업데이트 22-B */
+  inSeason?: boolean;
 }
 
 /** DB 칸 → 서버 시계 기준 칸 */
@@ -26,6 +28,7 @@ export function toHomePlot(raw: RawPlot, now: number): HomePlot {
     waterCount: raw.waterCount,
     wateredAt: raw.wateredAgoMs === null || raw.wateredAgoMs === undefined ? 0 : now - raw.wateredAgoMs,
     ...(raw.fertilized ? { fertilized: true } : {}),
+    ...(raw.inSeason ? { inSeason: true } : {}),
   };
 }
 
@@ -77,9 +80,10 @@ export function homeFarmRepo(db: Db) {
     },
 
     /** 심기: 씨앗 1개 차감 + 칸 기록. 작물(crop)은 게임 서버가 GARDEN_CROPS 표에서 정해 넘긴다 */
-    async plant(userId: string, requestId: string, plotId: string, seedId: string, crop: string, now: number): Promise<PlantResult> {
-      const r = await db.rpc<Raw<{ plot: RawPlot; progress: PlayerProgress; duplicate?: boolean }>>('lf_home_plot_plant', {
-        p_user: userId, p_request: requestId, p_plot: plotId, p_seed: seedId, p_crop: crop,
+    /** 업데이트 22-B: 제철 여부(inSeason)는 게임 서버가 서버 시각으로 정해 넘긴다 (lf_home_plot_plant_season) */
+    async plant(userId: string, requestId: string, plotId: string, seedId: string, crop: string, now: number, inSeason = false): Promise<PlantResult> {
+      const r = await db.rpc<Raw<{ plot: RawPlot; progress: PlayerProgress; duplicate?: boolean }>>('lf_home_plot_plant_season', {
+        p_user: userId, p_request: requestId, p_plot: plotId, p_seed: seedId, p_crop: crop, p_in_season: inSeason,
       });
       return r.ok ? { ok: true, plot: toHomePlot(r.plot, now), progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
     },

@@ -1,3 +1,4 @@
+import { openOutfitPanel } from '../outfits/outfitActions';
 import { useEffect, useRef, useState } from 'react';
 import {
   EQUIPMENT_TIERS,
@@ -27,6 +28,7 @@ import { useProgressStore } from '../progress/progressStore';
 import { useSocialStore } from '../social/socialStore';
 import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
 import { splitBagSections } from './bagSections';
+import { collectionCell } from '../collection/catchHints';
 import { useGear } from '../game/combat/combatStore';
 import { equipmentSummary } from '../smith/smithModel';
 import { setActivePet } from '../pets/petActions';
@@ -159,6 +161,10 @@ function EquipmentSection() {
           {sum.armor}
         </span>
       </div>
+      {/* 업데이트 22-A: 옷 입기 */}
+      <button type="button" className="small-button bag-outfit-button" onClick={() => openOutfitPanel()}>
+        👕 옷 입기
+      </button>
       <span className="bag-equipment-stats">
         공격력 {sum.attack} · 최대 HP {sum.maxHp} · 방어력 {sum.defense}
         {gear.weapon === 0 && gear.armor === 0 && ' — 광산 길 남쪽 대장간의 뚝딱에게 장비를 만들어 달라고 해 보세요'}
@@ -202,18 +208,21 @@ function CollectionTab() {
     <>
       <CollectionRewards collected={[...found.keys()]} />
       <p className="admin-hint">
-        모은 종류 {found.size} / {COLLECTIBLES.length} — 꽃밭·나무·연못·텃밭·광산·모닥불 부엌에서 모을 수 있어요.
+        모은 종류 {found.size} / {COLLECTIBLES.length} — 꽃밭·나무·연못·강·바다·텃밭·광산·모닥불 부엌, 마을 곤충에게서 모을 수 있어요.
       </p>
       <ul className="bag-grid">
         {COLLECTIBLES.map((c) => {
           const at = found.get(c.id);
+          // 업데이트 22-C: 물고기·곤충은 못 잡았어도 회색 그림자와 나오는 때·곳을 보여 준다
+          const cell = collectionCell(c, at !== undefined);
           return (
-            <li key={c.id} className={at ? 'bag-slot' : 'bag-slot locked'} title={at ? c.description : '아직 못 찾았어요'}>
-              <span className="bag-emoji" aria-hidden>
-                {at ? c.emoji : '❔'}
+            <li key={c.id} className={at ? 'bag-slot' : 'bag-slot locked'} title={cell.title}>
+              <span className={cell.shadow ? 'bag-emoji collection-shadow' : 'bag-emoji'} aria-hidden>
+                {cell.emoji}
               </span>
-              <span className="bag-name">{at ? c.name : '???'}</span>
+              <span className="bag-name">{cell.name}</span>
               {at && <span className="bag-qty">{new Date(at).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}</span>}
+              {cell.hint && <span className="collection-hint">{cell.hint}</span>}
             </li>
           );
         })}

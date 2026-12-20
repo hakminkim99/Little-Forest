@@ -3,7 +3,7 @@
  * 모두 supabase/migrations/20261210000000_villagers_activities.sql 의 lf_* 함수 호출 (service_role 전용).
  */
 import { randomUUID } from 'node:crypto';
-import type { GardenPlot, PlayerProgress, QuestState, Reward } from '@little-forest/shared';
+import { GARDEN_HELP_DAILY_MAX, GARDEN_HELP_REWARD, GARDEN_HELP_REWARD_DAILY_MAX, type GardenPlot, type PlayerProgress, type QuestState, type Reward } from '@little-forest/shared';
 import type { Db } from './db';
 import type { Result } from './villageRepo';
 
@@ -76,19 +76,38 @@ export function activityRepo(db: Db) {
         p_reward: reward,
         p_event: eventId,
       }),
+    // 업데이트 22-C: 곤충 잡기 — 어떤 곤충인지·잡았는지는 게임 서버가 정하고, DB 는 사건 id 로 한 번만 가방·도감에 넣는다
+    bugCatch: (userId: string, villageId: string, bugId: string, eventId: string = randomUUID()) =>
+      db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress; duplicate?: boolean }>>('lf_bug_catch', {
+        p_user: userId,
+        p_village: villageId,
+        p_event: eventId,
+        p_bug: bugId,
+      }),
     gardenGet: (villageId: string) => db.rpc<Result<{ now: number; plots: GardenPlot[] }>>('lf_garden_get', { p_village: villageId }),
-    gardenPlant: (userId: string, villageId: string, plotId: string, seedItem: string, flowerId: string) =>
-      db.rpc<Result<{ plot: GardenPlot; progress: PlayerProgress }>>('lf_garden_plant', {
+    // 업데이트 22-B: 제철 여부(inSeason)는 게임 서버가 서버 시각으로 정해 넘긴다 (lf_garden_plant_season)
+    gardenPlant: (userId: string, villageId: string, plotId: string, seedItem: string, flowerId: string, inSeason = false) =>
+      db.rpc<Result<{ plot: GardenPlot; progress: PlayerProgress }>>('lf_garden_plant_season', {
         p_user: userId,
         p_village: villageId,
         p_plot: plotId,
         p_seed: seedItem,
         p_flower: flowerId,
+        p_in_season: inSeason,
       }),
+    // 업데이트 22-B: 남이 심은 칸에 물을 주면 보상 (값·한도는 shared 상수, 최종 판단은 DB). growMs 는 기본 시간 — 제철 칸은 DB 가 절반으로 본다
     gardenWater: (userId: string, villageId: string, plotId: string, growMs: number) =>
-      db.rpc<Result<{ plot: GardenPlot }>>('lf_garden_water', { p_user: userId, p_village: villageId, p_plot: plotId, p_grow_ms: Math.round(growMs) }),
+      db.rpc<Result<{ plot: GardenPlot; rewarded: number; progress: PlayerProgress }>>('lf_garden_water_help', {
+        p_user: userId,
+        p_village: villageId,
+        p_plot: plotId,
+        p_grow_ms: Math.round(growMs),
+        p_reward: GARDEN_HELP_REWARD,
+        p_help_cap: GARDEN_HELP_DAILY_MAX,
+        p_reward_cap: GARDEN_HELP_REWARD_DAILY_MAX,
+      }),
     gardenHarvest: (userId: string, villageId: string, plotId: string, reward: Reward, growMs: number) =>
-      db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress }>>('lf_garden_harvest', {
+      db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress; helperNames?: string[] }>>('lf_garden_harvest', {
         p_user: userId,
         p_village: villageId,
         p_plot: plotId,

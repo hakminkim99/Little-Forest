@@ -11,7 +11,9 @@ import { SPAWN_POINTS } from './spawn';
 import { groundHeightAt } from './height';
 import { stepMovement, VILLAGE_BOUNDS } from '../movement/stepMovement';
 import { INPUT_DT } from '../net/protocol';
-import { GATHER_SPOTS, gatherSpotSpace } from '../data/activities';
+import { GARDEN_PLOTS, GARDEN_REACH, GATHER_SPOTS, gatherSpotSpace, nearestGardenPlot } from '../data/activities';
+import { fishingWaterAt } from '../data/fish';
+import { BUG_CATCH_REACH, BUG_SPOTS } from '../data/bugs';
 import { VILLAGERS } from '../data/villagers';
 import { isVillagePosition } from './interior';
 
@@ -153,6 +155,38 @@ describe('어디든 걸어서 갈 수 있다 (막힌 구석 없음)', () => {
       if (gatherSpotSpace(s) !== '') continue;
       expect(reachableNear(s.x, s.z, s.reach), s.id).toBe(true);
     }
+  });
+
+  it('업데이트 22-B: 마을 텃밭 12칸 모두, 걸어서 닿는 자리에서 그 칸에 손이 닿는다 (새 밭 포함)', () => {
+    for (const p of GARDEN_PLOTS) {
+      const r = Math.ceil(GARDEN_REACH / STEP);
+      const ci = Math.round(p.x / STEP);
+      const cj = Math.round(p.z / STEP);
+      let ok = false;
+      for (let i = ci - r; i <= ci + r && !ok; i++) {
+        for (let j = cj - r; j <= cj + r && !ok; j++) {
+          if (reached.has(key(i, j)) && nearestGardenPlot(i * STEP, j * STEP)?.id === p.id) ok = true;
+        }
+      }
+      expect(ok, p.id).toBe(true);
+    }
+  });
+
+  it('업데이트 22-C: 강 둑·바닷가에 걸어서 서서 낚시할 수 있는 자리가 넉넉하다 (연못도 그대로)', () => {
+    const count = { pond: 0, river: 0, sea: 0 };
+    for (const k of reached) {
+      const i = Math.floor(k / (2 * N + 1)) - N;
+      const j = (k % (2 * N + 1)) - N;
+      const w = fishingWaterAt(i * STEP, j * STEP);
+      if (w) count[w]++;
+    }
+    expect(count.pond).toBeGreaterThan(40);
+    expect(count.river).toBeGreaterThan(80);
+    expect(count.sea).toBeGreaterThan(300);
+  });
+
+  it('업데이트 22-C: 곤충 자리마다 걸어서 곤충에 손이 닿는 곳이 있다', () => {
+    for (const s of BUG_SPOTS) expect(reachableNear(s.x, s.z, BUG_CATCH_REACH), s.id).toBe(true);
   });
 
   it('표지판·등대는 장식 소품 목록(DECOR)에 들어 있다', () => {

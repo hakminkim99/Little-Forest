@@ -12,6 +12,7 @@ import {
   CORE_DECOR,
   CORE_PATHS,
   GARDEN,
+  GARDEN_WEST,
   LEGACY_LAYOUT_DECOR,
   OUTER_DECOR,
   OUTER_PATHS,
@@ -228,7 +229,7 @@ export function generateWorldProps(seed: number = WORLD.SCATTER_SEED): Generated
 
   return {
     props: props.filter((p) => !blocksRoute(p, PROP_COLLIDER_RADIUS[p.kind] * p.scale)),
-    flowers: flowers.filter((f) => f.inField || (!onOuterPath(f) && !blocksRoute(f, 0.15))),
+    flowers: flowers.filter((f) => f.inField || (!onOuterPath(f) && !blocksRoute(f, 0.15) && !onWestGarden(f))),
   };
 }
 
@@ -252,6 +253,15 @@ function blocksRoute(p: Vec2, radius: number): boolean {
   const front = adventureDoorstep(2.4);
   if (distanceToPolyline(p, [ADVENTURE_GATE, front]) < ADVENTURE_GATE.width / 2 + 0.6 + radius) return true;
   return false;
+}
+
+/**
+ * 업데이트 22-B: 새 마을 밭(GARDEN_WEST) 위에 놓이게 된 장식 꽃은 그리지 않는다 (빼기만 → 다른 것의 id·자리는 그대로).
+ * 나무·바위·채집 자리는 처음부터 겹치지 않는 자리를 골랐다 (테스트가 확인).
+ */
+function onWestGarden(p: Vec2): boolean {
+  const l = worldToLocal(GARDEN_WEST.x, GARDEN_WEST.z, GARDEN_WEST.rotY, p.x, p.z);
+  return Math.abs(l.x) < GARDEN_WEST.width / 2 + 0.6 && Math.abs(l.z) < GARDEN_WEST.depth / 2 + 0.4;
 }
 
 /** 예전부터 있던 길가 들꽃(채집 안 되는 장식 꽃) 중 새 길 위에 놓이게 된 것은 그리지 않는다 */

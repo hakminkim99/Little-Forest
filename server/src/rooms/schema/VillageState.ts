@@ -75,6 +75,13 @@ export const PlayerState = schema(
      * (입장할 때 DB 의 player_progress.active_title, 보상을 받거나 칭호를 바꿀 때). 모두에게 보인다.
      */
     title: t.string().default(''),
+    /**
+     * 업데이트 22-A: 입은 옷 (옷 id, '' = 그 칸 없음). 서버만 바꾼다 (입장할 때 DB 의 profiles.outfit_*, 옷을 입을 때).
+     * 모두에게 보인다 — 숨바꼭질에서 숨은 사람은 PlayerState 가 통째로 다른 사람 view 에 없으므로 옷도 새지 않는다.
+     */
+    hat: t.string().default(''),
+    top: t.string().default(''),
+    acc: t.string().default(''),
   },
   'PlayerState',
 );
@@ -122,10 +129,28 @@ export const GardenPlotState = schema(
     /** 마지막으로 물 준 시각 (DB 시각 ms, 0 = 아직) */
     wateredAt: t.float64(),
     plantedAt: t.float64(),
+    /** 업데이트 22-B: 제철에 심은 칸 (자라는 시간 절반). 예전 칸은 false */
+    inSeason: t.boolean(),
   },
   'GardenPlotState',
 );
 export type GardenPlotState = SchemaType<typeof GardenPlotState>;
+
+/**
+ * 업데이트 22-C: 마을 곤충 한 마리. 자리·종류·씨앗값·생긴 시각만 보내고, 돌아다니는 위치는
+ * shared 의 bugPositionAt(곤충, 서버 시각) 으로 서버·클라가 같이 계산한다 (위치를 매번 보내지 않는다).
+ */
+export const BugState = schema(
+  {
+    spotId: t.string(),
+    bugId: t.string(),
+    seed: t.uint32(),
+    /** 생긴 서버 시각 (ms) */
+    spawnedAt: t.float64(),
+  },
+  'BugState',
+);
+export type BugState = SchemaType<typeof BugState>;
 
 /**
  * 모험의 숲 몬스터 (업데이트 8-3A) — 서버가 움직이고 모두에게 똑같이 보인다. 몬스터는 모두 'adventure' 공간에 있다.
@@ -176,6 +201,11 @@ export const VillageState = schema(
     gatherDepleted: t.map('boolean'),
     /** 업데이트 8-3A: 모험의 숲 몬스터 id → 몬스터 */
     monsters: t.map(MonsterState),
+    /**
+     * 업데이트 22-C: 마을 곤충 id → 곤충 (동시에 최대 8마리). 곤충은 마을 공간에만 있으므로
+     * 서버(VillageRoom.refreshViews)가 마을 공간에 있는 사람의 view 에만 넣는다 — 집·광산·숲 안 사람에게는 가지 않는다.
+     */
+    bugs: t.map(BugState).view(),
   },
   'VillageState',
 );

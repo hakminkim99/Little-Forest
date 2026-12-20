@@ -33,6 +33,10 @@ describe('도토리 상점 가격표', () => {
       stone: 1, coal: 2, copper_ore: 3, iron_ore: 6, gold_ore: 20, diamond: 60,
       mushroom_saute: 22, grilled_fish: 18, fish_soup: 20, apple_pie: 20, raspberry_jam: 15, lemonade: 12, fruit_punch: 18, forest_bento: 40,
       salt_mushroom: 14, apple_bread: 14, berry_cake: 16,
+      // 업데이트 22-B: 채소 4종 (씨앗값 + 2) · 채소 요리 3종
+      carrot: 10, tomato: 12, pumpkin: 16, cabbage: 12, carrot_stirfry: 20, tomato_soup: 26, pumpkin_porridge: 22,
+      // 업데이트 22-C: 곤충 10종
+      yellow_butterfly: 5, ladybug: 5, honeybee: 6, caterpillar: 5, cicada: 8, rhino_beetle: 25, firefly: 15, dragonfly: 8, cricket: 6, snow_moth: 18,
     });
     for (const id of SELLABLE_ITEM_IDS) expect((getCollectible(id) as { sellable?: boolean } | undefined)?.sellable, id).toBe(true);
     for (const id of SELLABLE_ITEM_IDS) expect(getCollectible(id), id).toBeTruthy();
@@ -73,10 +77,10 @@ describe('포근이', () => {
     expect(first.join(' ')).not.toContain('{name}');
   });
 
-  it('상품 수: 전체 38개 = 채집물·요리 판매 25개 + 개인 집 가구 구매 13개', () => {
-    expect(Object.keys(SELL_PRICES)).toHaveLength(25);
+  it('상품 수: 전체 55개 = 채집물·요리·곤충 판매 42개 + 개인 집 가구 구매 13개', () => {
+    expect(Object.keys(SELL_PRICES)).toHaveLength(42);
     expect(Object.keys(FURNITURE_PRICES)).toHaveLength(13);
-    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(38);
+    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(55);
   });
 
   it('업데이트 10: 요리 8종은 모두 팔 수 있고, 요리 분류다', () => {
@@ -109,9 +113,10 @@ describe('업데이트 8-4: 포근이 잡화점 (은색 동전)', () => {
 });
 
 describe('업데이트 20-B: 도토리 실용품', () => {
-  it('상품 9개, 분류 3갈래, 가격은 예정한 값', () => {
+  it('상품 13개 (업데이트 22-B 채소 씨앗 4개 포함), 분류 3갈래, 가격은 예정한 값', () => {
     expect(ACORN_GOODS_PRICES).toEqual({
       potion_hp: 15, potion_mp: 15, rice_ball: 25, whetstone: 40, fertilizer: 12, flower_seed_pack: 9, salt: 4, flour: 5, sugar: 6,
+      carrot_seed: 8, tomato_seed: 10, pumpkin_seed: 14, cabbage_seed: 10,
     });
     expect(ACORN_GOODS_DAILY_MAX).toEqual({ whetstone: 3 });
     expect(new Set(ACORN_GOODS.map((g) => g.category))).toEqual(new Set(['monster', 'farm', 'cook']));

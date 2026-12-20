@@ -12,7 +12,8 @@ import {
   POND,
   TALK_RANGE,
   VILLAGERS,
-  canFishFrom,
+  fishingWaterAt,
+  bugPositionAt,
   canThrowCoinFrom,
   gatherSpotSpace,
   flowerItemFor,
@@ -38,6 +39,8 @@ import {
   isAtAdventureGate,
   isAtInteriorDoor,
   nearestGardenPlot,
+  gardenPlotGrowMs,
+  GARDEN_HELP_DAILY_MAX,
   isHomeSpace,
   isHomePlotId,
   isAtBalconyDoor,
@@ -91,6 +94,8 @@ import { monsterTargets } from '../monsters/monsterTargets';
 import { openKitchen } from '../../cooking/cookingActions';
 import { openBoard } from '../../friends/friendsActions';
 import { serverNow } from '../environment/gameClock';
+import { fishCastLabel, nearestBugTarget } from './fishBugTargets';
+import { useBugStore } from '../bugs/bugStore';
 import { useHideSeekStore } from '../../hideseek/hideSeekStore';
 import { enterHideSeek } from '../../hideseek/hideSeekActions';
 import { canGreetInForest, isHideFrozen, spotAction } from '../../hideseek/hideSeekModel';
@@ -147,6 +152,8 @@ const VILLAGER_PREFIX = 'villager:';
 const GATHER_PREFIX = 'gather:';
 const GARDEN_PREFIX = 'garden:';
 const FISH_PREFIX = 'fish:';
+/** 업데이트 22-C: 곤충 잡기 ("bug:<곤충 id>") */
+const BUG_PREFIX = 'bug:';
 /** 업데이트 1: 광장 분수에 은색 동전 던지기 ("wish:<가진 개수>" — 개수가 바뀌면 버튼 글자도 바뀐다) */
 const WISH_PREFIX = 'wish:';
 /** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서)
@@ -226,7 +233,7 @@ function gardenTarget(plotId: string): InteractTarget {
           : `${no}번 칸에 씨앗 심기 (고르기)`;
     return { id: `${GARDEN_PREFIX}${plotId}:plant:${key}`, actionLabel: label };
   }
-  const stage = plotStage(plot, Date.now() - clockOffset);
+  const stage = plotStage(plot, Date.now() - clockOffset, gardenPlotGrowMs(plot));
   const mine = plot.plantedBy === useProgressStore.getState().userId;
   const who = mine ? '내' : `${plot.plantedByName || '이웃'}의`;
   const label = plotActionLabel(plot.flowerId, stage, who, mine);
@@ -377,8 +384,16 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
       }
     }
 
-    // 연못가: 낚싯대 던지기 (다른 게 더 가까우면 그것 먼저)
-    if (!best && canFishFrom(x, z)) best = { id: `${FISH_PREFIX}cast`, actionLabel: '낚싯대 던지기 🎣' };
+    // 업데이트 22-C: 돌아다니는 곤충 (지금 위치 = 서버와 같은 계산). 손이 닿으면 "🫙 노랑나비 잡기"
+    const bugTarget = nearestBugTarget(x, z, serverNow());
+    if (bugTarget && bugTarget.distance < bestDist) {
+      best = { id: BUG_PREFIX + bugTarget.id, actionLabel: bugTarget.label };
+      bestDist = bugTarget.distance;
+    }
+
+    // 물가(연못·강·바다): 낚싯대 던지기 (다른 게 더 가까우면 그것 먼저)
+    const water = fishingWaterAt(x, z);
+    if (!best && water) best = { id: `${FISH_PREFIX}cast`, actionLabel: fishCastLabel(water) };
 
     // 업데이트 1: 광장 분수 둘레 → 은색 동전 던지기 (벤치·주민·친구가 아주 가까우면 그쪽이 먼저)
     if (canThrowCoinFrom(x, z) && WISH_PRIORITY_DIST < bestDist) {
@@ -568,6 +583,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(VILLAGER_PREFIX)) return talkTo(target.id.slice(VILLAGER_PREFIX.length) as VillagerId);
   if (target.id.startsWith(FISH_PREFIX)) return fish(target.id.slice(FISH_PREFIX.length));
   if (target.id.startsWith(GATHER_PREFIX)) return gather(target.id.slice(GATHER_PREFIX.length));
+  if (target.id.startsWith(BUG_PREFIX)) return catchBug(target.id.slice(BUG_PREFIX.length));
   if (target.id.startsWith(WISH_PREFIX)) return throwCoin(target.id);
   if (target.id === KITCHEN_TARGET) return openKitchen();
   if (target.id === BOARD_TARGET) return openBoard();
@@ -739,6 +755,15 @@ function fish(step: string): boolean {
   return connection.fishReel() || offline();
 }
 
+/** 업데이트 22-C: 곤충 잡기 — 의도(곤충 id)만 보낸다. 1초 동안 멈춰 있어야 하고, 결과는 서버가 정한다 */
+function catchBug(bugId: string): boolean {
+  if (!getVillageConnection()?.catchBug(bugId)) return offline();
+  const bug = useBugStore.getState().bugs.find((b) => b.id === bugId);
+  const pose = bug ? bugPositionAt(bug, serverNow()) : null;
+  if (pose) localFacing.target = { x: pose.x, z: pose.z };
+  return true;
+}
+
 function gather(spotId: string): boolean {
   if (!getVillageConnection()?.gather(spotId)) return offline();
   const spot = GATHER_SPOTS.find((s) => s.id === spotId);
@@ -763,11 +788,13 @@ function gardenAction(plotId: string, action: string): boolean {
   if (action === 'look') {
     const p = useActivityStore.getState().garden.find((g) => g.plotId === plotId);
     const w = p ? cropWords(p.flowerId) : null;
+    const what = w ? (w.tree ? `${w.crop} 나무` : w.look === 'flower' ? '꽃' : w.crop) : '';
+    const wait = p?.inSeason ? '30초' : '1분';
     useUiStore.getState().setMessage({
       sourceId: useUiStore.getState().interactTarget?.id ?? plotId,
       title: '🌻 함께 가꾸는 텃밭',
       text: p?.plantedBy
-        ? `${p.plantedByName || '이웃'} 님이 심은 ${w?.tree ? `${w.crop} 나무` : '꽃'}예요. 물을 주면 1분 뒤에 한 단계 자라요. 누구나 물을 줄 수 있어요!`
+        ? `${p.plantedByName || '이웃'} 님이 심은 ${what}예요.${p.inSeason ? ' 🌸 제철에 심어서 빨리 자라요.' : ''} 물을 주면 ${wait} 뒤에 한 단계 자라요. 누구나 물을 줄 수 있고, 이웃의 칸에 물을 주면 도토리를 조금 받아요 (하루 ${GARDEN_HELP_DAILY_MAX}번)!`
         : '아직 아무것도 심지 않은 칸이에요.',
     });
     return true;
@@ -779,7 +806,7 @@ function gardenAction(plotId: string, action: string): boolean {
       useUiStore.getState().setMessage({
         sourceId: useUiStore.getState().interactTarget?.id ?? plotId,
         title: '🌱 빈 칸',
-        text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.',
+        text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 상점 농사 탭에서는 채소 씨앗을, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.',
       });
       return true;
     }
@@ -822,7 +849,7 @@ function balconyAction(what: string): boolean {
   if (action === 'plant') {
     const choice = plantChoice(ownedSeeds(useProgressStore.getState().progress?.inventory ?? []));
     if (choice.kind === 'none') {
-      ui.setMessage({ sourceId: ui.interactTarget?.id ?? plotId, title: '🌱 빈 칸', text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.' });
+      ui.setMessage({ sourceId: ui.interactTarget?.id ?? plotId, title: '🌱 빈 칸', text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 상점 농사 탭에서는 채소 씨앗을, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.' });
       return true;
     }
     if (choice.kind === 'pick') {

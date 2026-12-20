@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { AvatarAppearance } from '@little-forest/shared';
+import type { AvatarAppearance, OutfitState } from '@little-forest/shared';
 import { Avatar } from '../game/avatar/Avatar';
 import type { AvatarMotion } from '../game/avatar/types';
 import { palette } from '../game/theme/palette';
 import { LowPolyMaterial } from '../game/theme/materials';
 
 interface AvatarPreviewProps {
-  appearance: AvatarAppearance;
+  /** 업데이트 22-A: 옷 가게·옷 입기 창의 미리보기는 outfit 을 함께 넘긴다 */
+  appearance: AvatarAppearance & { outfit?: OutfitState };
   walking: boolean;
 }
 

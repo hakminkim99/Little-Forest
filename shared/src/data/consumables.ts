@@ -30,6 +30,10 @@ export const CONSUMABLES = {
   salt_mushroom: { hp: 70 },
   apple_bread: { hp: 90 },
   berry_cake: { hp: 50, mp: 40 },
+  // 업데이트 22-B: 채소 요리
+  carrot_stirfry: { hp: 60 },
+  tomato_soup: { hp: 60, mp: 20 },
+  pumpkin_porridge: { hp: 80 },
 } as const satisfies Partial<Record<CollectibleId, ConsumableDef>>;
 export type ConsumableId = keyof typeof CONSUMABLES;
 export const CONSUMABLE_IDS = Object.keys(CONSUMABLES) as ConsumableId[];

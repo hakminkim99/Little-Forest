@@ -36,6 +36,10 @@ export interface NetPlayer {
   petName?: string;
   /** 업데이트 10: 이름표 위 칭호 (도감 보상 id, '' = 없음, 서버가 정한 값) */
   title?: string;
+  /** 업데이트 22-A: 입은 옷 (옷 id, '' 또는 없음 = 그 칸 없음, 서버가 정한 값) */
+  hat?: string;
+  top?: string;
+  acc?: string;
   isSelf: boolean;
 }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { distanceToPolyline } from '../math';
 import { isCircleBlocked } from '../world/colliders';
-import { BRIDGE, BUILDINGS, DECOR, GARDEN, HOME_GATE, PATHS, PLAZA, POND, RIVER, doorstep } from '../world/layout';
+import { BRIDGE, BUILDINGS, DECOR, GARDEN, GARDEN_WEST, HOME_GATE, PATHS, PLAZA, POND, RIVER, doorstep } from '../world/layout';
+import { worldToLocal } from '../math';
 import { WORLD_PROPS } from '../world/props';
 import { SPAWN_POINTS } from '../world/spawn';
 import {
@@ -111,12 +112,35 @@ describe('텃밭', () => {
     expect(plotNeedsWater('bloom')).toBe(false);
   });
   it('칸은 텃밭 안에 있고, 울타리 밖에서 손이 닿는다', () => {
-    expect(GARDEN_PLOTS).toHaveLength(6);
+    // 업데이트 22-B: 기존 밭 6칸 + 새 밭 6칸 (기존 칸 id 는 그대로 plot-0~5)
+    expect(GARDEN_PLOTS).toHaveLength(12);
+    expect(GARDEN_PLOTS.map((p) => p.id)).toEqual(Array.from({ length: 12 }, (_, i) => `plot-${i}`));
     // 텃밭 앞(광장 쪽) 설 수 있는 자리에서 가까운 칸이 잡힌다
     const front = { x: GARDEN.x + Math.sin(GARDEN.rotY) * 2.0, z: GARDEN.z + Math.cos(GARDEN.rotY) * 2.0 };
     expect(isCircleBlocked(front.x, front.z)).toBe(false);
     expect(nearestGardenPlot(front.x, front.z)).not.toBeNull();
     expect(nearestGardenPlot(0, 0)).toBeNull();
+  });
+  it('업데이트 22-B: 새 밭(plot-6~11)은 나무·바위·채집 자리·꽃밭 꽃·길·장식과 겹치지 않고, 기존 칸 자리는 그대로', () => {
+    // 기존 6칸은 예전 계산과 같은 자리
+    expect(GARDEN_PLOTS[0].x).toBeCloseTo(GARDEN.x + Math.cos(GARDEN.rotY) * -1.1 + Math.sin(GARDEN.rotY) * -0.55, 6);
+    for (const p of GARDEN_PLOTS.slice(6)) expect(p.bed, p.id).toBe(1);
+    const inBed = (x: number, z: number, pad: number) => {
+      const l = worldToLocal(GARDEN_WEST.x, GARDEN_WEST.z, GARDEN_WEST.rotY, x, z);
+      return Math.abs(l.x) < GARDEN_WEST.width / 2 + pad && Math.abs(l.z) < GARDEN_WEST.depth / 2 + pad;
+    };
+    for (const p of WORLD_PROPS.props) expect(inBed(p.x, p.z, 0.9), p.id).toBe(false);
+    for (const f of WORLD_PROPS.flowers) expect(inBed(f.x, f.z, 0.2), f.id).toBe(false);
+    for (const s of GATHER_SPOTS) if (!s.space) expect(inBed(s.x, s.z, 1.0), s.id).toBe(false);
+    for (const d of DECOR) expect(inBed(d.x, d.z, 1.0), d.id).toBe(false);
+    for (const b of BUILDINGS) expect(inBed(b.x, b.z, Math.hypot(b.width, b.depth) / 2 + 0.5), b.id).toBe(false);
+    for (const path of PATHS) {
+      expect(distanceToPolyline(GARDEN_WEST, path.points, path.closed), path.id).toBeGreaterThan(Math.hypot(GARDEN_WEST.width, GARDEN_WEST.depth) / 2 + path.width / 2);
+    }
+    // 새 밭 앞에 서면 새 밭 칸이 잡힌다
+    const front = { x: GARDEN_WEST.x + Math.sin(GARDEN_WEST.rotY) * 2.0, z: GARDEN_WEST.z + Math.cos(GARDEN_WEST.rotY) * 2.0 };
+    expect(isCircleBlocked(front.x, front.z)).toBe(false);
+    expect(Number(nearestGardenPlot(front.x, front.z)?.id.split('-')[1])).toBeGreaterThanOrEqual(6);
   });
   it('거두면 해바라기와 꽃씨 (업데이트 8-4 뒤에도 예전과 똑같다)', () => {
     const r = harvestReward('flower_seed', () => 0.2);
@@ -124,7 +148,7 @@ describe('텃밭', () => {
     expect(harvestReward('flower_seed', () => 0.9).items[1].quantity).toBe(1);
   });
   it('업데이트 8-4: 씨앗 → 작물 표 (모두 있는 아이템, 작물로 씨앗을 되찾을 수 있다)', () => {
-    expect(GARDEN_SEED_IDS).toEqual(['flower_seed', 'peach_seed', 'lemon_seed']);
+    expect(GARDEN_SEED_IDS).toEqual(['flower_seed', 'peach_seed', 'lemon_seed', 'carrot_seed', 'tomato_seed', 'pumpkin_seed', 'cabbage_seed']);
     for (const seed of GARDEN_SEED_IDS) {
       expect(isCollectibleId(seed)).toBe(true);
       expect(isCollectibleId(GARDEN_CROPS[seed].crop)).toBe(true);

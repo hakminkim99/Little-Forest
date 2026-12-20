@@ -8,6 +8,7 @@
 import { chopTargetOf, setChoppingTrees } from '../game/world/props/chopState';
 import { Client, type Room } from '@colyseus/sdk';
 import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
+import { useBugStore, type BugView } from '../game/bugs/bugStore';
 import { clearCombatFx, receiveHit, receiveHurt, receiveReward, receiveSlam } from '../game/combat/combatFx';
 import { useCombatStore } from '../game/combat/combatStore';
 import { receiveEatResult } from '../game/combat/eatResult';
@@ -15,6 +16,7 @@ import { useSmithStore } from '../smith/smithStore';
 import { useCookingStore } from '../cooking/cookingStore';
 import { toastCookResult } from '../cooking/cookingActions';
 import { useCollectionStore } from '../collection/collectionStore';
+import { useOutfitStore } from '../outfits/outfitStore';
 import { useFriendsStore } from '../friends/friendsStore';
 import { toastIfClosed } from '../friends/friendsActions';
 import {
@@ -106,6 +108,12 @@ import {
   type CollectionClaimMessage,
   type SetTitleMessage,
   type CollectionStateEvent,
+  type OutfitBuyMessage,
+  type OutfitResultEvent,
+  type OutfitStateEvent,
+  type OutfitWearMessage,
+  sanitizeOutfit,
+  sanitizeOwnedOutfits,
   type CollectionResultEvent,
   type UseItemMessage,
   type UseItemResultEvent,
@@ -124,6 +132,8 @@ import {
   type HideDuriEvent,
   type HidePoseEvent,
   isHideSeekSpace,
+  getBugDef,
+  getBugSpot,
 } from '@little-forest/shared';
 import { receiveDuri, receiveHidePose, useHideSeekStore } from '../hideseek/hideSeekStore';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
@@ -187,6 +197,10 @@ interface PlayerView {
   armorTier?: number;
   /** 업데이트 10: 이름표 칭호 (서버만 바꾼다) */
   title?: string;
+  /** 업데이트 22-A: 입은 옷 (서버만 바꾼다, '' = 없음) */
+  hat?: string;
+  top?: string;
+  acc?: string;
 }
 interface VillagerStateView {
   id: string;
@@ -204,6 +218,8 @@ interface GardenPlotStateView {
   waterCount: number;
   wateredAt: number;
   plantedAt: number;
+  /** 업데이트 22-B (예전 서버에는 없다) */
+  inSeason?: boolean;
 }
 interface MonsterStateView {
   id: string;
@@ -225,6 +241,8 @@ interface VillageView {
   gatherDepleted?: MapView<boolean>;
   /** 업데이트 8-3A: 모험의 숲 몬스터 */
   monsters?: MapView<MonsterStateView>;
+  /** 업데이트 22-C: 마을 곤충 (마을 공간에 있을 때만 서버가 보낸다) */
+  bugs?: MapView<{ spotId: string; bugId: string; seed: number; spawnedAt: number }>;
   decorations?: Map<string, PlacedDecoration> & { forEach(cb: (d: PlacedDecoration, key: string) => void): void };
 }
 
@@ -271,6 +289,7 @@ export class VillageConnection {
   private villagersKey = '';
   private gardenKey = '';
   private gatherKey = '';
+  private bugsKey = '';
   readonly buffers = new Map<string, SnapshotBuffer>();
   /** 플레이어별로 마지막으로 본 jumpSeq (처음 본 값은 기록만 하고 점프로 치지 않는다) */
   private seenJumpSeq = new Map<string, number>();
@@ -401,6 +420,11 @@ export class VillageConnection {
 
   gather(spotId: string): boolean {
     return this.sendIfConnected(MESSAGE.GATHER, { spotId });
+  }
+
+  /** 업데이트 22-C: 곤충 잡기 (거리·아직 있는지·결과는 서버가 정해 ACTIVITY_RESULT 로 답한다) */
+  catchBug(bugId: string): boolean {
+    return this.sendIfConnected(MESSAGE.BUG_CATCH, { bugId });
   }
 
   /** 업데이트 1: 광장 분수에 은색 동전 던지기 (거리·개수·멘트는 서버가 정해 ACTIVITY_RESULT 로 답한다) */
@@ -581,6 +605,16 @@ export class VillageConnection {
   /** 업데이트 10: 이름표 칭호 고르기 (null = 떼기) */
   setTitle(titleId: string | null): boolean {
     return this.sendIfConnected(MESSAGE.SET_TITLE, { titleId } satisfies SetTitleMessage);
+  }
+
+  /** 업데이트 22-A: 옷 사기 (요청 id·옷 id 만 — 가격·잔액은 서버·DB) */
+  outfitBuy(msg: OutfitBuyMessage): boolean {
+    return this.sendIfConnected(MESSAGE.OUTFIT_BUY, msg);
+  }
+
+  /** 업데이트 22-A: 옷 입기 (칸마다 옷 id, '' = 벗기) */
+  outfitWear(msg: OutfitWearMessage): boolean {
+    return this.sendIfConnected(MESSAGE.OUTFIT_WEAR, msg);
   }
 
   /** 업데이트 8-4: 포근이 잡화점에서 은색 동전으로 사기 (요청 id·아이템·수량만. 가격은 서버·DB) */
@@ -771,6 +805,7 @@ export class VillageConnection {
     this.buffers.clear();
     this.clearJumps();
     clearMonsters();
+    useBugStore.getState().clear();
     clearCombatFx();
     this.vitalsKey = '';
     this.gearKey = '';
@@ -788,6 +823,7 @@ export class VillageConnection {
     useSmithStore.getState().close();
     useCookingStore.getState().reset();
     useCollectionStore.getState().reset();
+    useOutfitStore.getState().reset();
     useFriendsStore.getState().reset();
     useUiStore.getState().setSmithOpen(false);
     useUiStore.getState().setCookOpen(false);
@@ -846,6 +882,7 @@ export class VillageConnection {
     this.villagersKey = '';
     this.gardenKey = '';
     this.gatherKey = '';
+    this.bugsKey = '';
     this.buffers.clear();
     this.clearJumps();
     useActivityStore.getState().setFishing('idle');
@@ -1103,6 +1140,14 @@ export class VillageConnection {
       useFriendsStore.getState().receiveBoardResult(event);
       toastIfClosed(useFriendsStore.getState().boardOpen, event.ok, event.message);
     });
+    // 업데이트 22-A: 내 옷
+    room.onMessage(EVENT.OUTFIT_STATE, (event: OutfitStateEvent) => {
+      useOutfitStore.getState().receiveState({ outfit: sanitizeOutfit(event?.outfit), owned: sanitizeOwnedOutfits(event?.owned) });
+    });
+    room.onMessage(EVENT.OUTFIT_RESULT, (event: OutfitResultEvent) => {
+      useOutfitStore.getState().receiveResult(event);
+      useSocialStore.getState().toast(event.message, event.ok ? 'info' : 'warn');
+    });
     room.onMessage(EVENT.COLLECTION_STATE, (event: CollectionStateEvent) => {
       useCollectionStore.getState().receiveState(event);
     });
@@ -1254,12 +1299,26 @@ export class VillageConnection {
         waterCount: g.waterCount,
         wateredAt: g.wateredAt,
         plantedAt: g.plantedAt,
+        inSeason: g.inSeason === true,
       }),
     );
-    const key = plots.map((p) => `${p.plotId}|${p.plantedBy}|${p.waterCount}|${p.wateredAt}`).sort().join(',');
+    const key = plots.map((p) => `${p.plotId}|${p.plantedBy}|${p.waterCount}|${p.wateredAt}|${p.inSeason ? 1 : 0}`).sort().join(',');
     if (key !== this.gardenKey) {
       this.gardenKey = key;
       useActivityStore.getState().setGarden(plots);
+    }
+  }
+
+  /** 업데이트 22-C: 마을 곤충 (생기거나 사라질 때만 화면 목록을 바꾼다 — 위치는 bugPositionAt 이 매 프레임 계산) */
+  private readBugs(state: VillageView): void {
+    const bugs: BugView[] = [];
+    state.bugs?.forEach((b, id) => {
+      if (getBugDef(b.bugId) && getBugSpot(b.spotId)) bugs.push({ id, spotId: b.spotId, bugId: b.bugId, seed: b.seed, spawnedAt: b.spawnedAt });
+    });
+    const key = bugs.map((b) => `${b.id}|${b.spotId}|${b.bugId}|${b.seed}|${b.spawnedAt}`).sort().join(',');
+    if (key !== this.bugsKey) {
+      this.bugsKey = key;
+      useBugStore.getState().setBugs(bugs);
     }
   }
 
@@ -1377,6 +1436,7 @@ export class VillageConnection {
         pet: isPetKind(p.pet) ? p.pet : '',
         petName: typeof p.petName === 'string' ? p.petName : '',
         title: isCollectionRewardId(p.title) ? p.title : '',
+        ...outfitOf(p),
         isSelf,
       });
     });
@@ -1398,6 +1458,7 @@ export class VillageConnection {
     this.readMonsters(state);
     this.readGarden(state);
     this.readGatherDepleted(state);
+    this.readBugs(state);
 
     // 나간 사람의 보간 버퍼 정리
     for (const id of this.buffers.keys()) if (!state.players.has(id)) this.buffers.delete(id);
@@ -1411,7 +1472,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}|${p.hat ?? ''}|${p.top ?? ''}|${p.acc ?? ''}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });
@@ -1458,4 +1519,9 @@ export function releaseVillageConnection(connection: VillageConnection): void {
 /** 3D 쪽(useFrame)에서 지금 연결을 꺼내 쓸 때 */
 export function getVillageConnection(): VillageConnection | null {
   return current;
+}
+
+/** 업데이트 22-A: 방 상태의 옷 칸 → 아는 옷만 (모르는 id 는 빈 칸) */
+function outfitOf(p: PlayerView): { hat: string; top: string; acc: string } {
+  return sanitizeOutfit({ hat: p.hat, top: p.top, acc: p.acc });
 }

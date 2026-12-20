@@ -245,6 +245,16 @@ export function doorstep(b: Building, gap = 0.9): Vec2 {
 
 /** 주민의 집 옆 텃밭 */
 export const GARDEN = { x: -19.5, z: -1.5, width: 3.6, depth: 2.6, rotY: 0.25 } as const;
+/**
+ * 업데이트 22-B: 마을 텃밭 새 밭 (plot-6 ~ plot-11). 기존 밭 서쪽 바로 옆, 같은 크기·같은 방향
+ * (기존 밭 기준 로컬 x -4.6, z -1.0). 나무·바위·채집 자리·길과 겹치지 않는 자리를 골랐다 (shared 테스트가 확인).
+ * 나무·꽃 배치 생성(props.ts)에는 넣지 않는다 → 기존 나무·꽃의 id·자리가 그대로다.
+ */
+export const GARDEN_WEST = { x: -24.2, z: -1.33, width: 3.6, depth: 2.6, rotY: 0.25 } as const;
+/** 새 밭의 허수아비 (밭 왼쪽 울타리 바깥, 밭 로컬 좌표) */
+export const GARDEN_SCARECROW_LOCAL = { x: -2.3, z: -0.55 } as const;
+/** 마을 텃밭 밭 두 개 (순서 = 칸 번호 순서: 0~5, 6~11) */
+export const GARDEN_BEDS = [GARDEN, GARDEN_WEST] as const;
 
 // ── 길 ───────────────────────────────────────────────
 

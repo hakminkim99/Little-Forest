@@ -7,6 +7,18 @@ const SPACE = 'home:11111111-1111-4111-8111-111111111111';
 const t0 = 1_000_000;
 const plot = (waterCount: number, wateredAt = t0, cropId = 'sunflower') => ({ plotId: 'hp-0', seedId: 'flower_seed', cropId, waterCount, wateredAt });
 
+describe('업데이트 22-B: 제철 칸', () => {
+  it('제철에 심은 칸은 절반 시간에 다 자라고, 이름표에 🌸. 서버가 보낸 inSeason 은 그대로 받는다', () => {
+    const veg = { plotId: 'hp-0', seedId: 'carrot_seed', cropId: 'carrot', waterCount: 2, wateredAt: t0, inSeason: true };
+    expect(homePlotView(veg, t0 + HOME_GROW_MS / 2, true).action).toBe('harvest');
+    expect(homePlotView({ ...veg, inSeason: false }, t0 + HOME_GROW_MS / 2, true).action).toBe('look');
+    expect(homePlotView(veg, t0 + HOME_GROW_MS / 2, true).tag).toBe('🌸 당근 · 당근 다 자랐어요');
+    const parsed = parseHomeFarm({ space: SPACE, balconyBuilt: true, plots: [veg, { ...veg, plotId: 'hp-1', inSeason: 'yes' }], serverNow: t0 });
+    expect(parsed?.plots[0].inSeason).toBe(true);
+    expect(parsed?.plots[1].inSeason).toBeUndefined();
+  });
+});
+
 describe('업데이트 20-B: 비료 버튼', () => {
   it('가방에 비료가 있고 자라는 중이며 아직 안 준 칸에서만 "비료 주기" (남은 시간 → 절반)', () => {
     const v = homePlotView(plot(2), t0 + 60_000, true, '나', true, true);

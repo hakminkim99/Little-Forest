@@ -30,8 +30,9 @@ import { usePetStore } from '../pets/petStore';
 import { buyGoods, buyPet, buyWithCoins, sendTrade } from '../shop/shopActions';
 import { goodsOfCategory, goodsRowView } from '../shop/goodsModel';
 import { useShopStore } from '../shop/shopStore';
+import { OutfitShopTab } from './OutfitShopTab';
 
-type Tab = 'sell' | 'buy' | 'pet' | 'coin' | 'goods';
+type Tab = 'sell' | 'buy' | 'pet' | 'coin' | 'goods' | 'outfit';
 
 const SHOP_HINT: Record<Tab, string> = {
   sell: '모은 채집물을 도토리로 바꿔 줄게!',
@@ -41,6 +42,8 @@ const SHOP_HINT: Record<Tab, string> = {
   coin: COIN_SHOP_GREETING,
   // 업데이트 20-B
   goods: '편하게 쓰는 물건이야. 복숭아·레몬은 은색 동전으로 사는 게 더 알차지!',
+  // 업데이트 22-A
+  outfit: '한 번 사면 계속 네 거야! 입기는 가방이나 메뉴의 👕 옷 입기에서 해.',
 };
 
 /** 가구는 싼 것부터 */
@@ -82,6 +85,7 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
               ['pet', '반려동물 🐾'],
               ['coin', '잡화 🪙'],
               ['goods', '실용품 🌰'],
+              ['outfit', '👒 옷'],
             ] as const
           ).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
@@ -98,6 +102,8 @@ export function ShopPanel({ onClose }: { onClose: () => void }) {
             <PetTab disabled={!online || !!pending} />
           ) : tab === 'goods' ? (
             <GoodsTab disabled={!online || !!pending} />
+          ) : tab === 'outfit' ? (
+            <OutfitShopTab disabled={!online || !!pending} />
           ) : (
             <CoinTab disabled={!online || !!pending} />
           )}

@@ -19,6 +19,9 @@ export interface EnterResult {
   character: AvatarAppearance;
   position: SavedPosition | null;
   progress: PlayerProgress;
+  /** 업데이트 22-A: 입은 옷·산 옷 (예전 DB 면 없다 → 옷 없이) */
+  outfit?: unknown;
+  ownedOutfits?: unknown;
 }
 
 export interface PlacedDecorationRow {

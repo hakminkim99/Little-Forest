@@ -109,6 +109,9 @@ import {
   type DailyResultEvent,
   type EventResultEvent,
   type ShopResultEvent,
+  type OutfitBuyMessage,
+  type OutfitResultEvent,
+  type OutfitWearMessage,
   type ShopStateEvent,
   type SpaceResultEvent,
   type MyHomeEvent,
@@ -176,6 +179,8 @@ import { ConsumableSystem } from './systems/consumableSystem';
 import type { CookingRepo } from '../db/cookingRepo';
 import { CookingSystem } from './systems/cookingSystem';
 import type { CollectionRepo } from '../db/collectionRepo';
+import { parseOutfitState, type OutfitRepo } from '../db/outfitRepo';
+import { OutfitSystem } from './systems/outfitSystem';
 import { CollectionSystem } from './systems/collectionSystem';
 import { ChatRateLimiter, SocialHistory } from './systems/socialSystem';
 import type { FriendsRepo } from '../db/friendsRepo';
@@ -208,6 +213,8 @@ const PlaceDecorationSchema = z.object({
 const RemoveDecorationSchema = z.object({ id: z.string().uuid() });
 const TalkSchema = z.object({ villagerId: z.enum(VILLAGER_IDS), hour: z.number().int().min(0).max(23) });
 const GatherSchema = z.object({ spotId: z.string().min(1).max(40) });
+// 업데이트 22-C: 곤충 잡기 — 곤충 id 만 읽는다 (위치·종류·결과는 서버가 정한다)
+const BugCatchSchema = z.object({ bugId: z.string().min(1).max(40) });
 // 상점 거래: 이 네 가지만 읽는다 (가격·합계·잔액·userId 등 다른 칸은 버려진다)
 // 퀘스트 수락·보상: 주민 id 만 읽는다 (questId·progress·reward·userId 등은 버려진다)
 const QuestNpcSchema = z.object({ villagerId: z.string().min(1).max(40) });
@@ -218,6 +225,10 @@ const SetActivePetSchema = z.object({ kind: z.string().min(1).max(20).nullable()
 const PetFeedSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
 const PetPlaySchema = z.object({ requestId: z.string().uuid() });
 const PetTreasureClaimSchema = z.object({ requestId: z.string().uuid(), spotId: z.string().min(1).max(60) });
+// 업데이트 22-A: 옷 (가격·가진 옷·칸은 시스템·DB 가 다시 확인 — 여기서는 모양만)
+const OutfitIdSchema = z.string().regex(/^[a-z0-9_]{0,30}$/);
+const OutfitBuySchema = z.object({ requestId: z.string().uuid(), outfitId: z.string().regex(/^[a-z0-9_]{1,30}$/) });
+const OutfitWearSchema = z.object({ hat: OutfitIdSchema, top: OutfitIdSchema, acc: OutfitIdSchema });
 // 업데이트 20-A: 발코니 밭 (요청 id·칸·씨앗 id 만 — 그 밖의 필드는 스키마가 버린다. 작물·보상·시간·가격은 서버·DB 가 정한다)
 const HomeBalconyBuildSchema = z.object({ requestId: z.string().uuid() });
 const HomePlotSchema = z.object({ requestId: z.string().uuid(), plotId: z.string().min(1).max(8) });
@@ -392,6 +403,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static eventRepo: EventRepo | null = null;
   /** 업데이트 21-C: 방문 놀이 보상 (없으면 방문 놀이를 열지 않는다 — 놀이 메시지는 무시) */
   static visitGameRepo: VisitGameRepo | null = null;
+  /** 업데이트 22-A: 옷·모자 (없으면 사거나 입을 수 없다 — 옷 없이 보인다) */
+  static outfitRepo: OutfitRepo | null = null;
   /** 업데이트 21-B: 이벤트를 판정하는 서버 시계 (테스트에서 바꿈) */
   static eventClock: () => number = () => Date.now();
   /** 숨바꼭질 단계 시간 (테스트에서 짧게 바꿀 수 있음. 비우면 기본값) */
@@ -465,6 +478,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private consumables: ConsumableSystem | null = null;
   private cooking: CookingSystem | null = null;
   private collection: CollectionSystem | null = null;
+  private outfits: OutfitSystem | null = null;
   private friends: FriendsSystem | null = null;
   /** Stage 5-4: 주민 연속 퀘스트 (questRepo 가 없으면 null) */
   private quests: QuestSystem | null = null;
@@ -685,6 +699,19 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (!this.friends) return this.reject(client, { action: 'board', reason: '지금은 게시판을 쓸 수 없어요.' });
       void this.friends.heart(client, player, postId).catch((e) => console.error('[boardHeart]', e));
     }),
+    // ── 업데이트 22-A: 옷·모자 ──
+    [MESSAGE.OUTFIT_BUY]: validate(OutfitBuySchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.outfits) return client.send(EVENT.OUTFIT_RESULT, { ok: false, action: 'buy', code: 'unavailable', message: '지금은 옷을 살 수 없어요.' } satisfies OutfitResultEvent);
+      void this.outfits.buy(client, player, msg as OutfitBuyMessage).catch((e) => console.error('[outfitBuy]', e));
+    }),
+    [MESSAGE.OUTFIT_WEAR]: validate(OutfitWearSchema, (client: Client, msg) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player) return;
+      if (!this.outfits) return client.send(EVENT.OUTFIT_RESULT, { ok: false, action: 'wear', code: 'unavailable', message: '지금은 옷을 갈아입을 수 없어요.' } satisfies OutfitResultEvent);
+      void this.outfits.wear(client, player, msg as OutfitWearMessage).catch((e) => console.error('[outfitWear]', e));
+    }),
     // ── 업데이트 6-1A: 반려동물 ──
     [MESSAGE.PET_BUY]: validate(PetBuySchema, (client: Client, msg) => {
       const player = this.activePlayer(client);
@@ -856,6 +883,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       const player = this.activePlayer(client);
       if (player) this.activities.cancelFishing(client, player);
     }),
+    [MESSAGE.BUG_CATCH]: validate(BugCatchSchema, (client: Client, { bugId }) => {
+      const player = this.villagePlayer(client, 'bug');
+      if (player) void this.activities.catchBug(client, player, bugId).catch((e) => console.error('[bug]', e));
+    }),
     // 업데이트 1: 집 안 은색 동전도 같은 메시지 → 공간(마을/그 집) 확인은 Activities.gather 가 장소 정의로 한다
     [MESSAGE.GATHER]: validate(GatherSchema, (client: Client, { spotId }) => {
       const player = this.activePlayer(client);
@@ -1021,6 +1052,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
       onEventActivity: (userId, activity) => this.events?.addPoints(userId, activity),
       eventLine: () => this.events?.current()?.event.villagerLine ?? null,
+      onBugsChanged: () => this.refreshViews(),
     });
     if (VillageRoom.eventRepo) {
       this.events = new EventSystem({
@@ -1120,6 +1152,23 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         showTitle: (userId, titleId) => {
           this.state.players.forEach((p) => {
             if (p.userId === userId) p.title = titleId ?? '';
+          });
+        },
+      });
+    }
+    if (VillageRoom.outfitRepo) {
+      this.outfits = new OutfitSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.outfitRepo,
+        villagerPosition: (id) => this.villagers.position(id),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        showOutfit: (userId, outfit) => {
+          this.state.players.forEach((p) => {
+            if (p.userId !== userId) return;
+            p.hat = outfit.hat;
+            p.top = outfit.top;
+            p.acc = outfit.acc;
           });
         },
       });
@@ -1302,6 +1351,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       throw new ServerError(ErrorCode.APPLICATION_ERROR, message);
     }
     const { character } = entered;
+    // 업데이트 22-A: 입은 옷·산 옷 (예전 DB 면 키가 없다 → 옷 없이)
+    const dress = parseOutfitState({ outfit: entered.outfit, owned: entered.ownedOutfits });
     // 아래(이어받기 ~ 플레이어 추가)는 한 동기 구간이어야 하므로 장비는 여기서 미리 기다린다
     const equipment = await equipmentLoad;
 
@@ -1336,6 +1387,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     });
     player.weaponTier = equipment.weapon;
     player.armorTier = equipment.armor;
+    // 넘겨받았으면 그 캐릭터가 입던 옷이 최신일 수 있지만, DB 가 기준이라 같은 값이다
+    player.hat = dress.outfit.hat;
+    player.top = dress.outfit.top;
+    player.acc = dress.outfit.acc;
     this.combat.initPlayer(player);
     this.state.players.set(client.sessionId, player);
     this.movement.add(client.sessionId);
@@ -1362,6 +1417,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (this.pets) void this.pets.sendState(client, userId);
     // 업데이트 10: 받은 도감 보상·이름표 칭호 (나에게만 상태, 칭호는 모두에게)
     if (this.collection) void this.collection.sendState(userId);
+    // 업데이트 22-A: 입은 옷·산 옷 (나에게만)
+    client.send(EVENT.OUTFIT_STATE, dress);
     // 업데이트 18: 마을 게시판 쪽지 (나에게만 — 바뀌면 모두에게 다시 온다)
     if (this.friends) void this.friends.sendState(client, userId).catch((e) => console.error('[board]', e));
     if (!takenOver) this.publish({ kind: 'join', ...this.who(client.sessionId, player) });
@@ -2577,6 +2634,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         const has = view.has(p);
         if (visible && !has) view.add(p);
         else if (!visible && has) view.remove(p);
+      });
+      // 업데이트 22-C: 곤충은 마을 공간에 있는 사람에게만 (집·광산·모험의 숲·숨바꼭질 숲 안에는 보내지 않는다)
+      const inVillage = viewer !== undefined && viewer.space === VILLAGE_SPACE;
+      this.state.bugs.forEach((b) => {
+        const has = view.has(b);
+        if (inVillage && !has) view.add(b);
+        else if (!inVillage && has) view.remove(b);
       });
     }
   }

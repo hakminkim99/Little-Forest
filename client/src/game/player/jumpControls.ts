@@ -1,3 +1,4 @@
+import { useOutfitStore } from '../../outfits/outfitStore';
 import { friendsPanelOpen, useFriendsStore } from '../../friends/friendsStore';
 import { decideSpaceAction, type SpaceKeyContext } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
@@ -21,7 +22,7 @@ export function currentSpaceContext(): SpaceKeyContext {
     dialogueOpen: Boolean(activity.dialogue) || Boolean(useQuestStore.getState().panel),
     fishingTarget: Boolean(ui.interactTarget?.id.startsWith('fish:')),
     fishingActive: activity.fishing !== 'idle',
-    uiBlocking: ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || friendsPanelOpen(),
+    uiBlocking: ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.questJournalOpen || ui.minimapOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || friendsPanelOpen() || useOutfitStore.getState().panelOpen,
   };
 }
 
@@ -43,7 +44,8 @@ export function useJumpAllowed(): boolean {
   const fishingActive = useActivityStore((s) => s.fishing !== 'idle');
   const fishingTarget = useUiStore((s) => Boolean(s.interactTarget?.id.startsWith('fish:')));
   const friendsOpen = useFriendsStore((s) => Boolean(s.giftOpen) || s.boardOpen);
-  const uiBlocking = useUiStore((s) => s.menuOpen || s.adminOpen || s.bagOpen || s.questJournalOpen || s.minimapOpen || s.shopOpen || s.smithOpen || s.cookOpen) || friendsOpen;
+  const outfitOpen = useOutfitStore((s) => s.panelOpen);
+  const uiBlocking = useUiStore((s) => s.menuOpen || s.adminOpen || s.bagOpen || s.questJournalOpen || s.minimapOpen || s.shopOpen || s.smithOpen || s.cookOpen) || friendsOpen || outfitOpen;
   // 가구에 앉거나 누워 있는 동안에는 점프 버튼을 끈다
   const seated = useNetworkStore((s) => Boolean(s.players.find((p) => p.isSelf)?.furnitureAction));
   if (seated) return false;

@@ -10,6 +10,7 @@ import { BALCONY, BALCONY_ROOM } from '../world/balcony';
 import { HOME_ORIGIN } from '../world/personalHome';
 import type { Vec2 } from '../math';
 import { GARDEN_REACH, plotNeedsWater, plotStage, type PlotStage } from './activities';
+import { cropGrowMs } from './crops';
 
 /** 발코니 만들기 값 (도토리) */
 export const BALCONY_BUILD_COST = 200;
@@ -111,27 +112,31 @@ export interface HomePlot {
   wateredAt: number;
   /** 업데이트 20-B: 이번 심기에 비료를 이미 줬는지 (칸마다 한 번) */
   fertilized?: boolean;
+  /** 업데이트 22-B: 제철에 심었는지 (자라는 시간 절반). 없으면 false */
+  inSeason?: boolean;
 }
 
+type PlotTiming = Pick<HomePlot, 'waterCount' | 'wateredAt'> & { inSeason?: boolean };
+
 /** 비료를 줄 수 있는 칸인가: 물을 준 뒤 아직 자라는 중이고 비료를 안 준 칸 (화면 표시용 — 최종 판단은 DB) */
-export function homePlotCanFertilize(plot: Pick<HomePlot, 'waterCount' | 'wateredAt' | 'fertilized'>, now: number, growMs: number = HOME_GROW_MS): boolean {
+export function homePlotCanFertilize(plot: PlotTiming & { fertilized?: boolean }, now: number, growMs: number = HOME_GROW_MS): boolean {
   return plot.waterCount > 0 && plot.fertilized !== true && homePlotRemainingMs(plot, now, growMs) > 0;
 }
 
 /** 비료를 준 뒤의 마지막 물 준 시각: 남은 시간의 절반만큼 앞당긴다 (DB 의 lf_home_plot_fertilize 와 같은 계산) */
-export function fertilizedWateredAt(plot: Pick<HomePlot, 'waterCount' | 'wateredAt'>, now: number, growMs: number = HOME_GROW_MS): number {
+export function fertilizedWateredAt(plot: PlotTiming, now: number, growMs: number = HOME_GROW_MS): number {
   return plot.wateredAt - Math.floor(homePlotRemainingMs(plot, now, growMs) / 2);
 }
 
-/** 칸의 단계 (마을 텃밭과 같은 단계, 성장 시간만 HOME_GROW_MS) */
-export function homePlotStage(plot: Pick<HomePlot, 'waterCount' | 'wateredAt'>, now: number, growMs: number = HOME_GROW_MS): PlotStage {
-  return plotStage(plot, now, growMs);
+/** 칸의 단계 (마을 텃밭과 같은 단계, 성장 시간만 HOME_GROW_MS — 업데이트 22-B: 제철 칸은 절반) */
+export function homePlotStage(plot: PlotTiming, now: number, growMs: number = HOME_GROW_MS): PlotStage {
+  return plotStage(plot, now, cropGrowMs(growMs, plot.inSeason));
 }
 
 /** 자라는 중인 칸이 다 자라기까지 남은 시간 (ms, 물이 필요하거나 이미 자랐으면 0) */
-export function homePlotRemainingMs(plot: Pick<HomePlot, 'waterCount' | 'wateredAt'>, now: number, growMs: number = HOME_GROW_MS): number {
+export function homePlotRemainingMs(plot: PlotTiming, now: number, growMs: number = HOME_GROW_MS): number {
   if (plot.waterCount <= 0) return 0;
-  return Math.max(0, plot.wateredAt + growMs - now);
+  return Math.max(0, plot.wateredAt + cropGrowMs(growMs, plot.inSeason) - now);
 }
 
 export { plotNeedsWater as homePlotNeedsWater };

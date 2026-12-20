@@ -7,7 +7,7 @@ import {
   BRIDGE,
   BUILDINGS,
   DECOR,
-  GARDEN,
+  GARDEN_BEDS,
   HOME_GATE,
   MINE,
   MINE_ENTRANCE,
@@ -306,7 +306,7 @@ function villageBackground(): BgShape[] {
     { t: 'circle', x: PLAZA.x, z: PLAZA.z, r: PLAZA.fountainRadius, fill: BG_COLORS.water },
     // 다리: 길 방향(로컬 z)으로 길게
     { t: 'poly', pts: boxCorners(BRIDGE.x, BRIDGE.z, BRIDGE.width / 2, BRIDGE.length / 2, BRIDGE.rotY), fill: BG_COLORS.bridge },
-    { t: 'poly', pts: boxCorners(GARDEN.x, GARDEN.z, GARDEN.width / 2, GARDEN.depth / 2, GARDEN.rotY), fill: BG_COLORS.garden },
+    ...GARDEN_BEDS.map((g): BgShape => ({ t: 'poly', pts: boxCorners(g.x, g.z, g.width / 2, g.depth / 2, g.rotY), fill: BG_COLORS.garden })),
     ...WORLD_COLLIDERS.filter((c) => c.tag === 'tree').map((c) => colliderShape(c.type === 'circle' ? { ...c, r: Math.max(c.r, 0.6) } : c, BG_COLORS.tree)),
     { t: 'poly', pts: boxCorners(MINE_ENTRANCE.x, MINE_ENTRANCE.z, MINE_ENTRANCE.width / 2, MINE_ENTRANCE.depth / 2, MINE_ENTRANCE.rotY), fill: BG_COLORS.rock },
     ...BUILDINGS.map(

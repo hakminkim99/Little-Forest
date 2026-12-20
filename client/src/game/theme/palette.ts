@@ -151,6 +151,28 @@ export const palette = {
   soil: '#b88a66',
   /** 업데이트 8-4: 텃밭 열매 나무 (복숭아 분홍 · 레몬 노랑) */
   gardenFruit: { peach: '#ffb3a7', peachBlush: '#ff8f8f', lemon: '#ffe45c', leaf: '#6fbf73' },
+  /** 업데이트 22-C: 마을 곤충 (둥글고 밝은 색 — 무섭지 않게) */
+  bug: {
+    butterfly: '#ffe066',
+    butterflyEdge: '#ffb84d',
+    ladybug: '#ff6b5e',
+    dot: '#3b3340',
+    bee: '#ffd34d',
+    beeStripe: '#5a4a3a',
+    wing: '#f4fbff',
+    caterpillar: '#8fd46a',
+    caterpillarFace: '#c6ef8f',
+    cicada: '#9a8a5c',
+    beetle: '#7a5338',
+    beetleShine: '#a87a55',
+    firefly: '#6b5a48',
+    fireflyGlow: '#fff58a',
+    dragonfly: '#ff7f6a',
+    cricket: '#8a9a4a',
+    moth: '#f7f9ff',
+    mothEdge: '#cfe3ff',
+    eye: '#2e2a33',
+  },
   focus: '#ffffff',
 } as const;
 

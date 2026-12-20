@@ -29,6 +29,9 @@ import {
   harvestReward,
   homePlotPoint,
   isGardenSeed,
+  isInSeason,
+  gameTimeAt,
+  withJosa,
   type ActivityResultEvent,
   type GardenSeedId,
   type HomeFarmEvent,
@@ -38,7 +41,7 @@ import {
 } from '@little-forest/shared';
 import type { HomeFarmRepo } from '../../db/homeFarmRepo';
 import type { PlayerState } from '../schema/VillageState';
-import { describeReward } from './activities';
+import { describeReward, HARVEST_CHEER } from './activities';
 
 export interface HomeFarmHost {
   repo: HomeFarmRepo;
@@ -100,11 +103,6 @@ const ERRORS: Record<string, string> = {
   slot_taken: '그 자리에는 이미 가구가 있어요.',
 };
 
-const HARVEST_CHEER: Record<GardenSeedId, string> = {
-  flower_seed: '해바라기가 활짝!',
-  peach_seed: '복숭아가 주렁주렁! 🍑',
-  lemon_seed: '노란 레몬이 데굴데굴! 🍋',
-};
 
 export class HomeFarmSystem {
   /** 집 주인 userId → 지금 열려 있는 그 집의 밭 */
@@ -281,7 +279,9 @@ export class HomeFarmSystem {
       const seed = msg.seedId as GardenSeedId;
       player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
       this.host.setAction(client.sessionId, player, 'plant', 1400);
-      const r = await this.host.repo.plant(player.userId, msg.requestId, msg.plotId, seed, GARDEN_CROPS[seed].crop, this.host.now());
+      // 업데이트 22-B: 제철인지는 서버 시각의 계절로 서버가 정한다
+      const inSeason = isInSeason(seed, gameTimeAt(this.host.now()).season);
+      const r = await this.host.repo.plant(player.userId, msg.requestId, msg.plotId, seed, GARDEN_CROPS[seed].crop, this.host.now(), inSeason);
       if (!r.ok) return this.fail(client, r.code);
       this.host.sendProgress(player.userId, r.progress);
       const farm = this.farms.get(player.userId);
@@ -289,7 +289,7 @@ export class HomeFarmSystem {
         farm.plots.set(r.plot.plotId, r.plot);
         this.broadcast(farm);
       }
-      this.ok(client, `${getCollectible(seed)?.name ?? '씨앗'}을 심었어요! 물을 주면 새싹이 나요. 💧`);
+      this.ok(client, `${withJosa(getCollectible(seed)?.name ?? '씨앗', '을/를')} 심었어요! 물을 주면 새싹이 나요. 💧${inSeason ? ' 🌸 지금 제철이라 더 빨리 자라요!' : ''}`);
     } catch (e) {
       console.error('[homeFarm] 심기 실패:', e);
       this.no(client, '밭을 저장하지 못했어요. 잠시 후 다시 해 주세요.');
@@ -509,7 +509,7 @@ export class HomeFarmSystem {
     try {
       const seed = plot.seedId as GardenSeedId;
       // 보상은 서버가 보상표에서 뽑는다 (다 자랐는지는 DB 시각으로 확인된다)
-      const reward = harvestReward(seed, () => this.host.random());
+      const reward = harvestReward(seed, () => this.host.random(), plot.inSeason === true);
       player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
       this.host.setAction(client.sessionId, player, 'harvest', 1200);
       const r = await this.host.repo.harvest(player.userId, msg.requestId, msg.plotId, reward, HOME_GROW_MS);

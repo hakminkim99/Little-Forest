@@ -1,3 +1,4 @@
+import { openOutfitPanel } from '../outfits/outfitActions';
 import { useState } from 'react';
 import { SoundTimeSettings } from './SoundSettings';
 import { VersionLine } from './VersionLine';
@@ -48,6 +49,18 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             <span aria-hidden>📷</span>
             <span>사진 찍기</span>
           </button>
+          {/* 업데이트 22-A */}
+          <button
+            type="button"
+            className="menu-item menu-friend"
+            onClick={() => {
+              onClose();
+              openOutfitPanel();
+            }}
+          >
+            <span aria-hidden>👕</span>
+            <span>옷 입기</span>
+          </button>
         </div>
         <button
           type="button"
@@ -84,7 +97,7 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             <li>가방의 "먹기"·"쓰기" — 모험의 숲에서 물약·주먹밥·요리를 먹고, 숫돌로 10분 동안 공격을 세게 해요 (포근이의 "실용품 🌰" 탭에서 살 수 있어요)</li>
             <li>마우스 휠 — 확대·축소</li>
             <li>
-              <kbd>E</kbd> — 가까운 것과 상호작용 (주민과 이야기, 낚시, 꽃·열매 따기, 꽃밭 가꾸기, 내 집 발코니 밭에 비료 주기, 친구에게 인사, 표지판)
+              <kbd>E</kbd> — 가까운 것과 상호작용 (주민과 이야기, 연못·강·바다 낚시, 곤충 잡기 🫙, 꽃·열매 따기, 꽃밭 가꾸기, 내 집 발코니 밭에 비료 주기, 친구에게 인사, 표지판)
             </li>
             <li>
               <kbd>1</kbd>~<kbd>7</kbd> 또는 😊 버튼 — 감정 표현 (손 흔들기·웃기·춤추기·앉기·하트·놀람·졸려요)
@@ -109,6 +122,9 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
             </li>
             <li>
               <kbd>B</kbd> — 가방 (가방·도감·장식물·반려동물·설정)
+            </li>
+            <li>
+              👕 옷 입기 — 가방의 장비 칸이나 이 메뉴에서 모자·옷·소품을 골라 입어요. 새 옷은 포근이 상점의 "👒 옷" 탭에서 🌰 로 사요 (무료 옷도 있어요)
             </li>
             <li>🐾 반려동물을 데리고 다니면 왼쪽 아래 막대로 🍎 간식 주기 · ✏️ 이름 짓기 (가까이에서 <kbd>E</kbd> 는 쓰다듬기)</li>
             <li>친구 목록의 🔈 — 그 친구의 채팅 숨기기 (음소거)</li>
