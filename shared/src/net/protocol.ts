@@ -1337,6 +1337,8 @@ export interface OutfitWearMessage {
   hat: string;
   top: string;
   acc: string;
+  /** 업데이트 23-A: 바지 칸. 없으면(예전 화면) 지금 입은 바지를 그대로 둔다 */
+  bottom?: string;
 }
 
 export interface OutfitStateEvent {

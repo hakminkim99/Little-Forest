@@ -82,7 +82,7 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
         {/* 몸에 붙는 종별 부품 (호랑이 줄무늬·캥거루 주머니 등). 꼬리와 달리 흔들리지 않는다 */}
         {Parts.Body && <Parts.Body color={color} rig={rig} />}
         {/* 업데이트 22-A: 옷·목 소품 (갑옷보다 안쪽) */}
-        <BodyOutfit outfit={appearance.outfit} />
+        <BodyOutfit outfit={appearance.outfit} species={appearance.species} />
         {gear && <Armor tier={gear.armor} />}
         {gear && !gear.inHand && <SwordOnBack tier={gear.weapon} />}
       </group>

@@ -228,7 +228,8 @@ const PetTreasureClaimSchema = z.object({ requestId: z.string().uuid(), spotId: 
 // 업데이트 22-A: 옷 (가격·가진 옷·칸은 시스템·DB 가 다시 확인 — 여기서는 모양만)
 const OutfitIdSchema = z.string().regex(/^[a-z0-9_]{0,30}$/);
 const OutfitBuySchema = z.object({ requestId: z.string().uuid(), outfitId: z.string().regex(/^[a-z0-9_]{1,30}$/) });
-const OutfitWearSchema = z.object({ hat: OutfitIdSchema, top: OutfitIdSchema, acc: OutfitIdSchema });
+// 업데이트 23-A: bottom 은 없어도 된다 (예전 화면 — 지금 바지 유지)
+const OutfitWearSchema = z.object({ hat: OutfitIdSchema, top: OutfitIdSchema, acc: OutfitIdSchema, bottom: OutfitIdSchema.optional() });
 // 업데이트 20-A: 발코니 밭 (요청 id·칸·씨앗 id 만 — 그 밖의 필드는 스키마가 버린다. 작물·보상·시간·가격은 서버·DB 가 정한다)
 const HomeBalconyBuildSchema = z.object({ requestId: z.string().uuid() });
 const HomePlotSchema = z.object({ requestId: z.string().uuid(), plotId: z.string().min(1).max(8) });
@@ -1169,6 +1170,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
             p.hat = outfit.hat;
             p.top = outfit.top;
             p.acc = outfit.acc;
+            p.bottom = outfit.bottom;
           });
         },
       });
@@ -1391,6 +1393,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     player.hat = dress.outfit.hat;
     player.top = dress.outfit.top;
     player.acc = dress.outfit.acc;
+    player.bottom = dress.outfit.bottom;
     this.combat.initPlayer(player);
     this.state.players.set(client.sessionId, player);
     this.movement.add(client.sessionId);

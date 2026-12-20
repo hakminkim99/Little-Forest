@@ -82,6 +82,8 @@ export const PlayerState = schema(
     hat: t.string().default(''),
     top: t.string().default(''),
     acc: t.string().default(''),
+    /** 업데이트 23-A: 바지 칸 (악마꼬리 등). 다른 옷 칸과 같은 규칙 */
+    bottom: t.string().default(''),
   },
   'PlayerState',
 );

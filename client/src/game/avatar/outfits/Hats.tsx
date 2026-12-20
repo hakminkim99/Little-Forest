@@ -1,4 +1,7 @@
 import type { OutfitDef } from '@little-forest/shared';
+import { useFrame } from '@react-three/fiber';
+import { useRef } from 'react';
+import type * as THREE from 'three';
 import { Cloth } from './Cloth';
 
 /**
@@ -91,7 +94,60 @@ export function Hat({ def }: { def: OutfitDef }) {
           </mesh>
         </group>
       );
+    case 'angel_halo':
+      return <AngelHalo main={main} sub={sub} />;
+    case 'santa_hat':
+      return <SantaHat main={main} sub={sub} accent={accent} />;
     default:
       return null;
   }
+}
+
+/** 업데이트 23-A: 천사링 — 머리 위에 뜬 금빛 고리. 은은하게 빛나며 둥실 (useFrame + ref) */
+function AngelHalo({ main, sub }: { main: string; sub: string }) {
+  const ring = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (ring.current) ring.current.position.y = 0.2 + Math.sin(clock.elapsedTime * 2) * 0.025;
+  });
+  return (
+    <group ref={ring} position-y={0.2}>
+      <mesh rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.24, 0.035, 10, 32]} />
+        <meshStandardMaterial color={main} emissive={sub} emissiveIntensity={0.85} roughness={0.3} metalness={0.2} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/** 업데이트 23-A: 산타모자 — 흰 털 테 + 뒤로 처진 빨간 고깔 + 끝 방울 (방울이 살짝 흔들린다) */
+function SantaHat({ main, sub, accent }: { main: string; sub: string; accent: string }) {
+  const tip = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (tip.current) tip.current.rotation.z = -0.25 + Math.sin(clock.elapsedTime * 2.4) * 0.12;
+  });
+  return (
+    <group position-y={-0.05}>
+      <mesh castShadow>
+        <sphereGeometry args={[0.36, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <Cloth color={main} />
+      </mesh>
+      <mesh rotation-x={Math.PI / 2} position-y={0.02}>
+        <torusGeometry args={[0.36, 0.065, 10, 28]} />
+        <Cloth color={sub} roughness={0.95} />
+      </mesh>
+      {/* 고깔: 위에서 뒤쪽 옆으로 처진다 */}
+      <group position-y={0.3} rotation-x={-0.35}>
+        <group ref={tip} rotation-z={-0.25}>
+          <mesh position-y={0.14} castShadow>
+            <coneGeometry args={[0.2, 0.36, 18]} />
+            <Cloth color={main} />
+          </mesh>
+          <mesh position-y={0.34}>
+            <sphereGeometry args={[0.075, 14, 10]} />
+            <Cloth color={accent} roughness={0.95} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
 }

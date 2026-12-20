@@ -1,6 +1,7 @@
 /**
  * 업데이트 22-A DB 작업: 옷 사기·입기.
- * supabase/migrations/20270109000000_outfits.sql 의 lf_outfit_buy · lf_outfit_wear 호출 (service_role 전용).
+ * supabase/migrations/20270109000000_outfits.sql 의 lf_outfit_buy, 20270112000000_outfits_bottom_holiday.sql 의 lf_outfit_wear4 호출 (service_role 전용).
+ * 업데이트 23-A: 입기는 바지 칸까지 4칸 (lf_outfit_wear4). 판매 기간 밖 사기는 not_on_sale.
  * 가격·가진 옷·칸이 맞는지는 DB 가 가격표(outfit_prices)로 확인한다. userId 는 게임 서버가 인증한 사용자 id 만 넣는다.
  */
 import { sanitizeOutfit, sanitizeOwnedOutfits, type OutfitState, type OutfitStateEvent, type PlayerProgress } from '@little-forest/shared';
@@ -46,11 +47,12 @@ export function outfitRepo(db: Db) {
       };
     },
     wear: async (userId: string, outfit: OutfitState): Promise<OutfitWearResult> => {
-      const r = await db.rpc<{ ok: boolean; code?: string; outfit?: RawOutfitJson }>('lf_outfit_wear', {
+      const r = await db.rpc<{ ok: boolean; code?: string; outfit?: RawOutfitJson }>('lf_outfit_wear4', {
         p_user: userId,
         p_hat: outfit.hat || null,
         p_top: outfit.top || null,
         p_acc: outfit.acc || null,
+        p_bottom: outfit.bottom || null,
       });
       if (!r.ok) return { ok: false, code: r.code ?? 'unknown' };
       return { ok: true, state: parseOutfitState(r.outfit) };

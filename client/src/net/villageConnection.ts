@@ -110,6 +110,7 @@ import {
   type CollectionStateEvent,
   type OutfitBuyMessage,
   type OutfitResultEvent,
+  type OutfitState,
   type OutfitStateEvent,
   type OutfitWearMessage,
   sanitizeOutfit,
@@ -201,6 +202,8 @@ interface PlayerView {
   hat?: string;
   top?: string;
   acc?: string;
+  /** 업데이트 23-A: 바지 칸 */
+  bottom?: string;
 }
 interface VillagerStateView {
   id: string;
@@ -1472,7 +1475,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}|${p.hat ?? ''}|${p.top ?? ''}|${p.acc ?? ''}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}|${p.hat ?? ''}|${p.top ?? ''}|${p.acc ?? ''}|${p.bottom ?? ''}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });
@@ -1522,6 +1525,6 @@ export function getVillageConnection(): VillageConnection | null {
 }
 
 /** 업데이트 22-A: 방 상태의 옷 칸 → 아는 옷만 (모르는 id 는 빈 칸) */
-function outfitOf(p: PlayerView): { hat: string; top: string; acc: string } {
-  return sanitizeOutfit({ hat: p.hat, top: p.top, acc: p.acc });
+function outfitOf(p: PlayerView): OutfitState {
+  return sanitizeOutfit({ hat: p.hat, top: p.top, acc: p.acc, bottom: p.bottom });
 }

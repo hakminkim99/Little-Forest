@@ -5659,6 +5659,22 @@ div.quest-tracker {
 .outfit-owned {
   color: var(--brown-soft);
 }
+/* 업데이트 23-A: 크리스마스 같은 기간 한정 옷 */
+.outfit-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fde3e1;
+  color: #b8323a;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.outfit-row.off-sale {
+  opacity: 0.6;
+}
+.outfit-off-sale {
+  font-size: 0.8rem;
+}
 .outfit-notice {
   margin: 8px 0 0;
   font-size: 0.9rem;

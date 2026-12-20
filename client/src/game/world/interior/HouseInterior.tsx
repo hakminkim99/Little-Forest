@@ -9,6 +9,8 @@ import { FurnitureSet } from './furniture/Furniture';
 import { useWallFade } from './wallFade';
 import { SilverCoins } from './SilverCoins';
 import { Balcony, GlassDoor } from './Balcony';
+import { BalconyView } from './BalconyView';
+import { showsBalconyView } from './balconyViewModel';
 import { applyShadowSize, useQualityStore } from '../../quality/qualityLevels';
 
 /**
@@ -29,11 +31,12 @@ const PICTURE_COLORS: Record<InteriorWall, string> = { back: '#9fc98a', front: '
 
 export function HouseInterior({ interior, style, hiddenFurnitureId = null }: { interior: Interior; style: HouseStyle; hiddenFurnitureId?: string | null }) {
   const { origin } = interior;
+  const scenic = showsBalconyView(interior);
   return (
     <group position={[origin.x, 0, origin.z]}>
       <InteriorLighting />
       <StaticMerge>
-        <Floor style={style} />
+        <Floor style={style} scenic={scenic} />
         {/* 현관 매트 */}
         <mesh position={[0, 0.015, D / 2 - 0.5]} receiveShadow>
           <boxGeometry args={[1.5, 0.03, 0.7]} />
@@ -56,6 +59,8 @@ export function HouseInterior({ interior, style, hiddenFurnitureId = null }: { i
       <FadingWall side="right" style={style} />
       {/* 업데이트 20-A: 발코니 (개인 집, 만든 뒤에만) */}
       {interior.balcony && <Balcony interior={interior} />}
+      {/* 업데이트 23-A: 발코니 밖 풍경 (언덕 위 2층 집) */}
+      {scenic && <BalconyView />}
       {/* 가구 (집마다 다른 배치). 옮기는 중인 가구를 빼면 key 가 바뀌어 다시 합친다 (StaticMerge 는 처음 한 번만 합침) */}
       <FurnitureSet key={hiddenFurnitureId ?? ''} interior={interior} hiddenId={hiddenFurnitureId} />
       {/* 업데이트 1: 은색 동전 (공용 집만 — 좌표가 월드 좌표라 방 이동을 되돌려 그린다) */}
@@ -132,14 +137,17 @@ function InteriorLighting() {
 }
 
 /** 나무 바닥: 결이 다른 널빤지를 번갈아 깔고, 방 바깥은 어두운 흙색 */
-function Floor({ style }: { style: HouseStyle }) {
+/** scenic: 업데이트 23-A — 발코니 집은 방 둘레 어두운 흙 대신 바깥 풍경(BalconyView)을 그린다 */
+function Floor({ style, scenic = false }: { style: HouseStyle; scenic?: boolean }) {
   const plankW = W / PLANKS;
   return (
     <group>
-      <mesh position={[0, -0.06, 0]} receiveShadow>
-        <boxGeometry args={[60, 0.1, 60]} />
-        <LowPolyMaterial color={INTERIOR_BACKDROP} />
-      </mesh>
+      {!scenic && (
+        <mesh position={[0, -0.06, 0]} receiveShadow>
+          <boxGeometry args={[60, 0.1, 60]} />
+          <LowPolyMaterial color={INTERIOR_BACKDROP} />
+        </mesh>
+      )}
       {/* 벽 아래 돌 기초 (마을의 집과 같은 색) */}
       <mesh position={[0, -0.03, 0]} receiveShadow>
         <boxGeometry args={[W + T * 2 + 0.4, 0.06, D + T * 2 + 0.4]} />

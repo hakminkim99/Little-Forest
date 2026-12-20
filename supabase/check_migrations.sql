@@ -102,6 +102,9 @@ from (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_garden_water_help')),
     (35, '20270111000000_fish_bugs.sql', '표 bug_catch_events (곤충 도감) · 함수 lf_bug_catch',
      to_regclass('public.bug_catch_events') is not null
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_bug_catch'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_bug_catch')),
+    (36, '20270112000000_outfits_bottom_holiday.sql', '칸 profiles.outfit_bottom (바지) · 함수 lf_outfit_wear4',
+     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'outfit_bottom')
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_outfit_wear4'))
 ) as t(n, migration, what, ok)
 order by t.n;

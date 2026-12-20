@@ -3,6 +3,7 @@
  * - 입은 옷이 다른 사람 화면(방 상태)에 보인다 · 다시 접속해도 그대로
  * - 사기는 포근이 곁에서만, 도토리는 DB 가격표대로
  * - 숨바꼭질에서 숨은 사람은 옷을 갈아입어도 다른 사람에게 아무것도 가지 않는다
+ * - 업데이트 23-A: 바지 칸이 다른 사람에게 보이고, bottom 없는 예전 메시지는 바지를 그대로 둔다
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -166,7 +167,7 @@ describe('옷·모자 (실제 서버)', () => {
     const a = await join(await newMember('모모'));
     const b = await join(await newMember('보보'));
     await until(() => events(a, EVENT.OUTFIT_STATE).length > 0);
-    expect(events<OutfitStateEvent>(a, EVENT.OUTFIT_STATE)[0]).toEqual({ outfit: { hat: '', top: '', acc: '' }, owned: [] });
+    expect(events<OutfitStateEvent>(a, EVENT.OUTFIT_STATE)[0]).toEqual({ outfit: { hat: '', top: '', acc: '', bottom: '' }, owned: [] });
     await until(() => seen(b, a) !== undefined);
     expect(seen(b, a).hat).toBe('');
 
@@ -175,7 +176,7 @@ describe('옷·모자 (실제 서버)', () => {
     await until(() => seen(b, a)?.hat === 'straw_hat');
     expect(seen(b, a).top).toBe('stripe_tee');
     expect(seen(b, a).acc).toBe('');
-    expect(events<OutfitStateEvent>(a, EVENT.OUTFIT_STATE).at(-1)!.outfit).toEqual({ hat: 'straw_hat', top: 'stripe_tee', acc: '' });
+    expect(events<OutfitStateEvent>(a, EVENT.OUTFIT_STATE).at(-1)!.outfit).toEqual({ hat: 'straw_hat', top: 'stripe_tee', acc: '', bottom: '' });
 
     // 다시 접속
     await a.room.leave();
@@ -237,8 +238,9 @@ describe('옷·모자 (실제 서버)', () => {
     await until(() => seen(a, b) === undefined && seen(a, c) === undefined);
 
     const logStart = a.log.length;
-    // 숨는 동안 갈아입는다 — 서버에서는 바뀌지만 술래에게는 아무것도 안 간다
-    const r = await result(b, MESSAGE.OUTFIT_WEAR, { hat: 'straw_hat', top: '', acc: 'red_scarf' });
+    await pg.query(`insert into public.owned_outfits (user_id, outfit_id) values ($1, 'devil_tail')`, [b.m.userId]);
+    // 숨는 동안 갈아입는다 — 서버에서는 바뀌지만 술래에게는 아무것도 안 간다 (바지 칸도)
+    const r = await result(b, MESSAGE.OUTFIT_WEAR, { hat: 'straw_hat', top: '', acc: 'red_scarf', bottom: 'devil_tail' });
     expect(r.ok).toBe(true);
     expect(serverPlayer(b).hat).toBe('straw_hat');
     await sleep(300);
@@ -246,6 +248,29 @@ describe('옷·모자 (실제 서버)', () => {
     const aSince = JSON.stringify(a.log.slice(logStart));
     expect(aSince.includes('straw_hat')).toBe(false);
     expect(aSince.includes('red_scarf')).toBe(false);
+    expect(serverPlayer(b).bottom).toBe('devil_tail');
+    expect(aSince.includes('devil_tail')).toBe(false);
     expect(aSince.includes(b.room.sessionId)).toBe(false);
+  });
+
+  it('업데이트 23-A: 바지를 입으면 친구 화면에 보이고, bottom 없는 예전 메시지는 바지를 그대로 둔다', async () => {
+    const a = await join(await newMember('꼬리'));
+    const b = await join(await newMember('구경'));
+    await pg.query(`insert into public.owned_outfits (user_id, outfit_id) values ($1, 'devil_tail')`, [a.m.userId]);
+    const r = await result(a, MESSAGE.OUTFIT_WEAR, { hat: '', top: '', acc: '', bottom: 'devil_tail' });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await until(() => seen(b, a)?.bottom === 'devil_tail');
+    // 예전 화면: bottom 없이 모자만 바꿈 → 바지 유지
+    const old = await result(a, MESSAGE.OUTFIT_WEAR, { hat: 'straw_hat', top: '', acc: '' });
+    expect(old.ok).toBe(true);
+    await until(() => seen(b, a)?.hat === 'straw_hat');
+    expect(seen(b, a).bottom).toBe('devil_tail');
+    // 바지 칸에 모자는 못 입는다
+    expect(await result(a, MESSAGE.OUTFIT_WEAR, { hat: '', top: '', acc: '', bottom: 'straw_hat' })).toMatchObject({ ok: false, code: 'wrong_slot' });
+    // 다시 접속해도 바지 그대로
+    await a.room.leave();
+    await sleep(200);
+    const a2 = await join(a.m);
+    expect(serverPlayer(a2).bottom).toBe('devil_tail');
   });
 });

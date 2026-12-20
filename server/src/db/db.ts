@@ -10,7 +10,7 @@ export interface Db {
   rpc<T>(fn: string, args: Record<string, unknown>): Promise<T>;
 }
 
-export const RPC_NAME = /^lf_[a-z_]+$/;
+export const RPC_NAME = /^lf_[a-z0-9_]+$/;
 
 /** 실제 Supabase: 비밀 키(service_role 권한)로 PostgREST RPC 호출. 이 키는 서버 밖으로 나가지 않는다 */
 export function createSupabaseDb(url: string, secretKey: string): Db {

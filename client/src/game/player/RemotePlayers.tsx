@@ -53,9 +53,9 @@ function RemotePlayer({ player }: { player: NetPlayer }) {
       name: player.name,
       gear: { weapon: gear.weapon, armor: gear.armor, inHand: handsFull },
       // 업데이트 22-A: 입은 옷 (서버가 정한 값)
-      outfit: { hat: player.hat ?? '', top: player.top ?? '', acc: player.acc ?? '' },
+      outfit: { hat: player.hat ?? '', top: player.top ?? '', acc: player.acc ?? '', bottom: player.bottom ?? '' },
     }),
-    [player.species, player.colorId, player.name, gear.weapon, gear.armor, handsFull, player.hat, player.top, player.acc],
+    [player.species, player.colorId, player.name, gear.weapon, gear.armor, handsFull, player.hat, player.top, player.acc, player.bottom],
   );
   // 앉기·눕기: 서버가 정한 가구 자리 (같은 집 사람만 여기까지 온다 — RemotePlayers 가 공간으로 거른다)
   // 업데이트 8-3B: 모험의 숲에서만 머리 위 HP 바, 기절하면 주저앉음

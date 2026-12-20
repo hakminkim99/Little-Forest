@@ -6,6 +6,7 @@ import { Clouds, Moon, SkyDome, Stars } from './environment/Sky';
 import { DayNightDriver } from './environment/DayNightDriver';
 import { HOUSE_STYLES, World } from './world/World';
 import { HouseInterior, INTERIOR_BACKDROP } from './world/interior/HouseInterior';
+import { roomMaskFor, showsBalconyView } from './world/interior/balconyViewModel';
 import { HomeEditPreview } from './homeEdit/HomeEditPreview';
 import { useHiddenFurnitureId } from './homeEdit/homeEditStore';
 import { PlacedDecorations } from './world/props/PlacedDecorations';
@@ -52,6 +53,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
   const { interior, indoors, mine, adventure, hide } = useCurrentInterior();
+  const scenic = showsBalconyView(interior);
   const editingId = useHiddenFurnitureId();
   // 업데이트 16: 빛 번짐은 화질 효과 세기가 가장 높을 때만
   const fx = useQualityStore((s) => s.fx);
@@ -71,17 +73,21 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       gl={{ antialias: start.antialias, toneMapping: THREE.NeutralToneMapping }}
       onCreated={({ gl }) => gl.setClearColor(palette.skyHorizon)}
     >
-      {indoors ? (
+      {/* 업데이트 23-A: 발코니 집은 바깥처럼 하늘색 배경(DayNightDriver 의 clearColor) + 안개 */}
+      {indoors && !scenic ? (
         <color attach="background" args={[mine ? palette.mineHole : adventure ? palette.advSky : hide ? palette.hide.sky : INTERIOR_BACKDROP]} />
       ) : (
         <fog attach="fog" args={[palette.fog, 70, 170]} />
       )}
-      <group visible={!indoors}>
+      {/* 하늘 (반지름 300 의 공이라 집 안 자리에서도 그대로 둘러싼다) — 마을과 발코니 집에서 */}
+      <group visible={!indoors || scenic}>
         <SkyDome />
         {/* 업데이트 7-A: 밤하늘 (낮에는 숨어 있음) */}
         <Stars />
         <Moon />
         <Clouds />
+      </group>
+      <group visible={!indoors}>
         <World />
         <HomeGate />
         <MineEntrance />
@@ -97,7 +103,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
         <EventDecor />
       </group>
       {/* 업데이트 10: 비·눈 (마을·모험의 숲에서만, 숲의 시계로 정한 날씨) */}
-      <Weather />
+      <Weather roomMask={scenic && interior ? roomMaskFor(interior.origin) : null} />
       {/* 업데이트 7-A: 아침·낮·밤 (조명·하늘·안개·밤 불빛을 시간대에 맞춤) */}
       <DayNightDriver />
       {!indoors && <Lighting />}

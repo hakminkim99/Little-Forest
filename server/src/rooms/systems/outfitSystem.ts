@@ -6,6 +6,8 @@
  * - 입은 옷은 PlayerState.hat/top/acc (서버만 바꾼다) → 같은 사람의 모든 캐릭터에, 모두의 화면에 보인다.
  *   숨바꼭질에서 숨은 사람은 PlayerState 가 통째로 다른 사람 view 에 없으므로 옷도 새지 않는다.
  * - 내 상태(입은 옷·가진 옷)는 OUTFIT_STATE 로 나에게만 (입장·사기·입기 때, 그 사람의 모든 창).
+ * - 업데이트 23-A: 바지 칸(bottom). 예전 화면이 bottom 없이 보내면 지금 바지를 그대로 둔다.
+ *   판매 기간이 있는 옷(산타)은 서버 시각(한국 날짜)으로 먼저 거르고, DB 도 다시 확인한다. 클라가 보낸 날짜는 없다.
  */
 import type { Client } from '@colyseus/core';
 import {
@@ -15,6 +17,7 @@ import {
   SHOP_RANGE,
   getOutfit,
   hasBatchim,
+  isOnSale,
   isOutfitId,
   isValidOutfit,
   villageOnlyReason,
@@ -36,10 +39,13 @@ export interface OutfitHost {
   sendToUser: (userId: string, type: string, payload: unknown) => void;
   /** 이 사용자의 캐릭터(들)에 옷을 입힌다 */
   showOutfit: (userId: string, outfit: OutfitState) => void;
+  /** 서버 시각 (테스트에서 바꾼다). 없으면 Date.now */
+  now?: () => number;
 }
 
 export const OUTFIT_ERRORS: Record<string, string> = {
   not_for_sale: '포근이 가게에 없는 옷이에요.',
+  not_on_sale: '🎄 크리스마스 기간에만 살 수 있어요.',
   free: '처음부터 가진 옷이에요. 옷 입기에서 바로 입어 보세요!',
   already_owned: '이미 가진 옷이에요.',
   not_enough_currency: '도토리가 모자라요.',
@@ -76,6 +82,7 @@ export class OutfitSystem {
     const fail = (code: string, message: string) =>
       client.send(EVENT.OUTFIT_RESULT, { ok: false, action: 'buy', code, message } satisfies OutfitResultEvent);
     if (!isOutfitId(msg.outfitId)) return fail('not_for_sale', OUTFIT_ERRORS.not_for_sale);
+    if (!isOnSale(getOutfit(msg.outfitId)!, (this.host.now ?? Date.now)())) return fail('not_on_sale', OUTFIT_ERRORS.not_on_sale);
     const why = this.shopBlocked(player);
     if (why) return fail('too_far', why);
     const userId = player.userId;
@@ -106,7 +113,8 @@ export class OutfitSystem {
   async wear(client: Client, player: PlayerState, msg: OutfitWearMessage): Promise<void> {
     const fail = (code: string, message: string) =>
       client.send(EVENT.OUTFIT_RESULT, { ok: false, action: 'wear', code, message } satisfies OutfitResultEvent);
-    const outfit: OutfitState = { hat: msg.hat, top: msg.top, acc: msg.acc };
+    // bottom 이 없으면(예전 화면) 지금 입은 바지 그대로
+    const outfit: OutfitState = { hat: msg.hat, top: msg.top, acc: msg.acc, bottom: typeof msg.bottom === 'string' ? msg.bottom : player.bottom };
     for (const slot of OUTFIT_SLOTS) {
       if (outfit[slot] !== '' && !isValidOutfit(slot, outfit[slot])) return fail('wrong_slot', OUTFIT_ERRORS.wrong_slot);
     }
@@ -125,7 +133,7 @@ export class OutfitSystem {
     if (!r.ok) return fail(r.code, OUTFIT_ERRORS[r.code] ?? '입지 못했어요.');
     this.host.showOutfit(userId, r.state.outfit);
     this.sendState(userId, r.state);
-    const none = !r.state.outfit.hat && !r.state.outfit.top && !r.state.outfit.acc;
+    const none = OUTFIT_SLOTS.every((slot) => !r.state.outfit[slot]);
     client.send(EVENT.OUTFIT_RESULT, { ok: true, action: 'wear', message: none ? '옷을 모두 벗었어요.' : '옷을 갈아입었어요! 👕' } satisfies OutfitResultEvent);
   }
 }

@@ -103,9 +103,10 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
   const selfHat = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.hat ?? '');
   const selfTop = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.top ?? '');
   const selfAcc = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.acc ?? '');
+  const selfBottom = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.bottom ?? '');
   const modelAppearance = useMemo(
-    () => ({ ...appearance, gear: { weapon: gear.weapon, armor: gear.armor, inHand: inForest }, outfit: { hat: selfHat, top: selfTop, acc: selfAcc } }),
-    [appearance, gear.weapon, gear.armor, inForest, selfHat, selfTop, selfAcc],
+    () => ({ ...appearance, gear: { weapon: gear.weapon, armor: gear.armor, inHand: inForest }, outfit: { hat: selfHat, top: selfTop, acc: selfAcc, bottom: selfBottom } }),
+    [appearance, gear.weapon, gear.armor, inForest, selfHat, selfTop, selfAcc, selfBottom],
   );
 
   useEffect(() => {
