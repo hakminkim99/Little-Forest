@@ -35,6 +35,7 @@ import {
   petTreatMessage,
   treatTaste,
   validatePetName,
+  BAD_NAME_TEXT,
   withJosa,
   type MyPets,
   type OwnedPet,
@@ -46,6 +47,7 @@ import {
   type PetRenameMessage,
   type PlayerProgress,
 } from '@little-forest/shared';
+import { containsProfanity } from '../../safety/profanity';
 import type { PetRepo } from '../../db/petRepo';
 import type { PlayerState } from '../schema/VillageState';
 
@@ -173,6 +175,8 @@ export class PetCareSystem {
     if (!this.find(player.userId, kind)) return fail(ERRORS.not_owned);
     const check = validatePetName(msg.name);
     if (!check.ok) return fail(check.reason);
+    // 23-B: 이름은 다른 사람 화면에도 오래 남으니 쓸 수 없는 말이 있으면 거절 (아무것도 저장하지 않음)
+    if (check.name && containsProfanity(check.name)) return fail(BAD_NAME_TEXT);
     const now = host.now();
     const last = this.lastRename.get(sessionId);
     if (last !== undefined && now - last < PET_RENAME_COOLDOWN_MS) return fail(PET_CARE_TEXT.renameCooldown);

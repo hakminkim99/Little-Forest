@@ -6,12 +6,14 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { z } from 'zod';
 import {
   VILLAGE_NAME_MAX_LENGTH,
+  BAD_NAME_TEXT,
   isValidAppearance,
   sanitizePlayerSettings,
   sanitizeVillageSettings,
   validateName,
   type VillageInfoEvent,
 } from '@little-forest/shared';
+import { containsProfanity } from '../safety/profanity';
 import { UUID_PATTERN } from '../auth/accessVerifier';
 import { INVITE_TOKEN_PATTERN, generateInviteToken, hashInviteToken } from '../auth/inviteToken';
 import { InvalidTokenError, type TokenVerifier, type VerifiedUser } from '../auth/tokenVerifier';
@@ -57,6 +59,8 @@ const MESSAGES: Record<string, [number, string]> = {
   no_progress: [409, '아직 저장된 진행 정보가 없어요. 마을에 한 번 들어가면 만들어져요.'],
   invalid_character: [400, '캐릭터 정보가 올바르지 않아요.'],
   invalid_settings: [400, '설정 값이 올바르지 않아요.'],
+  // 23-B: 이름·마을 이름·초대 메모에 쓸 수 없는 말
+  bad_name: [400, BAD_NAME_TEXT],
 };
 
 function sendFail(res: Response, fail: Fail, overrideCode?: string) {
@@ -143,6 +147,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     const name = validateName(body.name);
     const character = { name: name.ok ? name.name : '', species: body.species, colorId: body.colorId };
     if (!name.ok || !isValidAppearance(character)) return sendFail(res, { ok: false, code: 'invalid_character' });
+    if (containsProfanity(character.name)) return sendFail(res, { ok: false, code: 'bad_name' });
     const r = await players().saveCharacter((req as AuthedRequest).user.userId, character);
     if (!r.ok) return sendFail(res, r);
     res.json({ character });
@@ -181,6 +186,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     const name = body.name.trim();
     if (!settings) return sendFail(res, { ok: false, code: 'invalid_settings' });
     if (name.length < 1 || [...name].length > VILLAGE_NAME_MAX_LENGTH) return sendFail(res, { ok: false, code: 'invalid_name' });
+    if (containsProfanity(name)) return sendFail(res, { ok: false, code: 'bad_name' });
     const r = await players().updateVillage((req as AuthedRequest).user.userId, villageId, name, settings);
     if (!r.ok) return sendFail(res, r);
     const info: VillageInfoEvent = { name: r.name, settings: r.settings, ownerId: r.ownerId, createdAt: r.createdAt };
@@ -192,6 +198,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.post('/villages', requireUser, async (req, res) => {
     const body = parse(CreateVillageSchema, req, res);
     if (!body) return;
+    if (containsProfanity(body.name)) return sendFail(res, { ok: false, code: 'bad_name' });
     const user = (req as AuthedRequest).user;
     const r = await deps.repo.createVillage(user.userId, body.name, canCreate(user));
     if (!r.ok) return sendFail(res, r);
@@ -231,6 +238,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     if (!villageId) return;
     const body = parse(CreateInviteSchema, req, res);
     if (!body) return;
+    if (containsProfanity(body.label)) return sendFail(res, { ok: false, code: 'bad_name' });
     const { token, hash } = generateInviteToken();
     const expiresAt = new Date(Date.now() + body.expiresInHours * 3600_000);
     const r = await deps.repo.createInvite((req as AuthedRequest).user.userId, villageId, hash, body.label, expiresAt, body.maxUses);

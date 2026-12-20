@@ -84,6 +84,7 @@ import { GardenPlotState, type PlayerState, type VillageState } from '../schema/
 import { GatherSystem } from './gatherSystem';
 import { BugSystem } from './bugSystem';
 import { WishSystem } from './wishSystem';
+import { safeCharacterName } from '../../safety/profanity';
 import type { VillagerSystem } from './villagerSystem';
 
 /** 테스트에서 기다리는 시간을 줄일 수 있도록 (운영 값은 shared 의 상수) */
@@ -200,7 +201,8 @@ export const HARVEST_CHEER: Record<GardenSeedId, string> = {
 
 /** 업데이트 22-B: 거둘 때 함께 물을 준 친구 한 줄 ("💧 모모 님이 물을 줬어요", 여럿이면 "모모 님 외 1명") */
 export function helperLine(names: readonly string[] | undefined): string {
-  const list = (names ?? []).filter((n) => n);
+  // 23-B: 저장된 이름에 쓸 수 없는 말이 있으면 "숲 친구"
+  const list = (names ?? []).filter((n) => n).map(safeCharacterName);
   if (list.length === 0) return '';
   return list.length === 1 ? `💧 ${list[0]} 님이 물을 줬어요.` : `💧 ${list[0]} 님 외 ${list.length - 1}명이 물을 줬어요.`;
 }
@@ -816,7 +818,7 @@ export class Activities {
       new GardenPlotState({
         plotId: p.plotId,
         plantedBy: p.plantedBy ?? '',
-        plantedByName: p.plantedByName ?? '',
+        plantedByName: safeCharacterName(p.plantedByName ?? ''),
         flowerId: p.flowerId,
         waterCount: p.waterCount,
         wateredAt: Number(p.wateredAt) || 0,

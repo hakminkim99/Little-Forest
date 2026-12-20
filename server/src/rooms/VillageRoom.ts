@@ -85,6 +85,7 @@ import {
   normalizeName,
   resolveCollisions,
   sanitizeChatText,
+  CHAT_MAX_LENGTH,
   type Emote,
   type JoinOptions,
   type PlayerDataEvent,
@@ -191,6 +192,7 @@ import type { VisitGameRepo } from '../db/visitGameRepo';
 import { VisitGameSystem, type VisitPair } from './systems/visitGameSystem';
 import { HideSeekSystem } from './systems/hideSeekSystem';
 import { FriendsSystem } from './systems/friendsSystem';
+import { filterProfanity, safeCharacterName, safePetName } from '../safety/profanity';
 import { HomeInviteSystem, type HomeInvite } from './systems/homeInviteSystem';
 import { HomeVisitSystem, type HomeVisit } from './systems/homeVisitSystem';
 
@@ -1217,7 +1219,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
           this.state.players.forEach((p) => {
             if (p.userId !== userId) return;
             p.pet = kind ?? '';
-            p.petName = kind ? name : '';
+            p.petName = kind ? safePetName(name, kind) : '';
           });
         },
       });
@@ -1373,7 +1375,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
 
     const player = new PlayerState({
       userId,
-      name: normalizeName(character.name),
+      name: safeCharacterName(normalizeName(character.name)),
       species: character.species,
       colorId: character.colorId,
       x: start.x,
@@ -1775,7 +1777,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (!checked.ok) return this.reject(client, { action: 'chat', reason: checked.reason });
     const decision = this.chatLimiter.check(player.userId, checked.text);
     if (!decision.ok) return this.reject(client, { action: 'chat', reason: decision.reason, retryInMs: decision.retryInMs });
-    this.publish({ kind: 'chat', ...this.who(client.sessionId, player), text: checked.text });
+    // 23-B: 욕은 숲 낱말로 바꿔 모두에게 같은 글로 보낸다 (막거나 벌주지 않는다)
+    const text = filterProfanity(checked.text, { maxLength: CHAT_MAX_LENGTH }).text;
+    this.publish({ kind: 'chat', ...this.who(client.sessionId, player), text });
   }
 
   private handleGreet(client: VillageClient, targetSessionId: string) {
