@@ -82,6 +82,15 @@ function storePending(userId: string | null, pending: PendingSettings | null) {
   }
 }
 
+/**
+ * 진행 데이터가 아직 없을 때 선택 함수가 돌려줄 고정 빈 목록 (읽기만 한다).
+ * 선택 함수가 `?? []` 로 매번 새 배열을 돌려주면 zustand 5 에서
+ * 끝없이 다시 그려 화면이 하얘진다 (React #185, 업데이트 22 배포 때 "지금 나오는 것" 버튼에서 생김).
+ */
+export const NO_INVENTORY: PlayerProgress['inventory'] = [];
+export const NO_COLLECTION: PlayerProgress['collection'] = [];
+export const NO_DECORATIONS: PlayerProgress['decorations'] = [];
+
 const toast = (text: string, tone: 'info' | 'warn' = 'info') => useSocialStore.getState().toast(text, tone);
 
 export const useProgressStore = create<ProgressState>()((set, get) => ({

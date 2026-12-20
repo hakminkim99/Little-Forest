@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useForestClock } from '../game/environment/gameClock';
-import { useProgressStore } from '../progress/progressStore';
+import { NO_COLLECTION, useProgressStore } from '../progress/progressStore';
 import { nowAppearingView } from '../collection/nowAppearingModel';
 
 /**
@@ -10,7 +10,7 @@ import { nowAppearingView } from '../collection/nowAppearingModel';
 export function NowAppearing() {
   const [open, setOpen] = useState(false);
   const { time, weather } = useForestClock();
-  const collection = useProgressStore((s) => s.progress?.collection ?? []);
+  const collection = useProgressStore((s) => s.progress?.collection ?? NO_COLLECTION);
   const view = open ? nowAppearingView(time, weather, collection.map((c) => c.itemId)) : null;
   return (
     <div className="now-appearing">

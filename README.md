@@ -227,7 +227,7 @@ npm run dev
 | `npm run build` | 배포용 빌드 (`client/dist`) |
 | `npm run preview` | 배포용 빌드를 http://localhost:4173 에서 실행해 보기 (`server/.env` 의 `CLIENT_ORIGINS` 에 이 주소 추가) |
 | `npm run typecheck` | 타입 검사 |
-| `npm test` | 공용 규칙 테스트 596개 + 서버 테스트 998개 + 화면 테스트 459개 (실제 서버 + 실제 WebSocket 클라이언트 + 실제 Postgres(PGlite)로 2·4·8명 동시 접속·퇴장·끊김·재접속·위치 동기화·채팅·인사·로그인 검사·초대(만료·폐기)·권한·모든 표의 RLS·운영 환경변수 검사·주민 대화·낚시·채집·꽃밭 확인) |
+| `npm test` | 공용 규칙 테스트 596개 + 서버 테스트 998개 + 화면 테스트 461개 (실제 서버 + 실제 WebSocket 클라이언트 + 실제 Postgres(PGlite)로 2·4·8명 동시 접속·퇴장·끊김·재접속·위치 동기화·채팅·인사·로그인 검사·초대(만료·폐기)·권한·모든 표의 RLS·운영 환경변수 검사·주민 대화·낚시·채집·꽃밭 확인) |
 
 ### 실제 Supabase 연결하기 (내 PC 에서 시험)
 > 클라우드에 처음부터 새로 배포하는 순서(Supabase + Render + Vercel + 도메인)는 [docs/DEPLOY.md](docs/DEPLOY.md). 아래는 **내 PC 의 서버를 실제 Supabase 에 붙여 보는** 방법.
