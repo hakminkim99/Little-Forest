@@ -137,6 +137,22 @@ export const GardenPlotState = schema(
 export type GardenPlotState = SchemaType<typeof GardenPlotState>;
 
 /**
+ * 업데이트 22-C: 마을 곤충 한 마리. 자리·종류·씨앗값·생긴 시각만 보내고, 돌아다니는 위치는
+ * shared 의 bugPositionAt(곤충, 서버 시각) 으로 서버·클라가 같이 계산한다 (위치를 매번 보내지 않는다).
+ */
+export const BugState = schema(
+  {
+    spotId: t.string(),
+    bugId: t.string(),
+    seed: t.uint32(),
+    /** 생긴 서버 시각 (ms) */
+    spawnedAt: t.float64(),
+  },
+  'BugState',
+);
+export type BugState = SchemaType<typeof BugState>;
+
+/**
  * 모험의 숲 몬스터 (업데이트 8-3A) — 서버가 움직이고 모두에게 똑같이 보인다. 몬스터는 모두 'adventure' 공간에 있다.
  * 장소 데이터일 뿐이라 개인 정보가 없어 마을 모두가 같은 값을 받는다 (클라는 모험의 숲에 있을 때만 그린다).
  */
@@ -185,6 +201,11 @@ export const VillageState = schema(
     gatherDepleted: t.map('boolean'),
     /** 업데이트 8-3A: 모험의 숲 몬스터 id → 몬스터 */
     monsters: t.map(MonsterState),
+    /**
+     * 업데이트 22-C: 마을 곤충 id → 곤충 (동시에 최대 8마리). 곤충은 마을 공간에만 있으므로
+     * 서버(VillageRoom.refreshViews)가 마을 공간에 있는 사람의 view 에만 넣는다 — 집·광산·숲 안 사람에게는 가지 않는다.
+     */
+    bugs: t.map(BugState).view(),
   },
   'VillageState',
 );

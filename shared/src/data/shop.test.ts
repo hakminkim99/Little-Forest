@@ -35,6 +35,8 @@ describe('도토리 상점 가격표', () => {
       salt_mushroom: 14, apple_bread: 14, berry_cake: 16,
       // 업데이트 22-B: 채소 4종 (씨앗값 + 2) · 채소 요리 3종
       carrot: 10, tomato: 12, pumpkin: 16, cabbage: 12, carrot_stirfry: 20, tomato_soup: 26, pumpkin_porridge: 22,
+      // 업데이트 22-C: 곤충 10종
+      yellow_butterfly: 5, ladybug: 5, honeybee: 6, caterpillar: 5, cicada: 8, rhino_beetle: 25, firefly: 15, dragonfly: 8, cricket: 6, snow_moth: 18,
     });
     for (const id of SELLABLE_ITEM_IDS) expect((getCollectible(id) as { sellable?: boolean } | undefined)?.sellable, id).toBe(true);
     for (const id of SELLABLE_ITEM_IDS) expect(getCollectible(id), id).toBeTruthy();
@@ -75,10 +77,10 @@ describe('포근이', () => {
     expect(first.join(' ')).not.toContain('{name}');
   });
 
-  it('상품 수: 전체 45개 = 채집물·요리 판매 32개 + 개인 집 가구 구매 13개', () => {
-    expect(Object.keys(SELL_PRICES)).toHaveLength(32);
+  it('상품 수: 전체 55개 = 채집물·요리·곤충 판매 42개 + 개인 집 가구 구매 13개', () => {
+    expect(Object.keys(SELL_PRICES)).toHaveLength(42);
     expect(Object.keys(FURNITURE_PRICES)).toHaveLength(13);
-    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(45);
+    expect(Object.keys(SELL_PRICES).length + Object.keys(FURNITURE_PRICES).length).toBe(55);
   });
 
   it('업데이트 10: 요리 8종은 모두 팔 수 있고, 요리 분류다', () => {

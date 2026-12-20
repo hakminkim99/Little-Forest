@@ -18,6 +18,7 @@ import { SmithyPanel } from './SmithyPanel';
 import { CookingPanel } from './CookingPanel';
 import { closeKitchen } from '../cooking/cookingActions';
 import { ForestClock } from './ForestClock';
+import { NowAppearing } from './NowAppearing';
 import { SeedPicker } from './SeedPicker';
 import { closeSmithy } from '../smith/smithActions';
 import { QuestPanel, QuestTracker, DailyTracker } from './QuestUi';
@@ -109,6 +110,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           </div>
           {/* 업데이트 10: 숲의 시계 (계절·날짜·시각·날씨) */}
           <ForestClock />
+          {/* 업데이트 22-C: 지금 나오는 물고기·곤충 (잡아 본 것만) */}
+          <NowAppearing />
           {/* 개인 집 4-8단계: 내 집 안에서만 "손님 초대" */}
           <HomeGuestButton />
           {/* 업데이트 21-C: 집에 친구가 있을 때 가위바위보·주사위 */}
@@ -367,7 +370,7 @@ function ControlsHelp() {
         <>
       <span>휠 확대·축소</span>
       <span>
-        <kbd>E</kbd> 대화·낚시·채집
+        <kbd>E</kbd> 대화·낚시·채집·곤충 잡기
       </span>
       <span>
         <kbd>1</kbd>~<kbd>7</kbd> 감정 표현

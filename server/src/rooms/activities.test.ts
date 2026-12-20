@@ -27,6 +27,13 @@ import {
   ROOM_NAME,
   VILLAGERS,
   isCircleBlocked,
+  BRIDGE,
+  FISH_DEFS,
+  fishingWaterAt,
+  bugPositionAt,
+  mineDoorstep,
+  MINE_ENTRANCE,
+  BUG_CATCH_REACH,
   type ActivityResultEvent,
   type GatherStateEvent,
   type PlayerDataEvent,
@@ -166,7 +173,7 @@ async function talkTo(j: Joined, villagerId: string) {
 }
 
 beforeAll(async () => {
-  VillageRoom.timing = { fishBiteDelayMs: () => 300, reelWindowMs: 700, gardenGrowMs: GROW_MS, gatherRespawnMs: () => 60_000, chopActionMs: 300 };
+  VillageRoom.timing = { fishBiteDelayMs: () => 300, reelWindowMs: 700, gardenGrowMs: GROW_MS, gatherRespawnMs: () => 60_000, chopActionMs: 300, bugCatchMs: 300 };
   const local = await openLocalDatabase();
   pg = local.pg;
   repo = activityRepo(local.db);
@@ -385,6 +392,154 @@ describe('낚시', () => {
     await sleep(500);
     expect(j.bites).toBe(0);
     await leaveAll(j);
+  });
+});
+
+describe('업데이트 22-C: 강·바다 낚시', () => {
+  /** 그 물가에서 낚시할 수 있는 설 자리 (격자로 찾는다) */
+  const spotFor = (water: 'river' | 'sea') => {
+    for (let x = -40; x <= 40; x += 0.5) {
+      for (let z = -40; z <= 40; z += 0.5) {
+        if (fishingWaterAt(x, z) === water && !isCircleBlocked(x, z)) return { x, z };
+      }
+    }
+    throw new Error('자리 없음');
+  };
+  const catchAt = async (name: string, water: 'river' | 'sea') => {
+    const m = await newMember(name);
+    const j = await join(m.token);
+    const spot = spotFor(water);
+    await teleport(j, spot.x, spot.z);
+    j.room.send(MESSAGE.FISH_CAST, {});
+    await until(() => me(j).action === 'fishBite');
+    j.room.send(MESSAGE.FISH_REEL, {});
+    await until(() => j.results.length > 0);
+    const r = j.results[0];
+    await leaveAll(j);
+    return { r, m };
+  };
+
+  it('강 둑에서는 강 물고기, 바닷가에서는 바다 물고기가 낚인다 (어떤 물고기인지는 서버 시각으로 서버가 정한다)', async () => {
+    const river = await catchAt('강가낚시꾼', 'river');
+    expect(river.r).toMatchObject({ kind: 'fish', ok: true });
+    const riverFish = river.r.reward!.items[0].itemId;
+    expect(FISH_DEFS.filter((f) => f.water === 'river').map((f) => f.itemId)).toContain(riverFish);
+    expect(river.r.message).toContain('강에서');
+    expect(await dbQty(river.m.userId, riverFish)).toBe(1);
+
+    const sea = await catchAt('바다낚시꾼', 'sea');
+    expect(sea.r).toMatchObject({ kind: 'fish', ok: true });
+    expect(FISH_DEFS.filter((f) => f.water === 'sea').map((f) => f.itemId)).toContain(sea.r.reward!.items[0].itemId);
+    expect(sea.r.message).toContain('바다에서');
+  });
+
+  it('다리 위에서는 던질 수 없다', async () => {
+    const m = await newMember('다리위');
+    const j = await join(m.token);
+    await teleport(j, BRIDGE.x, BRIDGE.z);
+    j.room.send(MESSAGE.FISH_CAST, {});
+    await until(() => j.rejected.some((r) => r.action === 'fish'));
+    expect(j.rejected.at(-1)!.reason).toContain('물가');
+    expect(me(j).action).toBe('');
+    await leaveAll(j);
+  });
+});
+
+describe('업데이트 22-C: 마을 곤충', () => {
+  type BugView = { spotId: string; bugId: string; seed: number; spawnedAt: number };
+  const firstBug = async (j: Joined) => {
+    await until(() => (j.room.state.bugs?.size ?? 0) > 0, 4000);
+    const [id, b] = [...j.room.state.bugs.entries()][0] as [string, BugView];
+    return { id, bug: { spotId: b.spotId, bugId: b.bugId, seed: b.seed, spawnedAt: b.spawnedAt } };
+  };
+  /** 돌아다니는 곤충의 지금 위치 바로 옆 (서버와 같은 계산) */
+  const besideBug = (bug: BugView) => {
+    const p = bugPositionAt(bug, Date.now())!;
+    for (const d of [0.3, 0.6, 0.9, 1.2]) {
+      for (let a = 0; a < 16; a++) {
+        const x = p.x + Math.cos((a / 16) * Math.PI * 2) * d;
+        const z = p.z + Math.sin((a / 16) * Math.PI * 2) * d;
+        if (!isCircleBlocked(x, z)) return { x, z };
+      }
+    }
+    throw new Error('곤충 옆에 설 자리가 없음');
+  };
+  const catchSend = (j: Joined, bugId: string) => j.room.send(MESSAGE.BUG_CATCH, { bugId });
+
+  it('곤충이 마을에 나타나 돌아다니고, 다가가 잡으면 가방·도감에 들어간다. 두 사람이 동시에 잡으면 한 사람만', async () => {
+    const am = await newMember('곤충박사');
+    const bm = await newMember('곤충조수');
+    const a = await join(am.token);
+    const b = await join(bm.token);
+    const { id, bug } = await firstBug(a);
+    // 위치는 생긴 시각·씨앗값으로 계산 — 시간이 지나면 움직인다
+    const p0 = bugPositionAt(bug, bug.spawnedAt + 1000)!;
+    const p1 = bugPositionAt(bug, bug.spawnedAt + 5000)!;
+    expect(Math.hypot(p1.x - p0.x, p1.z - p0.z)).toBeGreaterThan(0.05);
+    const s = besideBug(bug);
+    await teleport(a, s.x, s.z);
+    await teleport(b, s.x, s.z);
+    catchSend(a, id);
+    catchSend(b, id);
+    await until(() => a.results.length + b.results.length >= 2, 4000);
+    const all = [...a.results, ...b.results].filter((r) => r.kind === 'bug');
+    expect(all.filter((r) => r.ok)).toHaveLength(1);
+    expect(all.filter((r) => !r.ok)[0].message).toContain('먼저');
+    const winner = a.results.some((r) => r.ok) ? am : bm;
+    const won = all.find((r) => r.ok)!;
+    expect(won.reward!.items[0].itemId).toBe(bug.bugId);
+    expect(won.message).toContain('잡았어요');
+    expect(await dbQty(winner.userId, bug.bugId)).toBe(1);
+    await until(() => !a.room.state.bugs.has(id));
+    await leaveAll(a, b);
+  });
+
+  it('멀면 거절, 잡는 동안 움직이면 놓친다 (곤충은 그대로 남는다)', async () => {
+    const m = await newMember('살금이');
+    const j = await join(m.token);
+    const { id, bug } = await firstBug(j);
+    const far = bugPositionAt(bug, Date.now())!;
+    const spot = standableNear(far.x, far.z, 6, 12);
+    await teleport(j, spot.x, spot.z);
+    catchSend(j, id);
+    await until(() => j.rejected.some((r) => r.action === 'bug'));
+    expect(j.rejected.at(-1)!.reason).toContain('가까이');
+    expect(BUG_CATCH_REACH).toBe(1.5);
+
+    const s = besideBug(bug);
+    await teleport(j, s.x, s.z);
+    catchSend(j, id);
+    await until(() => me(j).action === 'gather');
+    j.room.send(MESSAGE.INPUT, { seq: 1, dx: 1, dz: 0 });
+    await until(() => j.results.some((r) => r.kind === 'bug' && !r.ok), 3000);
+    expect(j.results.at(-1)!.message).toContain('움직여서');
+    expect(j.room.state.bugs.has(id)).toBe(true);
+    expect(await dbQty(m.userId, bug.bugId)).toBe(0);
+    await leaveAll(j);
+  });
+
+  it('곤충은 마을에 있는 사람에게만 보인다 — 광산에 들어가면 곤충이 오지 않는다', async () => {
+    const m = await newMember('광산구경');
+    const v = await newMember('마을지기');
+    const j = await join(m.token);
+    const k = await join(v.token);
+    await firstBug(j);
+    j.room.onMessage(EVENT.SPACE_RESULT, () => undefined);
+    const door = mineDoorstep(0.5);
+    const p = serverRoom(j).state.players.get(j.room.sessionId)!;
+    p.x = door.x;
+    p.z = door.z;
+    p.rotY = MINE_ENTRANCE.rotY + Math.PI;
+    await until(() => Math.abs(me(j).x - door.x) < 0.01);
+    j.room.send(MESSAGE.ENTER_MINE, {});
+    await until(() => me(j).space === 'mine', 4000);
+    await until(() => (j.room.state.bugs?.size ?? 0) === 0, 4000);
+    expect(k.room.state.bugs.size).toBeGreaterThan(0);
+    // 광산 안에서 보낸 잡기는 거절
+    const [anyId] = [...k.room.state.bugs.keys()];
+    j.room.send(MESSAGE.BUG_CATCH, { bugId: anyId });
+    await until(() => j.rejected.some((r) => r.action === 'bug'));
+    await leaveAll(j, k);
   });
 });
 

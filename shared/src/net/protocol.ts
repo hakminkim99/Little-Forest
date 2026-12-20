@@ -183,8 +183,8 @@ export interface GardenMessage {
 
 /** S→C `activityResult` — 나에게만: 낚시·채집·텃밭 결과 (얻은 것은 DB 에 저장된 뒤에 온다) */
 export interface ActivityResultEvent {
-  /** wish: 분수에 은색 동전 던지기 (업데이트 1) */
-  kind: 'fish' | 'gather' | 'garden' | 'wish';
+  /** wish: 분수에 은색 동전 던지기 (업데이트 1), bug: 곤충 잡기 (업데이트 22-C) */
+  kind: 'fish' | 'gather' | 'garden' | 'wish' | 'bug';
   ok: boolean;
   message: string;
   reward?: Reward;
@@ -474,7 +474,17 @@ export const MESSAGE = {
    * 성공하면 PlayerState.hat/top/acc 가 바뀌어 모두에게 보이고, 내 창들에 OUTFIT_STATE.
    */
   OUTFIT_WEAR: 'outfitWear',
+  /**
+   * 업데이트 22-C: 마을 곤충 잡기 (의도만: 곤충 id). 거리·아직 있는지·어떤 곤충인지는 서버가 서버 위치·서버 시각으로 확인한다.
+   * 1초 동작 뒤 먼저 끝낸 한 사람만 받고, 결과는 보낸 사람에게만 ACTIVITY_RESULT(kind 'bug').
+   */
+  BUG_CATCH: 'bugCatch',
 } as const;
+
+/** C→S 곤충 잡기 (업데이트 22-C) */
+export interface BugCatchMessage {
+  bugId: string;
+}
 
 /** C→S 요리하기 (의도만 — 재료·결과는 서버·DB 가 정한다) */
 export interface CookMessage {
@@ -1221,7 +1231,7 @@ export interface SocialEvent {
 }
 
 export interface RejectedEvent {
-  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack' | 'board' | 'hide';
+  action: 'chat' | 'greet' | 'emote' | 'decoration' | 'talk' | 'fish' | 'gather' | 'garden' | 'jump' | 'house' | 'furniture' | 'shop' | 'quest' | 'wish' | 'pet' | 'attack' | 'board' | 'hide' | 'bug';
   reason: string;
   /** 다시 시도할 수 있을 때까지 남은 시간 */
   retryInMs?: number;

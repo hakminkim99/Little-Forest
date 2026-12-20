@@ -26,8 +26,16 @@ import {
   SEED_REFILL,
   SEED_REFILL_COOLDOWN_S,
   TALK_RANGE,
-  canFishFrom,
-  faceToPond,
+  fishingWaterAt,
+  faceToWater,
+  rollFishAt,
+  FISHING_WATER_INFO,
+  type FishingWater,
+  BUG_CATCH_GRACE,
+  BUG_CATCH_MS,
+  BUG_CATCH_REACH,
+  VILLAGE_SPACE,
+  bugPositionAt,
   fishBiteDelay,
   FLOWER_PICK_COOLDOWN_MS,
   gatherReward,
@@ -49,7 +57,6 @@ import {
   weatherAt,
   plotNeedsWater,
   plotStage,
-  rollFish,
   withJosa,
   type ActivityResultEvent,
   type FishBiteEvent,
@@ -75,6 +82,7 @@ import type { ActivityRepo, GatherResolveResult, GatherResult } from '../../db/a
 import type { WishRepo } from '../../db/wishRepo';
 import { GardenPlotState, type PlayerState, type VillageState } from '../schema/VillageState';
 import { GatherSystem } from './gatherSystem';
+import { BugSystem } from './bugSystem';
 import { WishSystem } from './wishSystem';
 import type { VillagerSystem } from './villagerSystem';
 
@@ -93,6 +101,11 @@ export interface ActivityTiming {
   mineActionMs?: number;
   /** 나무 한 그루 베는 시간 (없으면 CHOP_ACTION_MS) */
   chopActionMs?: number;
+  /** 업데이트 22-C: 곤충 잡는 동작 시간 (없으면 BUG_CATCH_MS) */
+  bugCatchMs?: number;
+  /** 업데이트 22-C: 곤충 수명·자리가 다시 채워지는 시간 (없으면 shared 기본값) */
+  bugLifetimeMs?: (random: Random) => number;
+  bugRespawnMs?: (random: Random) => number;
 }
 
 /** 광석 캐기·나무 베기 기다림이 끝난 이유: 시간이 다 됨 / 걷기 시작함 / 방을 떠남 */
@@ -148,10 +161,14 @@ export interface ActivityHost {
   onEventActivity?(userId: string, activity: 'fish' | 'flower'): void;
   /** 업데이트 21-B: 마을 이벤트가 열려 있으면 주민이 인사 뒤에 하는 한 마디 (없으면 null) */
   eventLine?(): string | null;
+  /** 업데이트 22-C: 곤충이 생기거나 사라졌을 때 (마을 공간 사람의 view 를 다시 맞춘다) */
+  onBugsChanged?(): void;
 }
 
 interface FishingSession {
   biteAt: number;
+  /** 업데이트 22-C: 던진 물가 (던질 때 서버 위치로 정한다) */
+  water: FishingWater;
   timers: { clear(): void }[];
 }
 
@@ -201,6 +218,8 @@ export class Activities {
   private mining = new Map<string, { timer: { clear(): void }; resolve: (how: MineWaitEnd) => void }>();
   /** 마을 공유 채집 장소 (Stage 5-1) */
   readonly gatherNodes: GatherSystem;
+  /** 업데이트 22-C: 마을 곤충 */
+  readonly bugs: BugSystem;
   /** 업데이트 1: 분수에 은색 동전 던지기 (같은 사람 잠금·동작 표시를 함께 쓴다) */
   readonly wish: WishSystem;
   /**
@@ -215,6 +234,13 @@ export class Activities {
       now: () => host.now(),
       random: () => host.random(),
       respawnMs: (random, spot) => host.timing.gatherRespawnMs(random, spot.kind),
+    });
+    this.bugs = new BugSystem(host.state.bugs, {
+      now: () => host.now(),
+      random: () => host.random(),
+      lifetimeMs: host.timing.bugLifetimeMs,
+      respawnMs: host.timing.bugRespawnMs,
+      onChange: () => host.onBugsChanged?.(),
     });
     this.wish = new WishSystem({
       villageId: host.villageId,
@@ -249,6 +275,7 @@ export class Activities {
   stepWorld(): void {
     const now = this.host.now();
     this.gatherNodes.step(now);
+    this.bugs.step(now);
     if (this.unresolved.size > 0) this.recheckGathers(now);
   }
 
@@ -257,6 +284,7 @@ export class Activities {
     this.disposed = true;
     this.unresolved.clear();
     this.gatherNodes.dispose();
+    this.bugs.dispose();
   }
 
   /** 테스트·로그용: 저장 결과를 확인 중인 채집 수 */
@@ -343,11 +371,13 @@ export class Activities {
     const sessionId = client.sessionId;
     if (this.fishing.has(sessionId) || this.busy.has(sessionId)) return;
     if (player.moving) return reject(client, { action: 'fish', reason: '멈춰 서서 낚싯대를 던져 주세요.' });
-    if (!canFishFrom(player.x, player.z)) return reject(client, { action: 'fish', reason: '연못가에 서서 낚싯대를 던져 주세요.' });
-    player.rotY = faceToPond(player.x, player.z);
+    // 업데이트 22-C: 연못·강·바다 — 어느 물가인지는 서버 위치로 정한다 (마을 공간에서만)
+    const water = player.space === VILLAGE_SPACE ? fishingWaterAt(player.x, player.z) : null;
+    if (!water) return reject(client, { action: 'fish', reason: '물가(연못·강·바다)에 서서 낚싯대를 던져 주세요.' });
+    player.rotY = faceToWater(player.x, player.z, water);
     this.setAction(sessionId, player, 'fishing');
     const delay = this.host.timing.fishBiteDelayMs(() => this.host.random());
-    const session: FishingSession = { biteAt: this.host.now() + delay, timers: [] };
+    const session: FishingSession = { biteAt: this.host.now() + delay, water, timers: [] };
     this.fishing.set(sessionId, session);
     session.timers.push(
       this.host.setTimeout(() => {
@@ -379,7 +409,8 @@ export class Activities {
       client.send(EVENT.ACTIVITY_RESULT, { kind: 'fish', ok: false, message: '조금 늦었어요. 물고기가 도망갔어요.' } satisfies ActivityResultEvent);
       return;
     }
-    const fish = rollFish(() => this.host.random());
+    // 업데이트 22-C: 어떤 물고기인지는 물가 + 서버 시각(계절·시각·날씨)으로 서버가 정한다
+    const fish = rollFishAt(() => this.host.random(), session.water, gameTimeAt(now), weatherAt(now));
     const reward: Reward = { items: [{ itemId: fish, quantity: 1 }], currency: 0 };
     if (!this.begin(sessionId)) return;
     try {
@@ -390,7 +421,8 @@ export class Activities {
       client.send(EVENT.ACTIVITY_RESULT, {
         kind: 'fish',
         ok: true,
-        message: `${withJosa(getCollectible(fish)?.name ?? fish, '을/를')} 낚았어요!`,
+        // 연못은 예전 문구 그대로, 강·바다는 어디서 낚았는지 붙인다
+        message: `${session.water === 'pond' ? '' : `${FISHING_WATER_INFO[session.water].name}에서 `}${withJosa(getCollectible(fish)?.name ?? fish, '을/를')} 낚았어요!`,
         reward,
         newEntries: r.newEntries,
       } satisfies ActivityResultEvent);
@@ -401,6 +433,71 @@ export class Activities {
     } catch (e) {
       this.saveFailed(client, '잡은 물고기를 저장하지 못했어요. 다시 낚아 주세요.', e);
     } finally {
+      this.end(sessionId);
+    }
+  }
+
+  // ───────────── 곤충 (업데이트 22-C) ─────────────
+
+  /**
+   * 곤충 잡기. 클라가 보내는 것은 곤충 id 뿐이다.
+   * 확인: 마을 공간인가 → 앉거나 누워 있지 않은가 → 하던 활동이 없는가 → 아직 있는가 →
+   *      그 시각 곤충 위치(bugPositionAt)에서 손이 닿는가 → 1초 동작(움직이면 취소) → 아직 있으면 먼저 끝낸 한 사람만 가져간다.
+   */
+  async catchBug(client: Client, player: PlayerState, bugId: string): Promise<void> {
+    const sessionId = client.sessionId;
+    if (player.space !== VILLAGE_SPACE) return reject(client, { action: 'bug', reason: '곤충은 마을에서만 잡을 수 있어요.' });
+    if (player.furnitureAction) return reject(client, { action: 'bug', reason: '앉거나 누운 채로는 잡을 수 없어요. 먼저 일어나 주세요.' });
+    if (player.moving) return reject(client, { action: 'bug', reason: '멈춰 서서 살금살금 잡아 주세요.' });
+    const bug = this.bugs.get(bugId);
+    const pose = bug ? bugPositionAt(bug, this.host.now()) : null;
+    if (!bug || !pose) {
+      client.send(EVENT.ACTIVITY_RESULT, { kind: 'bug', ok: false, message: '앗, 곤충이 날아가 버렸어요.' } satisfies ActivityResultEvent);
+      return;
+    }
+    if (Math.hypot(player.x - pose.x, player.z - pose.z) > BUG_CATCH_REACH + BUG_CATCH_GRACE) {
+      return reject(client, { action: 'bug', reason: '조금 더 가까이 가 주세요.' });
+    }
+    if (this.fishing.has(sessionId) || !this.begin(sessionId)) return;
+    const name = getCollectible(bug.bugId)?.name ?? bug.bugId;
+    let taken = false;
+    let saved = false;
+    try {
+      player.rotY = Math.atan2(pose.x - player.x, pose.z - player.z);
+      const ms = this.host.timing.bugCatchMs ?? BUG_CATCH_MS;
+      this.setAction(sessionId, player, 'gather', ms);
+      const start = { x: player.x, z: player.z };
+      const how = await this.waitTimedAction(sessionId, ms);
+      const stayed =
+        how === 'done' && player.connected && player.space === VILLAGE_SPACE && Math.hypot(player.x - start.x, player.z - start.z) <= MINE_MOVE_TOLERANCE;
+      if (!stayed) {
+        if (player.action === 'gather') this.setAction(sessionId, player, '');
+        if (how !== 'left') client.send(EVENT.ACTIVITY_RESULT, { kind: 'bug', ok: false, message: '움직여서 곤충이 놀라 달아났어요. 다시 살금살금!' } satisfies ActivityResultEvent);
+        return;
+      }
+      // 먼저 끝낸 한 사람만 (동기)
+      if (!this.bugs.take(bugId)) {
+        client.send(EVENT.ACTIVITY_RESULT, { kind: 'bug', ok: false, message: `앗, ${withJosa(name, '이/가')} 먼저 잡혔거나 날아갔어요.` } satisfies ActivityResultEvent);
+        return;
+      }
+      taken = true;
+      const r = await this.host.repo.bugCatch(player.userId, this.host.villageId, bug.bugId, randomUUID());
+      if (!r.ok) return reject(client, { action: 'bug', reason: '이 마을 구성원만 곤충을 잡을 수 있어요.' });
+      saved = true;
+      this.bugs.confirm(bugId);
+      this.host.sendProgress(player.userId, r.progress);
+      this.setAction(sessionId, player, 'harvest', 1200);
+      client.send(EVENT.ACTIVITY_RESULT, {
+        kind: 'bug',
+        ok: true,
+        message: `${withJosa(name, '을/를')} 잡았어요! 도감에 기록했어요.`,
+        reward: { items: [{ itemId: bug.bugId as Reward['items'][number]['itemId'], quantity: 1 }], currency: 0 },
+        newEntries: r.newEntries,
+      } satisfies ActivityResultEvent);
+    } catch (e) {
+      this.saveFailed(client, '잡은 곤충을 저장하지 못했어요. 다시 잡아 주세요.', e);
+    } finally {
+      if (taken && !saved) this.bugs.restore(bugId);
       this.end(sessionId);
     }
   }

@@ -76,6 +76,14 @@ export function activityRepo(db: Db) {
         p_reward: reward,
         p_event: eventId,
       }),
+    // 업데이트 22-C: 곤충 잡기 — 어떤 곤충인지·잡았는지는 게임 서버가 정하고, DB 는 사건 id 로 한 번만 가방·도감에 넣는다
+    bugCatch: (userId: string, villageId: string, bugId: string, eventId: string = randomUUID()) =>
+      db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress; duplicate?: boolean }>>('lf_bug_catch', {
+        p_user: userId,
+        p_village: villageId,
+        p_event: eventId,
+        p_bug: bugId,
+      }),
     gardenGet: (villageId: string) => db.rpc<Result<{ now: number; plots: GardenPlot[] }>>('lf_garden_get', { p_village: villageId }),
     // 업데이트 22-B: 제철 여부(inSeason)는 게임 서버가 서버 시각으로 정해 넘긴다 (lf_garden_plant_season)
     gardenPlant: (userId: string, villageId: string, plotId: string, seedItem: string, flowerId: string, inSeason = false) =>

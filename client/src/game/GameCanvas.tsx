@@ -35,6 +35,7 @@ import { ForestDuri } from './world/hideseek/ForestDuri';
 import { Smithy } from './world/places/Smithy';
 import { Kitchen } from './world/places/Kitchen';
 import { Weather } from './environment/Weather';
+import { Bugs } from './bugs/Bugs';
 import { Monsters } from './monsters/Monsters';
 import { CombatEffects } from './combat/CombatEffects';
 import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
@@ -118,6 +119,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       {hide && <HideSeekForest />}
       {hide && <ForestDuri />}
       {adventure && <Monsters />}
+      {/* 업데이트 22-C: 마을 곤충 (마을에 있을 때만 — 서버도 마을 공간 사람에게만 보낸다) */}
+      {!indoors && <Bugs />}
       {/* 업데이트 8-3B: 데미지 숫자·🪙·"퐁!" 팝업 */}
       {adventure && <CombatEffects />}
       {/* 개인 집 4-4단계: 꾸미기 미리 보기 (내 집 안에서 편집 중일 때만) */}

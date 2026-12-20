@@ -12,7 +12,8 @@ import {
   POND,
   TALK_RANGE,
   VILLAGERS,
-  canFishFrom,
+  fishingWaterAt,
+  bugPositionAt,
   canThrowCoinFrom,
   gatherSpotSpace,
   flowerItemFor,
@@ -93,6 +94,8 @@ import { monsterTargets } from '../monsters/monsterTargets';
 import { openKitchen } from '../../cooking/cookingActions';
 import { openBoard } from '../../friends/friendsActions';
 import { serverNow } from '../environment/gameClock';
+import { fishCastLabel, nearestBugTarget } from './fishBugTargets';
+import { useBugStore } from '../bugs/bugStore';
 import { useHideSeekStore } from '../../hideseek/hideSeekStore';
 import { enterHideSeek } from '../../hideseek/hideSeekActions';
 import { canGreetInForest, isHideFrozen, spotAction } from '../../hideseek/hideSeekModel';
@@ -149,6 +152,8 @@ const VILLAGER_PREFIX = 'villager:';
 const GATHER_PREFIX = 'gather:';
 const GARDEN_PREFIX = 'garden:';
 const FISH_PREFIX = 'fish:';
+/** 업데이트 22-C: 곤충 잡기 ("bug:<곤충 id>") */
+const BUG_PREFIX = 'bug:';
 /** 업데이트 1: 광장 분수에 은색 동전 던지기 ("wish:<가진 개수>" — 개수가 바뀌면 버튼 글자도 바뀐다) */
 const WISH_PREFIX = 'wish:';
 /** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서)
@@ -379,8 +384,16 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
       }
     }
 
-    // 연못가: 낚싯대 던지기 (다른 게 더 가까우면 그것 먼저)
-    if (!best && canFishFrom(x, z)) best = { id: `${FISH_PREFIX}cast`, actionLabel: '낚싯대 던지기 🎣' };
+    // 업데이트 22-C: 돌아다니는 곤충 (지금 위치 = 서버와 같은 계산). 손이 닿으면 "🫙 노랑나비 잡기"
+    const bugTarget = nearestBugTarget(x, z, serverNow());
+    if (bugTarget && bugTarget.distance < bestDist) {
+      best = { id: BUG_PREFIX + bugTarget.id, actionLabel: bugTarget.label };
+      bestDist = bugTarget.distance;
+    }
+
+    // 물가(연못·강·바다): 낚싯대 던지기 (다른 게 더 가까우면 그것 먼저)
+    const water = fishingWaterAt(x, z);
+    if (!best && water) best = { id: `${FISH_PREFIX}cast`, actionLabel: fishCastLabel(water) };
 
     // 업데이트 1: 광장 분수 둘레 → 은색 동전 던지기 (벤치·주민·친구가 아주 가까우면 그쪽이 먼저)
     if (canThrowCoinFrom(x, z) && WISH_PRIORITY_DIST < bestDist) {
@@ -570,6 +583,7 @@ export function interactWithCurrentTarget(): boolean {
   if (target.id.startsWith(VILLAGER_PREFIX)) return talkTo(target.id.slice(VILLAGER_PREFIX.length) as VillagerId);
   if (target.id.startsWith(FISH_PREFIX)) return fish(target.id.slice(FISH_PREFIX.length));
   if (target.id.startsWith(GATHER_PREFIX)) return gather(target.id.slice(GATHER_PREFIX.length));
+  if (target.id.startsWith(BUG_PREFIX)) return catchBug(target.id.slice(BUG_PREFIX.length));
   if (target.id.startsWith(WISH_PREFIX)) return throwCoin(target.id);
   if (target.id === KITCHEN_TARGET) return openKitchen();
   if (target.id === BOARD_TARGET) return openBoard();
@@ -739,6 +753,15 @@ function fish(step: string): boolean {
   if (step === 'reel') return connection.fishReel() || offline();
   // 기다리는 중에 누르면 거둔다 (너무 일찍 당긴 것으로 처리)
   return connection.fishReel() || offline();
+}
+
+/** 업데이트 22-C: 곤충 잡기 — 의도(곤충 id)만 보낸다. 1초 동안 멈춰 있어야 하고, 결과는 서버가 정한다 */
+function catchBug(bugId: string): boolean {
+  if (!getVillageConnection()?.catchBug(bugId)) return offline();
+  const bug = useBugStore.getState().bugs.find((b) => b.id === bugId);
+  const pose = bug ? bugPositionAt(bug, serverNow()) : null;
+  if (pose) localFacing.target = { x: pose.x, z: pose.z };
+  return true;
 }
 
 function gather(spotId: string): boolean {

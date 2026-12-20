@@ -8,6 +8,7 @@
 import { chopTargetOf, setChoppingTrees } from '../game/world/props/chopState';
 import { Client, type Room } from '@colyseus/sdk';
 import { clearMonsters, monsterShown, monsterTargets } from '../game/monsters/monsterTargets';
+import { useBugStore, type BugView } from '../game/bugs/bugStore';
 import { clearCombatFx, receiveHit, receiveHurt, receiveReward, receiveSlam } from '../game/combat/combatFx';
 import { useCombatStore } from '../game/combat/combatStore';
 import { receiveEatResult } from '../game/combat/eatResult';
@@ -131,6 +132,8 @@ import {
   type HideDuriEvent,
   type HidePoseEvent,
   isHideSeekSpace,
+  getBugDef,
+  getBugSpot,
 } from '@little-forest/shared';
 import { receiveDuri, receiveHidePose, useHideSeekStore } from '../hideseek/hideSeekStore';
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
@@ -238,6 +241,8 @@ interface VillageView {
   gatherDepleted?: MapView<boolean>;
   /** 업데이트 8-3A: 모험의 숲 몬스터 */
   monsters?: MapView<MonsterStateView>;
+  /** 업데이트 22-C: 마을 곤충 (마을 공간에 있을 때만 서버가 보낸다) */
+  bugs?: MapView<{ spotId: string; bugId: string; seed: number; spawnedAt: number }>;
   decorations?: Map<string, PlacedDecoration> & { forEach(cb: (d: PlacedDecoration, key: string) => void): void };
 }
 
@@ -284,6 +289,7 @@ export class VillageConnection {
   private villagersKey = '';
   private gardenKey = '';
   private gatherKey = '';
+  private bugsKey = '';
   readonly buffers = new Map<string, SnapshotBuffer>();
   /** 플레이어별로 마지막으로 본 jumpSeq (처음 본 값은 기록만 하고 점프로 치지 않는다) */
   private seenJumpSeq = new Map<string, number>();
@@ -414,6 +420,11 @@ export class VillageConnection {
 
   gather(spotId: string): boolean {
     return this.sendIfConnected(MESSAGE.GATHER, { spotId });
+  }
+
+  /** 업데이트 22-C: 곤충 잡기 (거리·아직 있는지·결과는 서버가 정해 ACTIVITY_RESULT 로 답한다) */
+  catchBug(bugId: string): boolean {
+    return this.sendIfConnected(MESSAGE.BUG_CATCH, { bugId });
   }
 
   /** 업데이트 1: 광장 분수에 은색 동전 던지기 (거리·개수·멘트는 서버가 정해 ACTIVITY_RESULT 로 답한다) */
@@ -794,6 +805,7 @@ export class VillageConnection {
     this.buffers.clear();
     this.clearJumps();
     clearMonsters();
+    useBugStore.getState().clear();
     clearCombatFx();
     this.vitalsKey = '';
     this.gearKey = '';
@@ -870,6 +882,7 @@ export class VillageConnection {
     this.villagersKey = '';
     this.gardenKey = '';
     this.gatherKey = '';
+    this.bugsKey = '';
     this.buffers.clear();
     this.clearJumps();
     useActivityStore.getState().setFishing('idle');
@@ -1296,6 +1309,19 @@ export class VillageConnection {
     }
   }
 
+  /** 업데이트 22-C: 마을 곤충 (생기거나 사라질 때만 화면 목록을 바꾼다 — 위치는 bugPositionAt 이 매 프레임 계산) */
+  private readBugs(state: VillageView): void {
+    const bugs: BugView[] = [];
+    state.bugs?.forEach((b, id) => {
+      if (getBugDef(b.bugId) && getBugSpot(b.spotId)) bugs.push({ id, spotId: b.spotId, bugId: b.bugId, seed: b.seed, spawnedAt: b.spawnedAt });
+    });
+    const key = bugs.map((b) => `${b.id}|${b.spotId}|${b.bugId}|${b.seed}|${b.spawnedAt}`).sort().join(',');
+    if (key !== this.bugsKey) {
+      this.bugsKey = key;
+      useBugStore.getState().setBugs(bugs);
+    }
+  }
+
   /** 채집 장소: 누가 따서 사라진 곳 (서버가 정하고, 마을 모두가 같은 값을 받는다) */
   private readGatherDepleted(state: VillageView): void {
     if (!state.gatherDepleted) return;
@@ -1432,6 +1458,7 @@ export class VillageConnection {
     this.readMonsters(state);
     this.readGarden(state);
     this.readGatherDepleted(state);
+    this.readBugs(state);
 
     // 나간 사람의 보간 버퍼 정리
     for (const id of this.buffers.keys()) if (!state.players.has(id)) this.buffers.delete(id);

@@ -9,6 +9,7 @@
  * - 받은 칭호 중 하나를 골라 이름표 위에 단다 (PlayerState.title → 모두에게 보인다).
  */
 import { COLLECTIBLES, type CollectibleCategory, type CollectibleId } from './items';
+import { FISH_DEFS } from './fish';
 
 export interface CollectionRewardDef {
   id: string;
@@ -27,6 +28,9 @@ export interface CollectionRewardDef {
 
 const idsOf = (category: CollectibleCategory): CollectibleId[] => COLLECTIBLES.filter((c) => c.category === category).map((c) => c.id);
 const ALL_IDS: CollectibleId[] = COLLECTIBLES.map((c) => c.id);
+/** 업데이트 22-C: pond_friend 는 처음 3종 그대로 (DB collection_reward_items 와 같다) */
+export const POND_FRIEND_ITEMS: readonly CollectibleId[] = ['minnow', 'crucian', 'koi'];
+const SEA_FISH_IDS: CollectibleId[] = FISH_DEFS.filter((f) => f.water === 'sea').map((f) => f.itemId);
 
 function bundle(id: string, title: string, emoji: string, goal: string, items: readonly CollectibleId[], acorns: number, coins: number): CollectionRewardDef {
   return { id, title, emoji, goal, items, needCount: items.length, acorns, coins };
@@ -37,10 +41,14 @@ export const COLLECTION_REWARDS: readonly CollectionRewardDef[] = [
   { id: 'forest_recorder', title: '숲의 기록가', emoji: '📖', goal: '도감 15종 모으기', needCount: 15, acorns: 80, coins: 5 },
   { id: 'forest_scholar', title: '작은 숲 박사', emoji: '🎓', goal: '도감 25종 모으기', needCount: 25, acorns: 150, coins: 10 },
   bundle('flower_fairy', '꽃밭 요정', '🌷', '꽃 5종 모두 모으기', idsOf('flower'), 60, 0),
-  bundle('pond_friend', '연못의 친구', '🎣', '물고기 3종 모두 낚기', idsOf('fish'), 60, 3),
+  // 업데이트 22-C: 처음 3종 묶음으로 고정 (이미 받은 사람이 있어서 새 물고기가 늘어도 묶음을 키우지 않는다)
+  bundle('pond_friend', '연못의 친구', '🎣', '연못 물고기 3종(송사리·붕어·비단잉어) 모두 낚기', POND_FRIEND_ITEMS, 60, 3),
   bundle('fruit_basket', '과일 바구니', '🧺', '과일 4종 모두 모으기', idsOf('fruit'), 60, 3),
   bundle('shiny_miner', '반짝반짝 광부', '💎', '광석 6종 모두 캐기', idsOf('ore'), 100, 5),
   bundle('forest_chef', '작은 숲 셰프', '🧑‍🍳', `요리 ${idsOf('dish').length}종 모두 만들기`, idsOf('dish'), 150, 10),
+  // 업데이트 22-C: 곤충·바다 물고기 묶음
+  bundle('bug_friend', '곤충 친구', '🦋', `곤충 ${idsOf('bug').length}종 모두 잡기`, idsOf('bug'), 100, 5),
+  bundle('sea_angler', '바다 낚시꾼', '🌊', `바다 물고기 ${SEA_FISH_IDS.length}종 모두 낚기`, SEA_FISH_IDS, 80, 3),
   bundle('forest_legend', '작은 숲의 전설', '👑', `도감 ${ALL_IDS.length}종 모두 모으기`, ALL_IDS, 500, 30),
 ];
 

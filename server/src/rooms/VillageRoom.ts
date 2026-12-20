@@ -213,6 +213,8 @@ const PlaceDecorationSchema = z.object({
 const RemoveDecorationSchema = z.object({ id: z.string().uuid() });
 const TalkSchema = z.object({ villagerId: z.enum(VILLAGER_IDS), hour: z.number().int().min(0).max(23) });
 const GatherSchema = z.object({ spotId: z.string().min(1).max(40) });
+// 업데이트 22-C: 곤충 잡기 — 곤충 id 만 읽는다 (위치·종류·결과는 서버가 정한다)
+const BugCatchSchema = z.object({ bugId: z.string().min(1).max(40) });
 // 상점 거래: 이 네 가지만 읽는다 (가격·합계·잔액·userId 등 다른 칸은 버려진다)
 // 퀘스트 수락·보상: 주민 id 만 읽는다 (questId·progress·reward·userId 등은 버려진다)
 const QuestNpcSchema = z.object({ villagerId: z.string().min(1).max(40) });
@@ -881,6 +883,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       const player = this.activePlayer(client);
       if (player) this.activities.cancelFishing(client, player);
     }),
+    [MESSAGE.BUG_CATCH]: validate(BugCatchSchema, (client: Client, { bugId }) => {
+      const player = this.villagePlayer(client, 'bug');
+      if (player) void this.activities.catchBug(client, player, bugId).catch((e) => console.error('[bug]', e));
+    }),
     // 업데이트 1: 집 안 은색 동전도 같은 메시지 → 공간(마을/그 집) 확인은 Activities.gather 가 장소 정의로 한다
     [MESSAGE.GATHER]: validate(GatherSchema, (client: Client, { spotId }) => {
       const player = this.activePlayer(client);
@@ -1046,6 +1052,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),
       onEventActivity: (userId, activity) => this.events?.addPoints(userId, activity),
       eventLine: () => this.events?.current()?.event.villagerLine ?? null,
+      onBugsChanged: () => this.refreshViews(),
     });
     if (VillageRoom.eventRepo) {
       this.events = new EventSystem({
@@ -2627,6 +2634,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         const has = view.has(p);
         if (visible && !has) view.add(p);
         else if (!visible && has) view.remove(p);
+      });
+      // 업데이트 22-C: 곤충은 마을 공간에 있는 사람에게만 (집·광산·모험의 숲·숨바꼭질 숲 안에는 보내지 않는다)
+      const inVillage = viewer !== undefined && viewer.space === VILLAGE_SPACE;
+      this.state.bugs.forEach((b) => {
+        const has = view.has(b);
+        if (inVillage && !has) view.add(b);
+        else if (!inVillage && has) view.remove(b);
       });
     }
   }

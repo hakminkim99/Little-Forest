@@ -145,7 +145,7 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
   receiveResult: (e) => {
     if (e.kind === 'fish') set({ fishing: 'idle', biteUntil: 0 });
     if (e.ok && e.reward && (e.reward.items.length || e.reward.currency)) {
-      playSfx(e.kind === 'fish' ? 'splash' : 'pickup');
+      playSfx(e.kind === 'fish' ? 'splash' : e.kind === 'bug' ? 'bugCatch' : 'pickup');
       pushReward(set, e.message, e.reward, e.newEntries ?? []);
     } else if (e.message) {
       // 분수 소원은 동전이 물에 떨어질 때 "퐁" 소리가 난다 (CoinToss) → 여기서는 소리 없이 멘트만

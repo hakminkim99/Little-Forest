@@ -99,6 +99,9 @@ from (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_outfit_wear')),
     (34, '20270110000000_crops_garden.sql', '표 garden_help_daily (텃밭 함께 가꾸기) · 함수 lf_garden_water_help',
      to_regclass('public.garden_help_daily') is not null
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_garden_water_help'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_garden_water_help')),
+    (35, '20270111000000_fish_bugs.sql', '표 bug_catch_events (곤충 도감) · 함수 lf_bug_catch',
+     to_regclass('public.bug_catch_events') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_bug_catch'))
 ) as t(n, migration, what, ok)
 order by t.n;

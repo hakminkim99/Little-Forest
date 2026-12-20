@@ -11,7 +11,7 @@
 /** 재화 이름 */
 export const CURRENCY = { id: 'acorn', name: '도토리', emoji: '🌰' } as const;
 
-export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore' | 'dish' | 'goods' | 'ingredient' | 'vegetable';
+export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore' | 'dish' | 'goods' | 'ingredient' | 'vegetable' | 'bug';
 
 export interface CollectibleDef {
   id: string;
@@ -91,6 +91,29 @@ export const COLLECTIBLES = [
   { id: 'carrot_stirfry', name: '당근 볶음', emoji: '🥕', description: '달달하게 볶은 당근. 먹으면 HP 가 60 찬다.', category: 'dish', sellable: true },
   { id: 'tomato_soup', name: '토마토 수프', emoji: '🥣', description: '따끈하고 새콤한 토마토 수프. HP 60 · MP 20.', category: 'dish', sellable: true },
   { id: 'pumpkin_porridge', name: '호박죽', emoji: '🍯', description: '노랗고 달콤한 호박죽. 먹으면 HP 가 80 찬다.', category: 'dish', sellable: true },
+  // 업데이트 22-C: 연못·강·바다의 계절 물고기 (나오는 때·곳은 fish.ts). 물고기는 예전처럼 팔지 않는다
+  { id: 'freshwater_shrimp', name: '민물새우', emoji: '🦐', description: '여름 연못의 개구리밥 아래에 숨어 사는 작은 새우.', category: 'fish' },
+  { id: 'goldfish', name: '금붕어', emoji: '🐡', description: '봄 연못에서 꼬리를 살랑이는 빨간 금붕어.', category: 'fish' },
+  { id: 'pale_chub', name: '피라미', emoji: '🐟', description: '맑은 강물을 재빠르게 헤엄치는 피라미.', category: 'fish' },
+  { id: 'mandarin_fish', name: '쏘가리', emoji: '🐆', description: '밤이 되면 강 바위 틈에서 나오는 무늬 물고기.', category: 'fish' },
+  { id: 'sweetfish', name: '은어', emoji: '🎐', description: '여름 강에서 은빛으로 반짝이는 은어.', category: 'fish' },
+  { id: 'smelt', name: '빙어', emoji: '🧊', description: '차가운 겨울 강을 좋아하는 투명한 빙어.', category: 'fish' },
+  { id: 'mackerel', name: '고등어', emoji: '🐟', description: '바다에서 떼 지어 다니는 줄무늬 고등어.', category: 'fish' },
+  { id: 'horse_mackerel', name: '전갱이', emoji: '🐠', description: '바닷가에서 자주 낚이는 반짝반짝 전갱이.', category: 'fish' },
+  { id: 'pufferfish', name: '복어', emoji: '🐡', description: '여름 밤 바다에서 볼을 동그랗게 부풀리는 복어.', category: 'fish' },
+  { id: 'squid', name: '오징어', emoji: '🦑', description: '밤바다 불빛을 따라 다가오는 오징어.', category: 'fish' },
+  { id: 'rainbow_fish', name: '무지개 물고기', emoji: '🌈', description: '비 오는 날 바다에서 아주 가끔 보이는 일곱 빛깔 물고기.', category: 'fish' },
+  // 업데이트 22-C: 마을 곤충 (나오는 때·곳은 bugs.ts). 잡으면 도감에 기록되고 가방에 들어간다
+  { id: 'yellow_butterfly', name: '노랑나비', emoji: '🦋', description: '봄날 꽃밭을 팔랑팔랑 날아다니는 노랑나비.', category: 'bug', sellable: true },
+  { id: 'ladybug', name: '무당벌레', emoji: '🐞', description: '동글동글 빨간 등에 까만 점이 콕콕.', category: 'bug', sellable: true },
+  { id: 'honeybee', name: '꿀벌', emoji: '🐝', description: '꽃밭을 부지런히 오가는 꿀벌. 살살 잡아 주세요.', category: 'bug', sellable: true },
+  { id: 'caterpillar', name: '애벌레', emoji: '🐛', description: '봄 풀밭을 꼬물꼬물 기어가는 초록 애벌레.', category: 'bug', sellable: true },
+  { id: 'cicada', name: '매미', emoji: '🪲', description: '여름 낮 나무에서 맴맴 노래하는 매미.', category: 'bug', sellable: true },
+  { id: 'rhino_beetle', name: '장수풍뎅이', emoji: '🪲', description: '여름 밤 나무에 나타나는 늠름한 장수풍뎅이.', category: 'bug', sellable: true },
+  { id: 'firefly', name: '반딧불이', emoji: '✨', description: '여름 밤 물가에서 반짝반짝 빛나는 반딧불이.', category: 'bug', sellable: true },
+  { id: 'dragonfly', name: '잠자리', emoji: '🪽', description: '가을 하늘 물가를 휙휙 나는 빨간 잠자리.', category: 'bug', sellable: true },
+  { id: 'cricket', name: '귀뚜라미', emoji: '🦗', description: '가을밤 풀밭에서 귀뚤귀뚤 노래하는 귀뚜라미.', category: 'bug', sellable: true },
+  { id: 'snow_moth', name: '눈꽃 나방', emoji: '❄️', description: '겨울에만 보이는 하얀 나방. 눈 오는 밤에 더 자주 나와요.', category: 'bug', sellable: true },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 

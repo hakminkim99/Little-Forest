@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { CHOP_SWINGS, JUMP_DURATION_MS, JUMP_HEIGHT, JUMP_LAND_SQUASH_MS, type Emote } from '@little-forest/shared';
+import { CHOP_SWINGS, JUMP_DURATION_MS, JUMP_HEIGHT, JUMP_LAND_SQUASH_MS, bobberDistanceFor, fishingWaterAt, type Emote } from '@little-forest/shared';
 import { AVATAR_MODELS, AVATAR_TAG_HEIGHT } from './avatarRegistry';
 import type { AvatarMotionRef, FurniturePose, ModelAppearance } from './types';
 import { NameTag } from './NameTag';
@@ -193,8 +193,13 @@ const ContactShadow = forwardRef<THREE.Mesh>(function ContactShadow(_, ref) {
 });
 
 /** 낚싯줄 + 찌. 캐릭터 기준 좌표 (정면 +z). 입질이 오면 찌가 톡톡 잠긴다. */
+const worldPos = new THREE.Vector3();
+
 function FishingLine({ bite }: { bite: boolean }) {
   const bobber = useRef<THREE.Group>(null);
+  const root = useRef<THREE.Group>(null);
+  /** 업데이트 22-C: 찌가 날아가는 거리 (바다는 모래 해변 너머 물 위까지). 처음 그릴 때 캐릭터 자리로 한 번 정한다 */
+  const reach = useRef(0);
   const line = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
@@ -210,10 +215,15 @@ function FishingLine({ bite }: { bite: boolean }) {
     const t = clock.elapsedTime;
     // 던진 직후 0.4초 동안 찌가 날아가는 느낌
     const k = Math.min(1, (performance.now() - start.current) / 400);
+    if (reach.current === 0 && root.current) {
+      root.current.getWorldPosition(worldPos);
+      reach.current = bobberDistanceFor(fishingWaterAt(worldPos.x, worldPos.z), worldPos.x, worldPos.z);
+    }
+    const extra = Math.max(0, (reach.current || 2.4) - 2.4);
     const dip = bite ? -0.12 + Math.sin(t * 18) * 0.06 : Math.sin(t * 2) * 0.02;
     const bx = 0.29;
-    const bz = 0.9 + 1.5 * k;
-    const by = 0.05 + dip + (1 - k) * Math.sin(k * Math.PI) * 0.8;
+    const bz = 0.9 + (1.5 + extra) * k;
+    const by = 0.05 + dip + (1 - k) * Math.sin(k * Math.PI) * (0.8 + extra * 0.25);
     if (bobber.current) bobber.current.position.set(bx, by, bz);
     const pos = line.attributes.position as THREE.BufferAttribute;
     pos.setXYZ(0, 0.29, 1.36, 1.5);
@@ -221,7 +231,7 @@ function FishingLine({ bite }: { bite: boolean }) {
     pos.needsUpdate = true;
   });
   return (
-    <group>
+    <group ref={root}>
       <primitive object={lineObj} />
       <group ref={bobber}>
         <mesh position-y={0.06}>
