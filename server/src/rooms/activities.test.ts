@@ -54,6 +54,9 @@ import { VillagerState } from './schema/VillageState';
 import { DEFAULT_TIMING } from './systems/activities';
 import { VillagerSystem } from './systems/villagerSystem';
 
+/** 연못에서 나올 수 있는 물고기 (업데이트 22-C: 계절에 따라 금붕어·개구리밥 새우도 나온다) */
+const POND_FISH_IDS: readonly string[] = FISH_DEFS.filter((f) => f.water === 'pond').map((f) => f.itemId);
+
 const BASE = 'http://localhost:2568';
 const GROW_MS = 500;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -324,7 +327,7 @@ describe('낚시', () => {
     const r = j.results[0];
     expect(r).toMatchObject({ kind: 'fish', ok: true });
     const fish = r.reward!.items[0].itemId;
-    expect(['minnow', 'crucian', 'koi']).toContain(fish);
+    expect(POND_FISH_IDS).toContain(fish);
     expect(r.newEntries).toEqual([fish]);
     await until(() => qty(j, fish) === 1);
     expect(await dbQty(m.userId, fish)).toBe(1);
@@ -366,7 +369,7 @@ describe('낚시', () => {
     await until(() => j.results.length === 2, 3000); // 기다리기만 하면 도망감
     expect(j.results[1].message).toContain('도망');
     await until(() => me(j).action === '');
-    const rows = await pg.query(`select 1 from public.inventory_items where user_id = $1 and item_id in ('minnow','crucian','koi')`, [m.userId]);
+    const rows = await pg.query(`select 1 from public.inventory_items where user_id = $1 and item_id = any($2::text[])`, [m.userId, POND_FISH_IDS]);
     expect(rows.rows).toHaveLength(0);
     await leaveAll(j);
   });

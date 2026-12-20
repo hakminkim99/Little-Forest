@@ -17,6 +17,7 @@ import {
   EVENT,
   EVENT_DAILY_POINT_MAX,
   FISHING,
+  FISH_DEFS,
   GATHER_SPOTS,
   MESSAGE,
   POND,
@@ -37,6 +38,9 @@ import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { withDb } from '../services';
 import { VillageRoom } from './VillageRoom';
 import { DEFAULT_TIMING } from './systems/activities';
+
+/** 연못에서 나올 수 있는 물고기 (업데이트 22-C: 계절에 따라 금붕어·개구리밥 새우도 나온다) */
+const POND_FISH_IDS: readonly string[] = FISH_DEFS.filter((f) => f.water === 'pond').map((f) => f.itemId);
 
 const BASE = 'http://localhost:2568';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -208,7 +212,7 @@ describe('주말 낚시 대회', () => {
     await fishOnce(a);
     await until(() => lastState(a)?.points === 1);
     expect(lastState(a)).toMatchObject({ points: 1, dayPoints: 1 });
-    expect(['minnow', 'crucian', 'koi']).toContain(a.activity[0]!.reward!.items[0]!.itemId);
+    expect(POND_FISH_IDS).toContain(a.activity[0]!.reward!.items[0]!.itemId);
     await sleep(150);
     expect(b.states.length).toBe(bStates); // 다른 사람에게는 가지 않는다
   });
