@@ -1,11 +1,12 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ADVENTURE, ADVENTURE_BOSS_ARENA_RADIUS, ADVENTURE_BOSS_HOME, ADVENTURE_FIELD, ADVENTURE_PROPS, ADVENTURE_ZONES, adventureZoneAt, type AdventureProp } from '@little-forest/shared';
+import { ADVENTURE, ADVENTURE_BOSS_ARENA_RADIUS, ADVENTURE_BOSS_HOME, ADVENTURE_PORTAL, ADVENTURE_FIELD, ADVENTURE_PROPS, ADVENTURE_ZONES, adventureZoneAt, type AdventureProp } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { StaticMerge } from '../StaticMerge';
 import { localPose } from '../../interaction/interactables';
+import { Portal } from '../cave/Portal';
 
 /**
  * 모험의 숲 (업데이트 8-3A). 크기·나무·바위·출구 자리는 shared/world/adventure.ts 가 정하고(서버 충돌과 같은 값),
@@ -36,6 +37,8 @@ export const AdventureForest = memo(function AdventureForest() {
         <MeadowFlowers />
         <BossClearing />
       </StaticMerge>
+      {/* 업데이트 23-C: 수정 동굴로 가는 포탈 (깊은 숲 끝 왼쪽) */}
+      <Portal x={ADVENTURE_PORTAL.x} z={ADVENTURE_PORTAL.z} rotY={0} />
     </group>
   );
 });

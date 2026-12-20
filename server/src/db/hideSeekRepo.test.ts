@@ -119,7 +119,7 @@ describe('특별 칭호 (도감과 별개)', () => {
   it('collection_rewards 의 자리 표시 행은 일반 도감으로는 받을 수 없고, 도감 보상 9개 목록은 그대로다', async () => {
     const rows = (await pg.query<{ reward_id: string; need_count: number }>(`select reward_id, need_count from public.collection_rewards where reward_id = 'hide_seek_dreamer'`)).rows;
     expect(rows).toEqual([{ reward_id: 'hide_seek_dreamer', need_count: 999 }]);
-    expect(SPECIAL_TITLES.map((t) => t.id)).toEqual(['hide_seek_dreamer']);
+    expect(SPECIAL_TITLES.map((t) => t.id)).toEqual(['hide_seek_dreamer', 'cave_conqueror']);
     expect(COLLECTION_REWARDS.map((r) => r.id)).not.toContain('hide_seek_dreamer');
     const u = await newPlayer();
     await pg.query(`insert into public.collection_entries (user_id, item_id) select $1, item_id from public.collection_reward_items where reward_id = 'forest_legend'`, [u]);

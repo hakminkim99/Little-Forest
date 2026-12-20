@@ -110,6 +110,16 @@ export const ADVENTURE_EXTRA_MONSTER_HOMES: readonly { x: number; z: number }[] 
 export const ADVENTURE_BOSS_HOME = { x: 15, z: -27.5 } as const;
 export const ADVENTURE_BOSS_ARENA_RADIUS = 4;
 
+/**
+ * 업데이트 23-C: 수정 동굴(world/crystalCave.ts)로 가는 포탈 — 깊은 숲 끝 왼쪽 (보스 공터 반대편).
+ * 둘레 ADVENTURE_PORTAL_CLEAR_RADIUS 안의 나무·바위는 보스 공터처럼 빼기만 한다 (다른 물체 id·자리는 그대로).
+ * 포탈 자체는 부딪히지 않는 빛 고리다 (안에 서서 E).
+ */
+export const ADVENTURE_PORTAL = { x: -15, z: -28 } as const;
+export const ADVENTURE_PORTAL_CLEAR_RADIUS = 2.6;
+/** 포탈 앞으로 판단하는 거리 */
+export const ADVENTURE_PORTAL_RANGE = 1.6;
+
 /** 몬스터가 사는 모든 자리 (예전 자리 + 늘린 자리) */
 export const ADVENTURE_ALL_MONSTER_HOMES: readonly { x: number; z: number }[] = [...ADVENTURE_MONSTER_HOMES, ...ADVENTURE_EXTRA_MONSTER_HOMES];
 
@@ -166,7 +176,15 @@ function inBossArena(p: AdventureProp): boolean {
   return Math.hypot(p.x - ADVENTURE_BOSS_HOME.x, p.z - ADVENTURE_BOSS_HOME.z) < ADVENTURE_BOSS_ARENA_RADIUS + p.r;
 }
 
-export const ADVENTURE_PROPS: readonly AdventureProp[] = buildProps().filter((p) => !inBossArena(p));
+/** 업데이트 23-C: 포탈 둘레 물체도 빼기만 한다 */
+function inPortalClearing(p: AdventureProp): boolean {
+  return Math.hypot(p.x - ADVENTURE_PORTAL.x, p.z - ADVENTURE_PORTAL.z) < ADVENTURE_PORTAL_CLEAR_RADIUS + p.r;
+}
+
+/** 업데이트 23-C 이전 물체 목록 (포탈 둘레를 빼기 전 — 테스트용: 남은 물체의 id·자리가 그대로인지) */
+export const ADVENTURE_PROPS_BEFORE_PORTAL: readonly AdventureProp[] = buildProps().filter((p) => !inBossArena(p));
+
+export const ADVENTURE_PROPS: readonly AdventureProp[] = ADVENTURE_PROPS_BEFORE_PORTAL.filter((p) => !inPortalClearing(p));
 
 export interface AdventureFieldDef {
   id: string;
@@ -285,4 +303,23 @@ export function isAtAdventureGate(x: number, z: number, range = ADVENTURE_DOOR_R
   const local = worldToLocal(ADVENTURE_GATE.x, ADVENTURE_GATE.z, ADVENTURE_GATE.rotY, x, z);
   if (local.z < -PLAYER_RADIUS) return false;
   return Math.hypot(local.x, local.z) <= range;
+}
+
+// ───────────── 업데이트 23-C: 수정 동굴 포탈 (월드 좌표) ─────────────
+
+/** 포탈 가운데 (월드 좌표) */
+export function adventurePortalPoint(): Vec2 {
+  return { x: ADVENTURE_ORIGIN.x + ADVENTURE_PORTAL.x, z: ADVENTURE_ORIGIN.z + ADVENTURE_PORTAL.z };
+}
+
+/** (x, z)가 포탈 앞(안)인지 */
+export function isAtAdventurePortal(x: number, z: number, range = ADVENTURE_PORTAL_RANGE): boolean {
+  const p = adventurePortalPoint();
+  return Math.hypot(x - p.x, z - p.z) <= range;
+}
+
+/** 동굴에서 돌아왔을 때 서는 자리: 포탈 바로 앞 (숲 입구 쪽 = +z 를 바라봄) */
+export function adventurePortalReturnPose(): { x: number; z: number; rotY: number } {
+  const p = adventurePortalPoint();
+  return { x: p.x, z: p.z + 2.2, rotY: 0 };
 }

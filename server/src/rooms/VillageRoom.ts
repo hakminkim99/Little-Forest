@@ -21,7 +21,7 @@ import { Room, ServerError, ErrorCode, matchMaker, validate, type AuthContext, t
 import { StateView } from '@colyseus/schema';
 import { z } from 'zod';
 import {
-  BOSS_KIND,
+  BOSS_KINDS,
   bossDayKey,
   CLOSE_CODES,
   EMOTE_COOLDOWN_MS,
@@ -78,6 +78,8 @@ import {
   MINE_SPACE,
   ADVENTURE_SPACE,
   isAdventureSpace,
+  CAVE_SPACE,
+  isCaveSpace,
   villageOnlyReason,
   isDecorationId,
   isVillagePosition,
@@ -933,6 +935,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     [MESSAGE.EXIT_ADVENTURE]: validate(EmptySchema, (client: Client) => {
       this.handleAdventure(client, 'exit');
     }),
+    // 업데이트 23-C: 수정 동굴 (숲 포탈 ↔ 동굴 출구)
+    [MESSAGE.ENTER_CAVE]: validate(EmptySchema, (client: Client) => {
+      this.handleCave(client, 'enter');
+    }),
+    [MESSAGE.EXIT_CAVE]: validate(EmptySchema, (client: Client) => {
+      this.handleCave(client, 'exit');
+    }),
     // ── 업데이트 4단계: 가구 앉기·눕기·일어나기 (자리·위치·방향은 서버가 공용 가구 데이터로 정한다) ──
     [MESSAGE.USE_FURNITURE]: validate(UseFurnitureSchema, (client: Client, { furnitureId, spot }) => {
       this.handleUseFurniture(client, furnitureId, spot);
@@ -1025,19 +1034,28 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         if (player.emote) this.setEmote(sessionId, '');
       },
       setTimeout: (fn, ms) => this.clock.setTimeout(fn, ms),
+      titleGranted: (userId) => {
+        if (this.collection) void this.collection.sendState(userId);
+      },
     });
     this.monsters.onAttack = (monsterId, sessionId) => this.combat.monsterAttack(monsterId, sessionId);
     // 업데이트 17: 보스 땅 쿵 + 오늘 이미 잡혔는지 (서버가 다시 켜져도 같은 날 다시 나오지 않게)
     this.monsters.onSlamStart = (monsterId, x, z) => this.combat.bossSlamStart(monsterId, x, z);
     this.monsters.onSlamHit = (monsterId, x, z) => this.combat.bossSlam(monsterId, x, z);
+    // 업데이트 23-C: 수정 골렘왕의 수정 비
+    this.monsters.onRainStart = (monsterId, circles, windupMs) => this.combat.bossRainStart(monsterId, circles, windupMs);
+    this.monsters.onRainHit = (monsterId, circles) => this.combat.bossRain(monsterId, circles);
     if (VillageRoom.monsterRepo) {
       const checkedAt = Date.now();
-      VillageRoom.monsterRepo
-        .bossDefeated(this.villageId, bossDayKey(checkedAt), BOSS_KIND)
-        .then((defeated) => {
-          if (defeated && bossDayKey(Date.now()) === bossDayKey(checkedAt)) this.monsters.markBossDefeated(Date.now());
-        })
-        .catch((e) => console.error('[boss] 오늘 잡혔는지 확인 실패', e));
+      // 업데이트 23-C: 보스마다 따로 확인 (고목왕·수정 골렘왕)
+      for (const kind of BOSS_KINDS) {
+        VillageRoom.monsterRepo
+          .bossDefeated(this.villageId, bossDayKey(checkedAt), kind)
+          .then((defeated) => {
+            if (defeated && bossDayKey(Date.now()) === bossDayKey(checkedAt)) this.monsters.markBossDefeated(Date.now(), kind);
+          })
+          .catch((e) => console.error(`[boss] 오늘 잡혔는지 확인 실패 (${kind})`, e));
+      }
     }
     if (!VillageRoom.activityRepo) throw new Error('activityRepo 가 설정되지 않았어요.');
     this.activities = new Activities({
@@ -1324,7 +1342,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       // 주민은 사람을 밀지 않는다: 사람 앞에서는 멈춘다
       this.hide.step(ctx.dt);
       this.villagers.step(ctx.dt, Date.now(), peopleInVillage);
-      this.monsters.step(ctx.dt, Date.now(), this.connectedIn(ADVENTURE_SPACE));
+      // 업데이트 23-C: 모험의 숲·수정 동굴 (몬스터는 자기 공간에 사람이 있을 때만 움직인다)
+      this.monsters.step(ctx.dt, Date.now(), [...this.connectedIn(ADVENTURE_SPACE), ...this.connectedIn(CAVE_SPACE)]);
       this.combat.step();
       // 채집 장소: 다시 나타날 시각이 지난 곳을 되돌린다 (장소마다 타이머를 만들지 않는다)
       this.activities.stepWorld();
@@ -1365,7 +1384,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     const takenOver = this.takeOverExisting(userId);
     // 광산(업데이트 3-A)·모험의 숲(업데이트 8-3A)도 집처럼 이어받는다
     const space =
-      takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space) || isAdventureSpace(takenOver.space) || isHideSeekSpace(takenOver.space)) ? takenOver.space : '';
+      takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space) || isAdventureSpace(takenOver.space) || isCaveSpace(takenOver.space) || isHideSeekSpace(takenOver.space)) ? takenOver.space : '';
     // 새로 들어올 때는 저장된 "마을" 위치에서만 시작한다 (마을 밖 좌표 = 실내 좌표 등은 쓰지 않음)
     const saved = entered.position && isVillagePosition(entered.position.x, entered.position.z) ? entered.position : null;
     let start = takenOver && (space || isVillagePosition(takenOver.x, takenOver.z)) ? takenOver : saved ?? this.freeSpawnPoint();
@@ -1599,10 +1618,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   }
 
   /** 이 공간에 있는 연결된 사람들의 위치 (몬스터가 쫓을 대상 — 업데이트 8-3A). 기절한 사람은 빼고 (8-3B) */
-  private connectedIn(space: string): { x: number; z: number; id: string }[] {
-    const out: { x: number; z: number; id: string }[] = [];
+  private connectedIn(space: string): { x: number; z: number; id: string; space: string }[] {
+    const out: { x: number; z: number; id: string; space: string }[] = [];
     this.state.players.forEach((p, sessionId) => {
-      if (p.connected && p.space === space && p.hp > 0) out.push({ x: p.x, z: p.z, id: sessionId });
+      if (p.connected && p.space === space && p.hp > 0) out.push({ x: p.x, z: p.z, id: sessionId, space });
     });
     return out;
   }
@@ -1934,6 +1953,28 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.refreshViews();
     client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
     console.log(`[village ${this.villageId}] ${player.name}: ${result.space ? '모험의 숲에 들어감' : '모험의 숲에서 마을로 나옴'}`);
+  }
+
+  /** 업데이트 23-C: 수정 동굴 들어가기(숲 포탈)·나가기(숲 포탈 앞으로). 모험의 숲과 같은 정리 */
+  private handleCave(client: Client, kind: 'enter' | 'exit') {
+    const player = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    const result: { ok: true; space: string } | { ok: false; reason: string } =
+      player && player.hp <= 0
+        ? { ok: false, reason: '어질어질… 잠깐 쉬었다가 움직여요. 💫' }
+        : kind === 'enter'
+        ? this.houses.enterCave(player, now, this.jumps.isAirborne(client.sessionId, now), this.playersIn(CAVE_SPACE, player))
+        : this.houses.exitCave(player, now);
+    if (!result.ok || !player) {
+      const reason = result.ok ? '플레이어를 찾을 수 없어요.' : result.reason;
+      client.send(EVENT.SPACE_RESULT, { ok: false, space: player?.space ?? '', reason } satisfies SpaceResultEvent);
+      return;
+    }
+    this.movement.resetQueue(client.sessionId);
+    if (player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(client.sessionId, '');
+    this.refreshViews();
+    client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
+    console.log(`[village ${this.villageId}] ${player.name}: ${kind === 'enter' ? '수정 동굴에 들어감' : '수정 동굴에서 숲으로 나옴'}`);
   }
 
   /**

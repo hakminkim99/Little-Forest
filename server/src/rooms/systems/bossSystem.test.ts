@@ -14,6 +14,10 @@ import {
   MONSTERS,
   bossDayKey,
   nextBossAt,
+  BOSSES,
+  CAVE_SPACE,
+  CAVE_TITLE_MESSAGE,
+  bossRewardFor,
   type MonsterKind,
   type Reward,
   type Vec2,
@@ -34,14 +38,16 @@ function setup(opts: { already?: Set<string> } = {}) {
   monsters.init(clock.t);
   const players = new Map<string, PlayerState>();
   const sent: { to: string; type: string; payload: any }[] = [];
-  const bossGrants: { userId: string; day: string; kind: MonsterKind; reward: Reward; together: boolean }[] = [];
+  const bossGrants: { userId: string; day: string; kind: MonsterKind; reward: Reward; together: boolean; title?: string | null }[] = [];
+  const titled: string[] = [];
   const slams: { phase: 'start' | 'hit'; x: number; z: number }[] = [];
   const repo = {
     grantReward: async () => ({ ok: true as const, newEntries: [], progress: { currency: 0, inventory: [] } as never }),
-    grantBossReward: async (userId: string, _v: string, day: string, kind: MonsterKind, reward: Reward, together: boolean) => {
+    grantBossReward: async (userId: string, _v: string, day: string, kind: MonsterKind, reward: Reward, together: boolean, _e?: string, title?: string | null) => {
       if (opts.already?.has(userId)) return { ok: true as const, already: true, newEntries: [], progress: { currency: 0, inventory: [] } as never };
-      bossGrants.push({ userId, day, kind, reward, together });
-      return { ok: true as const, newEntries: [], progress: { currency: 0, inventory: [] } as never };
+      bossGrants.push({ userId, day, kind, reward, together, title });
+      // 업데이트 23-C: 처음 받는 칭호면 DB 가 title 을 돌려준다
+      return { ok: true as const, newEntries: [], progress: { currency: 0, inventory: [] } as never, ...(title ? { title } : {}) };
     },
   } as unknown as MonsterRepo;
   const combat = new CombatSystem({
@@ -60,6 +66,7 @@ function setup(opts: { already?: Set<string> } = {}) {
     revive: () => undefined,
     fainted: () => undefined,
     setTimeout: () => undefined,
+    titleGranted: (userId) => titled.push(userId),
   });
   monsters.onAttack = (m, s) => combat.monsterAttack(m, s);
   monsters.onSlamStart = (m, x, z) => {
@@ -91,7 +98,17 @@ function setup(opts: { already?: Set<string> } = {}) {
     players.set(id, p);
     return p;
   };
-  const prey = (): MonsterPrey[] => [...players].filter(([, p]) => p.hp > 0).map(([id, p]) => ({ id, x: p.x, z: p.z }));
+  // 업데이트 23-C: 수정 비
+  const rains: { phase: 'start' | 'hit'; count: number }[] = [];
+  monsters.onRainStart = (m, circles, windup) => {
+    rains.push({ phase: 'start', count: circles.length });
+    combat.bossRainStart(m, circles, windup);
+  };
+  monsters.onRainHit = (m, circles) => {
+    rains.push({ phase: 'hit', count: circles.length });
+    combat.bossRain(m, circles);
+  };
+  const prey = (): MonsterPrey[] => [...players].filter(([, p]) => p.hp > 0).map(([id, p]) => ({ id, x: p.x, z: p.z, space: p.space }));
   const run = (seconds: number, who: () => readonly MonsterPrey[] = prey) => {
     const n = Math.round(seconds / DT);
     for (let i = 0; i < n; i++) {
@@ -100,7 +117,7 @@ function setup(opts: { already?: Set<string> } = {}) {
     }
   };
   const boss = () => map.get(BOSS_ID)!;
-  return { clock, map, monsters, combat, players, sent, bossGrants, slams, add, run, boss };
+  return { clock, map, monsters, combat, players, sent, bossGrants, slams, rains, titled, add, run, boss };
 }
 
 const near = (d: number): Vec2 => ({ x: BOSS_SPAWN.x, z: BOSS_SPAWN.z + d });
@@ -219,5 +236,89 @@ describe('보스 숲지기 고목왕 (업데이트 17)', () => {
     expect(s.bossGrants).toHaveLength(1);
     expect(s.bossGrants[0].together).toBe(false);
     expect(s.bossGrants[0].reward.currency).toBe(150);
+  });
+});
+
+describe('업데이트 23-C: 수정 골렘왕 (동굴 보스)', () => {
+  const KING = BOSSES.crystalking;
+  const inCave = (t: ReturnType<typeof setup>, id: string, dx: number, dz: number) => {
+    const p = t.add(id, KING.spawn.x + dx, KING.spawn.z + dz);
+    p.space = CAVE_SPACE;
+    p.maxHp = p.hp = 5000;
+    return p;
+  };
+
+  it('동굴 사람만 동굴 몬스터를 깨우고, 숲 몬스터는 그대로 (공간마다 따로 생각한다)', () => {
+    const t = setup();
+    inCave(t, 'a', 0, 2.5);
+    const forest = [...t.map.values()].filter((m) => !m.id.startsWith('cave-') && m.id !== KING.id).map((m) => `${m.x},${m.z}`);
+    t.run(3);
+    expect(t.map.get(KING.id)!.state).not.toBe('idle');
+    expect([...t.map.values()].filter((m) => !m.id.startsWith('cave-') && m.id !== KING.id).map((m) => `${m.x},${m.z}`)).toEqual(forest);
+    expect(t.boss().state).toBe('idle');
+  });
+
+  it('땅 울림과 수정 비를 번갈아 쓴다: 수정 비는 원 여러 개 → windup 뒤 원 안 사람만 다친다', () => {
+    const t = setup();
+    const a = inCave(t, 'a', 0, 2.5);
+    const far = inCave(t, 'far', 12, 0); // 보스 방 밖 (돌아가는 거리 밖 — 수정 비 원이 생기지 않는다)
+    const rules = KING.rules;
+    t.run(rules.slam.firstDelayMs / 1000 + rules.slam.windupMs / 1000 + 0.5);
+    expect(t.slams.filter((s) => s.phase === 'hit')).toHaveLength(1);
+    expect(t.rains).toHaveLength(0);
+    t.run(rules.slam.everyMs / 1000 + 0.3);
+    expect(t.rains.filter((r) => r.phase === 'start')).toHaveLength(1);
+    expect(t.rains[0]!.count).toBe(rules.rain!.count);
+    const warn = t.sent.find((m) => m.type === EVENT.BOSS_SLAM && m.payload.circles);
+    expect(warn?.payload.circles).toHaveLength(rules.rain!.count);
+    expect(warn?.payload.windupMs).toBe(rules.rain!.windupMs);
+    // 숲 사람에게는 가지 않는다 (동굴 사람에게만)
+    expect(t.sent.filter((m) => m.type === EVENT.BOSS_SLAM).every((m) => t.players.get(m.to)?.space === CAVE_SPACE)).toBe(true);
+    // 준비하는 동안 원 안에 그대로 서 있는 사람(a)을 원 하나가 덮는다
+    const circles = warn!.payload.circles as { x: number; z: number; radius: number }[];
+    expect(circles.some((c) => Math.hypot(a.x - c.x, a.z - c.z) <= c.radius)).toBe(true);
+    const hpBefore = a.hp;
+    t.run(rules.rain!.windupMs / 1000 + 0.2);
+    expect(t.rains.filter((r) => r.phase === 'hit')).toHaveLength(1);
+    // (같은 알림이 동굴 사람 모두에게 가므로 a 가 받은 것만 센다)
+    const rainHurts = t.sent.filter((m) => m.to === 'a' && m.type === EVENT.PLAYER_HURT && m.payload.monsterId === KING.id && m.payload.damage === rules.rain!.damage);
+    expect(rainHurts.filter((m) => m.payload.sessionId === 'a')).toHaveLength(1);
+    expect(rainHurts.some((m) => m.payload.sessionId === 'far')).toBe(false);
+    expect(a.hp).toBeLessThan(hpBefore);
+    // 그다음은 다시 땅 울림
+    t.run(rules.slam.everyMs / 1000 + rules.slam.windupMs / 1000 + 0.3);
+    expect(t.slams.filter((s) => s.phase === 'hit')).toHaveLength(2);
+    void far;
+  });
+
+  it('골렘왕이 잡혀도 고목왕은 깨어 있다 (보스마다 따로)', () => {
+    const t = setup();
+    t.monsters.markBossDefeated(t.clock.t, 'crystalking');
+    expect(t.monsters.bossAlive('crystalking')).toBe(false);
+    expect(t.monsters.bossAlive()).toBe(true);
+    expect(t.map.get(KING.id)!.state).toBe('dead');
+  });
+
+  it('잡으면 골렘왕 보상(칭호 id 포함)을 저장하고, 처음 칭호면 안내 + 이름표 새로고침', async () => {
+    const t = setup();
+    const a = inCave(t, 'a', 0, 1.6);
+    const b = inCave(t, 'b', 0, -1.6);
+    const conn = (id: string) => ({ sessionId: id, send: (type: string, payload: unknown) => t.sent.push({ to: id, type, payload }) }) as unknown as Client;
+    t.map.get(KING.id)!.hp = 1000;
+    b.rotY = 0;
+    t.combat.use(conn('b'), b, 'attack');
+    t.map.get(KING.id)!.hp = 1;
+    a.rotY = Math.PI;
+    t.combat.use(conn('a'), a, 'attack');
+    await t.combat.settled();
+    expect(t.bossGrants).toHaveLength(2);
+    const grant = t.bossGrants[0]!;
+    expect(grant).toMatchObject({ kind: 'crystalking', together: true, title: 'cave_conqueror', day: bossDayKey(t.clock.t) });
+    expect(grant.reward).toEqual(bossRewardFor('crystalking', true, () => 0.5));
+    const notices = t.sent.filter((m) => m.type === EVENT.BOSS_NOTICE).map((m) => m.payload.message);
+    expect(notices).toContain(CAVE_TITLE_MESSAGE);
+    expect(t.titled.sort()).toEqual(['u-a', 'u-b']);
+    const rewardMsg = t.sent.find((m) => m.type === EVENT.MONSTER_REWARD)!.payload;
+    expect(rewardMsg).toMatchObject({ kind: 'crystalking', acorns: 400 });
   });
 });

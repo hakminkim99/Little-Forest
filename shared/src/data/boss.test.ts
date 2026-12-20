@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { circleOverlapsCollider } from '../world/colliders';
-import { ADVENTURE, ADVENTURE_ALL_MONSTER_HOMES, ADVENTURE_BOSS_ARENA_RADIUS, ADVENTURE_BOSS_HOME, ADVENTURE_ORIGIN, ADVENTURE_PROPS, adventureZoneAt } from '../world/adventure';
+import { ADVENTURE, ADVENTURE_ALL_MONSTER_HOMES, ADVENTURE_BOSS_ARENA_RADIUS, ADVENTURE_BOSS_HOME, ADVENTURE_ORIGIN, ADVENTURE_PROPS, ADVENTURE_PROPS_BEFORE_PORTAL, adventureZoneAt } from '../world/adventure';
 import {
   BOSS_ALREADY_MESSAGE,
   BOSS_ID,
@@ -15,14 +15,14 @@ import {
   bossRewardMessage,
   nextBossAt,
 } from './boss';
-import { MONSTERS, MONSTER_KINDS, MONSTER_SPAWNS } from './monsters';
+import { FOREST_MONSTER_KINDS, MONSTERS, MONSTER_KINDS, MONSTER_SPAWNS } from './monsters';
 import { isCollectibleId } from './items';
 
 describe('보스 숲지기 고목왕 (업데이트 17)', () => {
   it('강한 몬스터보다 한 단계 위 (체력·공격력·보상 모두 더 크다)', () => {
     const boss = MONSTERS[BOSS_KIND];
     expect(boss.boss).toBe(true);
-    const strong = MONSTER_KINDS.filter((k) => MONSTERS[k].strong && !MONSTERS[k].boss);
+    const strong = FOREST_MONSTER_KINDS.filter((k) => MONSTERS[k].strong && !MONSTERS[k].boss);
     expect(strong.sort()).toEqual(['acornknight', 'mossgiant']);
     for (const k of strong) {
       expect(boss.hp).toBeGreaterThanOrEqual(MONSTERS[k].hp * 3);
@@ -49,9 +49,9 @@ describe('보스 숲지기 고목왕 (업데이트 17)', () => {
   });
 
   it('보스 공터 때문에 다른 나무·바위 id 와 자리는 바뀌지 않는다 (빼기만 했다)', () => {
-    // 업데이트 15 까지의 나무 수는 96, 공터에서 4 그루를 뺐다
-    expect(ADVENTURE_PROPS).toHaveLength(92);
-    const ids = new Set(ADVENTURE_PROPS.map((p) => p.id));
+    // 업데이트 15 까지의 나무 수는 96, 공터에서 4 그루를 뺐다 (업데이트 23-C 포탈 전 목록)
+    expect(ADVENTURE_PROPS_BEFORE_PORTAL).toHaveLength(92);
+    const ids = new Set(ADVENTURE_PROPS_BEFORE_PORTAL.map((p) => p.id));
     expect(ids.size).toBe(92);
     // 다른 곳 나무(번호가 공터 나무보다 뒤인 것 포함)는 id 그대로
     expect(ids.has('adv-pine-95')).toBe(true);

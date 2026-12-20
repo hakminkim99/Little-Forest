@@ -5699,3 +5699,33 @@ div.quest-tracker {
   align-self: flex-start;
   margin: 4px 0;
 }
+
+/* 업데이트 23-C: 수정 동굴 포탈 확인창 */
+.cave-portal {
+  position: fixed;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  width: min(92vw, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 31;
+  border-color: #c8b8ff;
+}
+.cave-portal-title {
+  font-weight: 700;
+}
+.cave-portal-warning,
+.cave-portal-advice {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.cave-portal-advice {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+.cave-portal-actions {
+  display: flex;
+  gap: 8px;
+}

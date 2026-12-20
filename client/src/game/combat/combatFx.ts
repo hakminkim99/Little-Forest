@@ -98,9 +98,20 @@ export const slams: Slam[] = [];
 /** 쿵 뒤 원이 번쩍하고 사라지는 시간 */
 export const SLAM_FADE_MS = 400;
 
+/** 업데이트 23-C: 한 번에 보일 수 있는 경고 원 (수정 비 원 여러 개 + 땅 울림) */
+export const SLAM_MAX = 8;
+
 export function receiveSlam(event: BossSlamEvent, now: number): void {
+  // 업데이트 23-C: 수정 비 — 작은 원 여러 개, 떨어질 때 "와르르!"
+  if (event.circles && event.circles.length > 0) {
+    for (const c of event.circles) slams.push({ x: c.x, z: c.z, radius: c.radius, at: now, windupMs: event.windupMs });
+    if (slams.length > SLAM_MAX) slams.splice(0, slams.length - SLAM_MAX);
+    const first = event.circles[0]!;
+    setTimeout(() => pushPopup('poof', '와르르!', first.x, 0.8, first.z, performance.now()), event.windupMs);
+    return;
+  }
   slams.push({ x: event.x, z: event.z, radius: event.radius, at: now, windupMs: event.windupMs });
-  if (slams.length > 4) slams.splice(0, slams.length - 4);
+  if (slams.length > SLAM_MAX) slams.splice(0, slams.length - SLAM_MAX);
   setTimeout(() => pushPopup('poof', '쿵!', event.x, 0.8, event.z, performance.now()), event.windupMs);
 }
 

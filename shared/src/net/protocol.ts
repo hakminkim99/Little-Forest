@@ -260,6 +260,9 @@ export const MESSAGE = {
   /** 업데이트 8-3A: 모험의 숲에 들어가기 / 마을로 나가기 (내용 없음 — 입구·출구 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
   ENTER_ADVENTURE: 'enterAdventure',
   EXIT_ADVENTURE: 'exitAdventure',
+  /** 업데이트 23-C: 모험의 숲 포탈로 수정 동굴에 들어가기 / 동굴에서 숲 포탈 앞으로 나가기 (내용 없음 — 포탈 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
+  ENTER_CAVE: 'enterCave',
+  EXIT_CAVE: 'exitCave',
   /** 점프 요청 (내용 없음 — 높이·시간은 서버·공용 상수로 정한다) */
   JUMP: 'jump',
   /** 집에 들어가기 (EnterHouseMessage) */
@@ -969,6 +972,8 @@ export interface BossSlamEvent {
   z: number;
   radius: number;
   windupMs: number;
+  /** 업데이트 23-C: 수정 비 — 원이 여러 개면 여기에 (있으면 x·z·radius 는 첫 원과 같다) */
+  circles?: { x: number; z: number; radius: number }[];
 }
 
 /** S→C 보스 안내 */

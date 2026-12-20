@@ -13,6 +13,8 @@ import { LowPolyMaterial } from '../theme/materials';
  *  - 공격 몸짓(attackAt 부터 0.4초): 앞으로 콩! 박치기
  *  - 강한 몬스터: 도토리 기사(창과 나뭇잎 방패, 씩씩한 걸음), 이끼 거인(크고 느릿느릿 쿵쿵)
  *  - 업데이트 17 보스: 숲지기 고목왕 (커다란 고목 그루터기, 나뭇잎 왕관, 이끼 수염, 흔들흔들)
+ *  - 업데이트 23-C 수정 동굴: 수정달팽이(느릿 미끄럼), 반딧박쥐(둥실 파닥), 푸른버섯골렘(쿵쿵), 수정거북(느릿느릿),
+ *    보스 수정 골렘왕 (수정 덩어리 몸 + 수정 왕관, 흔들흔들)
  */
 export interface MonsterAnim {
   /** 걷는 빠르기 (유닛/초, 화면 기준) */
@@ -38,6 +40,8 @@ export function MonsterModel({ kind, anim, seed }: { kind: MonsterKind; anim: Mu
   const cap = useRef<THREE.Group>(null);
   const legL = useRef<THREE.Object3D>(null);
   const legR = useRef<THREE.Object3D>(null);
+  const wingL = useRef<THREE.Object3D>(null);
+  const wingR = useRef<THREE.Object3D>(null);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime + seed * 0.37;
@@ -52,11 +56,20 @@ export function MonsterModel({ kind, anim, seed }: { kind: MonsterKind; anim: Mu
         b.position.y = hop;
         const squash = 1 + Math.sin(t * 3) * 0.04 - (hop < 0.03 ? 0.08 * walk : 0);
         b.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
-      } else if (kind === 'elderoak') {
+      } else if (kind === 'glowbat') {
+        // 반딧박쥐: 늘 공중에 둥실, 걸을 때 조금 더 출렁
+        b.position.y = 0.55 + Math.sin(t * 3) * 0.1 + Math.sin(t * 9) * 0.03 * walk;
+        b.rotation.z = Math.sin(t * 2.2) * 0.08;
+      } else if (kind === 'crystalsnail' || kind === 'crystalturtle') {
+        // 느릿느릿: 앞뒤로 살짝 늘어났다 줄었다 (미끄러지듯)
+        const s = 1 + Math.sin(t * (kind === 'crystalsnail' ? 5 : 3)) * 0.05 * (0.3 + walk);
+        b.scale.set(1, 1 / s, s);
+        b.position.y = 0;
+      } else if (kind === 'elderoak' || kind === 'crystalking') {
         // 고목왕: 아주 느리게 좌우로 흔들흔들, 걸을 때 쿵쿵 들썩
         b.rotation.z = Math.sin(t * 2) * 0.06 * walk + Math.sin(t * 0.9) * 0.02;
         b.position.y = Math.abs(Math.sin(t * 2)) * 0.09 * walk;
-      } else if (kind === 'mossgiant') {
+      } else if (kind === 'mossgiant' || kind === 'bluegolem') {
         // 쿵쿵: 느리게 좌우로 기우뚱, 걸을 때 살짝 들썩
         b.rotation.z = Math.sin(t * 2.6) * 0.08 * walk + Math.sin(t * 1.2) * 0.015;
         b.position.y = Math.abs(Math.sin(t * 2.6)) * 0.07 * walk;
@@ -77,6 +90,12 @@ export function MonsterModel({ kind, anim, seed }: { kind: MonsterKind; anim: Mu
       const swing = Math.sin(t * 10) * 0.5 * walk;
       legL.current.rotation.x = swing;
       legR.current.rotation.x = -swing;
+    }
+    if (wingL.current && wingR.current) {
+      // 반딧박쥐 날개 파닥파닥
+      const flap = Math.sin(t * 16) * 0.7;
+      wingL.current.rotation.z = flap;
+      wingR.current.rotation.z = -flap;
     }
     if (brows.current) brows.current.visible = a.angry;
     if (cap.current) {
@@ -102,13 +121,31 @@ export function MonsterModel({ kind, anim, seed }: { kind: MonsterKind; anim: Mu
         {kind === 'acornknight' && <AcornKnight browsRef={brows} legL={legL} legR={legR} />}
         {kind === 'mossgiant' && <MossGiant browsRef={brows} />}
         {kind === 'elderoak' && <ElderOak browsRef={brows} />}
+        {kind === 'crystalsnail' && <CrystalSnail browsRef={brows} />}
+        {kind === 'glowbat' && <GlowBat browsRef={brows} wingL={wingL} wingR={wingR} />}
+        {kind === 'bluegolem' && <BlueGolem browsRef={brows} capRef={cap} />}
+        {kind === 'crystalturtle' && <CrystalTurtle browsRef={brows} />}
+        {kind === 'crystalking' && <CrystalKing browsRef={brows} />}
       </group>
     </group>
   );
 }
 
 /** 바닥 그림자 반지름 (몸 크기) */
-const SHADOW_R: Record<MonsterKind, number> = { jelly: 0.42, thornbean: 0.42, shroomkin: 0.42, pebblem: 0.55, acornknight: 0.6, mossgiant: 0.85, elderoak: 1.35 };
+const SHADOW_R: Record<MonsterKind, number> = {
+  jelly: 0.42,
+  thornbean: 0.42,
+  shroomkin: 0.42,
+  pebblem: 0.55,
+  acornknight: 0.6,
+  mossgiant: 0.85,
+  elderoak: 1.35,
+  crystalsnail: 0.5,
+  glowbat: 0.35,
+  bluegolem: 0.8,
+  crystalturtle: 0.9,
+  crystalking: 1.35,
+};
 
 type GroupRef = MutableRefObject<THREE.Group | null>;
 type ObjRef = MutableRefObject<THREE.Object3D | null>;
@@ -485,6 +522,220 @@ function ElderOak({ browsRef }: { browsRef: GroupRef }) {
         </group>
       ))}
       <Face y={1.5} z={0.86} gap={0.3} size={0.12} browsRef={browsRef} />
+    </group>
+  );
+}
+
+// ───────────── 업데이트 23-C: 수정 동굴 몬스터 ─────────────
+
+/** 수정 조각 (스스로 빛나는 색) */
+function Shard({ position, scale = 1, rotZ = 0, color }: { position: [number, number, number]; scale?: number | [number, number, number]; rotZ?: number; color: string }) {
+  return (
+    <mesh position={position} rotation-z={rotZ} scale={scale}>
+      <octahedronGeometry args={[0.2, 0]} />
+      <meshBasicMaterial color={color} />
+    </mesh>
+  );
+}
+
+/** 수정달팽이: 통통한 몸 + 등에 하늘색 수정 껍데기 + 반짝이는 더듬이 */
+function CrystalSnail({ browsRef }: { browsRef: GroupRef }) {
+  const c = palette.cave;
+  return (
+    <group>
+      <mesh position={[0, 0.2, 0.1]} scale={[0.75, 0.45, 1.2]}>
+        <sphereGeometry args={[0.4, 10, 8]} />
+        <LowPolyMaterial color={palette.monster.snailBody} />
+      </mesh>
+      {/* 껍데기 */}
+      <mesh position={[0, 0.55, -0.12]} scale={[0.85, 0.95, 0.85]}>
+        <dodecahedronGeometry args={[0.38, 0]} />
+        <LowPolyMaterial color={palette.monster.snailShell} />
+      </mesh>
+      <Shard position={[0, 0.95, -0.12]} scale={[0.9, 1.6, 0.9]} color={c.crystal[0]} />
+      <Shard position={[0.22, 0.82, -0.05]} scale={[0.6, 1.1, 0.6]} rotZ={-0.5} color={c.crystalCore[0]} />
+      <Shard position={[-0.2, 0.8, -0.2]} scale={[0.6, 1, 0.6]} rotZ={0.5} color={c.crystal[1]} />
+      {/* 더듬이 */}
+      {[-1, 1].map((s) => (
+        <group key={s} position={[s * 0.1, 0.42, 0.45]} rotation-z={s * -0.25}>
+          <mesh position-y={0.12}>
+            <cylinderGeometry args={[0.02, 0.025, 0.24, 5]} />
+            <LowPolyMaterial color={palette.monster.snailBody} />
+          </mesh>
+          <mesh position-y={0.26}>
+            <sphereGeometry args={[0.045, 6, 4]} />
+            <meshBasicMaterial color={c.crystalCore[0]} />
+          </mesh>
+        </group>
+      ))}
+      <Face y={0.3} z={0.52} gap={0.11} size={0.05} browsRef={browsRef} />
+    </group>
+  );
+}
+
+/** 반딧박쥐: 동글동글 작은 몸 + 노랗게 빛나는 배 + 파닥이는 날개 + 작은 귀 */
+function GlowBat({ browsRef, wingL, wingR }: { browsRef: GroupRef; wingL: ObjRef; wingR: ObjRef }) {
+  return (
+    <group>
+      <mesh position-y={0.3}>
+        <sphereGeometry args={[0.28, 10, 8]} />
+        <LowPolyMaterial color={palette.monster.batBody} />
+      </mesh>
+      <mesh position={[0, 0.24, 0.16]} scale={[0.8, 0.8, 0.5]}>
+        <sphereGeometry args={[0.2, 8, 6]} />
+        <meshBasicMaterial color={palette.monster.batGlow} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * 0.14, 0.56, 0]} rotation-z={s * -0.3}>
+          <coneGeometry args={[0.07, 0.16, 4]} />
+          <LowPolyMaterial color={palette.monster.batBody} />
+        </mesh>
+      ))}
+      {[-1, 1].map((s) => (
+        <group key={s} ref={s < 0 ? wingL : wingR} position={[s * 0.24, 0.34, -0.02]}>
+          <mesh position-x={s * 0.22} scale={[1, 0.15, 0.7]}>
+            <octahedronGeometry args={[0.24, 0]} />
+            <LowPolyMaterial color={palette.monster.batWing} />
+          </mesh>
+        </group>
+      ))}
+      <Face y={0.36} z={0.25} gap={0.09} size={0.045} browsRef={browsRef} />
+    </group>
+  );
+}
+
+/** 푸른버섯골렘: 동그란 돌 몸 + 푸르게 빛나는 버섯 갓 + 굵은 돌 팔 */
+function BlueGolem({ browsRef, capRef }: { browsRef: GroupRef; capRef: GroupRef }) {
+  const c = palette.cave;
+  return (
+    <group>
+      <mesh position-y={0.62} scale={[1, 0.95, 0.9]}>
+        <dodecahedronGeometry args={[0.62, 0]} />
+        <LowPolyMaterial color={palette.monster.golemStone} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s} position={[s * 0.68, 0.55, 0.05]}>
+          <mesh>
+            <dodecahedronGeometry args={[0.22, 0]} />
+            <LowPolyMaterial color={palette.monster.golemStoneDark} />
+          </mesh>
+          <mesh position-y={-0.28}>
+            <dodecahedronGeometry args={[0.2, 0]} />
+            <LowPolyMaterial color={palette.monster.golemStoneDark} />
+          </mesh>
+        </group>
+      ))}
+      {/* 버섯 갓 (화나면 부푼다) */}
+      <group ref={capRef} position-y={1.18}>
+        <mesh scale={[1, 0.55, 1]}>
+          <sphereGeometry args={[0.55, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshBasicMaterial color={c.mushroomCap} />
+        </mesh>
+        {[0, 1, 2, 3].map((i) => {
+          const a = (i / 4) * Math.PI * 2 + 0.4;
+          return (
+            <mesh key={i} position={[Math.cos(a) * 0.3, 0.2, Math.sin(a) * 0.3]}>
+              <sphereGeometry args={[0.06, 6, 4]} />
+              <meshBasicMaterial color={c.crystalCore[0]} />
+            </mesh>
+          );
+        })}
+      </group>
+      <Face y={0.72} z={0.55} gap={0.17} size={0.07} browsRef={browsRef} />
+    </group>
+  );
+}
+
+/** 수정거북: 납작한 몸 + 보라·하늘 수정이 솟은 등딱지 + 순한 눈 */
+function CrystalTurtle({ browsRef }: { browsRef: GroupRef }) {
+  const c = palette.cave;
+  return (
+    <group>
+      {/* 다리 네 개 */}
+      {[
+        [-0.45, 0.4],
+        [0.45, 0.4],
+        [-0.45, -0.4],
+        [0.45, -0.4],
+      ].map(([x, z], i) => (
+        <mesh key={i} position={[x!, 0.12, z!]}>
+          <cylinderGeometry args={[0.13, 0.15, 0.24, 6]} />
+          <LowPolyMaterial color={palette.monster.turtleSkin} />
+        </mesh>
+      ))}
+      {/* 등딱지 */}
+      <mesh position-y={0.42} scale={[1, 0.55, 1.1]}>
+        <sphereGeometry args={[0.72, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <LowPolyMaterial color={palette.monster.turtleShell} />
+      </mesh>
+      <mesh position-y={0.32} scale={[1.05, 0.12, 1.15]}>
+        <cylinderGeometry args={[0.72, 0.72, 0.4, 12]} />
+        <LowPolyMaterial color={palette.monster.turtleShellDark} />
+      </mesh>
+      <Shard position={[0, 0.98, 0]} scale={[1.2, 2.2, 1.2]} color={c.crystal[1]} />
+      <Shard position={[0.3, 0.86, 0.2]} scale={[0.9, 1.5, 0.9]} rotZ={-0.4} color={c.crystal[0]} />
+      <Shard position={[-0.32, 0.84, -0.15]} scale={[0.9, 1.4, 0.9]} rotZ={0.45} color={c.crystalCore[1]} />
+      <Shard position={[0.05, 0.8, -0.38]} scale={[0.7, 1.2, 0.7]} rotZ={0.2} color={c.crystal[2]} />
+      {/* 머리 */}
+      <mesh position={[0, 0.38, 0.82]}>
+        <sphereGeometry args={[0.26, 10, 8]} />
+        <LowPolyMaterial color={palette.monster.turtleSkin} />
+      </mesh>
+      <Face y={0.43} z={1.04} gap={0.1} size={0.05} browsRef={browsRef} />
+    </group>
+  );
+}
+
+/** 수정 골렘왕 (보스): 커다란 수정 덩어리 몸 + 수정 왕관 + 둥근 돌 팔 + 반짝이는 하늘색 눈 */
+function CrystalKing({ browsRef }: { browsRef: GroupRef }) {
+  const c = palette.cave;
+  return (
+    <group>
+      {/* 다리 */}
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * 0.45, 0.3, 0]}>
+          <dodecahedronGeometry args={[0.35, 0]} />
+          <LowPolyMaterial color={palette.monster.golemStoneDark} />
+        </mesh>
+      ))}
+      {/* 몸: 돌 + 수정 */}
+      <mesh position-y={1.3} scale={[1.05, 1, 0.9]}>
+        <dodecahedronGeometry args={[0.95, 0]} />
+        <LowPolyMaterial color={palette.monster.kingStone} />
+      </mesh>
+      <mesh position={[0, 1.35, 0.55]} scale={[0.7, 0.8, 0.4]}>
+        <octahedronGeometry args={[0.7, 0]} />
+        <meshBasicMaterial color={c.crystal[0]} />
+      </mesh>
+      <Shard position={[0.7, 1.9, -0.1]} scale={[1.4, 2.4, 1.4]} rotZ={-0.5} color={c.crystal[1]} />
+      <Shard position={[-0.72, 1.85, -0.15]} scale={[1.3, 2.2, 1.3]} rotZ={0.5} color={c.crystal[0]} />
+      <Shard position={[0.2, 1.95, -0.6]} scale={[1.2, 2, 1.2]} rotZ={0.1} color={c.crystal[2]} />
+      {/* 팔 */}
+      {[-1, 1].map((s) => (
+        <group key={s} position={[s * 1.15, 1.3, 0.15]}>
+          <mesh>
+            <dodecahedronGeometry args={[0.36, 0]} />
+            <LowPolyMaterial color={palette.monster.golemStoneDark} />
+          </mesh>
+          <mesh position-y={-0.45}>
+            <dodecahedronGeometry args={[0.38, 0]} />
+            <LowPolyMaterial color={palette.monster.kingStone} />
+          </mesh>
+          <Shard position={[0, -0.45, 0.3]} scale={0.8} color={c.crystalCore[0]} />
+        </group>
+      ))}
+      {/* 수정 왕관 */}
+      <group position-y={2.3}>
+        <mesh>
+          <cylinderGeometry args={[0.5, 0.55, 0.18, 10]} />
+          <meshBasicMaterial color={palette.monster.crownGold} />
+        </mesh>
+        {[0, 1, 2, 3, 4].map((i) => {
+          const a = (i / 5) * Math.PI * 2;
+          return <Shard key={i} position={[Math.sin(a) * 0.42, 0.22, Math.cos(a) * 0.42]} scale={[0.7, 1.4, 0.7]} color={c.crystal[i % 3]} />;
+        })}
+      </group>
+      <Face y={1.55} z={0.88} gap={0.26} size={0.11} browsRef={browsRef} />
     </group>
   );
 }

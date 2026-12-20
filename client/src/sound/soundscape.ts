@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare' | 'bugCatch';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare' | 'bugCatch' | 'portal';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -271,6 +271,11 @@ export function playSfx(kind: Sfx): void {
       tone(659, 665, t + 0.12, 0.14, 0.07, 'triangle');
       tone(784, 790, t + 0.24, 0.14, 0.07, 'triangle');
       tone(1047, 1060, t + 0.36, 0.4, 0.08, 'triangle');
+      break;
+    // 업데이트 23-C: 포탈로 슝 (위로 올라가는 반짝 소리)
+    case 'portal':
+      tone(440, 1320, t, 0.45, 0.06, 'sine');
+      tone(660, 1760, t + 0.08, 0.4, 0.04, 'triangle');
       break;
     case 'talk': // 뾰로롱
       tone(660 + Math.random() * 120, 760, t, 0.07, 0.05, 'sine');

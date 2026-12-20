@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { circleOverlapsCollider } from '../world/colliders';
 import { ADVENTURE, ADVENTURE_ALL_MONSTER_HOMES, ADVENTURE_ORIGIN, adventureZoneAt, isInsideAdventure } from '../world/adventure';
 import {
+  FOREST_MONSTER_KINDS,
   MONSTERS,
   MONSTER_ATTACK_COOLDOWN_MS,
   MONSTER_ATTACK_RANGE,
@@ -21,7 +22,9 @@ import {
 
 describe('몬스터 정의 (업데이트 8-3A)', () => {
   it('일곱 종류: 이름·HP·공격력·속도·동전이 지시서 표와 같다 (강한 몬스터 둘 + 업데이트 17 보스 포함)', () => {
-    expect(MONSTER_KINDS).toEqual(['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant', 'elderoak']);
+    // 업데이트 23-C: 수정 동굴 다섯 종류가 뒤에 붙었다 (숲 일곱 종류는 그대로)
+    expect(FOREST_MONSTER_KINDS).toEqual(['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant', 'elderoak']);
+    expect(MONSTER_KINDS.slice(0, 7)).toEqual(FOREST_MONSTER_KINDS);
     const pick = (k: keyof typeof MONSTERS) => {
       const m = MONSTERS[k];
       return [m.name, m.hp, m.attack, m.speed, m.coins];
@@ -105,7 +108,7 @@ describe('몬스터 정의 (업데이트 8-3A)', () => {
   });
 
   it('강한 몬스터: 더 세지만 보상이 더 크고, DB 보상 규칙(개수 1~10, 6가지 이하) 안이다', () => {
-    const normal = MONSTER_KINDS.filter((k) => !MONSTERS[k].strong);
+    const normal = FOREST_MONSTER_KINDS.filter((k) => !MONSTERS[k].strong);
     const maxNormal = (f: (k: (typeof normal)[number]) => number) => Math.max(...normal.map(f));
     for (const k of ['acornknight', 'mossgiant'] as const) {
       const m = MONSTERS[k];

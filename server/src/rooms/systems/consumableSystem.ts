@@ -26,7 +26,7 @@ import {
   eatBlockedReason,
   eatMessage,
   getCollectible,
-  isAdventureSpace,
+  isBattleSpace,
   isBuffItemId,
   isUsableItemId,
   withJosa,
@@ -95,7 +95,7 @@ export class ConsumableSystem {
 
     const itemId = msg.itemId;
     if (!isUsableItemId(itemId)) return fail('not_consumable', ERRORS.not_consumable);
-    if (!isAdventureSpace(player.space)) return fail('outside', EAT_OUTSIDE_MESSAGE);
+    if (!isBattleSpace(player.space)) return fail('outside', EAT_OUTSIDE_MESSAGE);
     if (player.hp <= 0 || host.isFainted(sessionId)) return fail('fainted', EAT_FAINTED_MESSAGE);
     if (player.furnitureAction) return fail('seated', EAT_SEATED_MESSAGE);
     const now = host.now();
@@ -133,7 +133,7 @@ export class ConsumableSystem {
     if (isBuffItemId(itemId)) {
       const def = BUFF_ITEMS[itemId];
       // 같은 요청을 다시 받은 경우(duplicate)나 기다리는 동안 숲을 나간 경우에는 효과를 주지 않는다 (숫돌은 이미 쓴 것)
-      const active = !r.duplicate && player.connected && player.hp > 0 && isAdventureSpace(player.space);
+      const active = !r.duplicate && player.connected && player.hp > 0 && isBattleSpace(player.space);
       if (active) this.buffs.set(sessionId, { itemId, until: host.now() + def.durationMs });
       const name = getCollectible(itemId);
       return void client.send(EVENT.USE_ITEM_RESULT, {
@@ -156,7 +156,7 @@ export class ConsumableSystem {
     let gainedHp = 0;
     let gainedMp = 0;
     // 같은 요청을 다시 받은 경우(duplicate)는 이미 한 번 회복했다 — 다시 올리지 않는다
-    if (!r.duplicate && player.connected && player.hp > 0 && isAdventureSpace(player.space)) {
+    if (!r.duplicate && player.connected && player.hp > 0 && isBattleSpace(player.space)) {
       const next = applyConsumable(itemId, player);
       gainedHp = next.hp - player.hp;
       gainedMp = next.mp - player.mp;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_PROPS, ADVENTURE_SPACE, BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, PATHS, WORLD } from '@little-forest/shared';
+import { CAVE, CAVE_PROPS, CAVE_SPACE, adventurePortalPoint, ADVENTURE, ADVENTURE_GATE, ADVENTURE_PROPS, ADVENTURE_SPACE, BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, PATHS, WORLD } from '@little-forest/shared';
 import { MINIMAP_COLORS, clampToFrame, minimapBackground, minimapFrameFor, minimapLabels, minimapMarkers, minimapPois, worldToMinimap, type MinimapInput } from './minimapModel';
 
 const house = HOUSE_INTERIORS[0];
@@ -135,7 +135,8 @@ describe('모험의 숲 미니맵 (업데이트 8-3A)', () => {
     ]) {
       expect(clampToFrame(frame, x, z, 0).edge).toBe(false);
     }
-    expect(minimapPois(frame).map((p) => p.icon)).toEqual(['🚪']);
+    // 업데이트 23-C: 수정 동굴 포탈 🔮
+    expect(minimapPois(frame).map((p) => p.icon)).toEqual(['🚪', '🔮']);
     const village = minimapPois(minimapFrameFor('')!).find((p) => p.icon === '⚔️')!;
     expect(village).toMatchObject({ x: ADVENTURE_GATE.x, z: ADVENTURE_GATE.z, name: '모험의 숲' });
   });
@@ -176,5 +177,30 @@ describe('넓어진 섬 (업데이트 12)', () => {
   it('큰 지도에 새 장소 이름이 나온다', () => {
     const names = minimapLabels(minimapFrameFor('')!).map((l) => l.text);
     for (const n of ['솔숲 언덕', '사과 과수원', '바닷가 등대', '들꽃 언덕', '징검다리']) expect(names).toContain(n);
+  });
+});
+
+describe('업데이트 23-C: 수정 동굴 미니맵', () => {
+  const frame = minimapFrameFor(CAVE_SPACE)!;
+
+  it('동굴 전체가 미니맵 안에 들어오고, 출구 포탈 🌀 · 구역 이름 · 수정 기둥이 보인다', () => {
+    expect(frame.kind).toBe('cave');
+    expect(frame.cx).toBeCloseTo(CAVE.origin.x);
+    expect(frame.cz).toBeCloseTo(CAVE.origin.z);
+    const b = CAVE.bounds;
+    for (const [x, z] of [
+      [b.minX, b.minZ],
+      [b.maxX, b.maxZ],
+    ]) {
+      expect(clampToFrame(frame, x!, z!, 0).edge).toBe(false);
+    }
+    expect(minimapPois(frame)).toEqual([{ x: CAVE.exit.x, z: CAVE.exit.z, icon: '🌀', name: '숲으로 나가는 포탈' }]);
+    expect(minimapLabels(frame).map((l) => l.text)).toEqual(['입구', '수정 숲', '깊은 곳']);
+    expect(minimapBackground(frame).filter((s) => s.t === 'circle')).toHaveLength(CAVE_PROPS.length);
+  });
+
+  it('숲 미니맵의 포탈 🔮 은 포탈 자리', () => {
+    const portal = minimapPois(minimapFrameFor('adventure')!).find((p) => p.icon === '🔮')!;
+    expect(portal).toMatchObject(adventurePortalPoint());
   });
 });

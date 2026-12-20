@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ADVENTURE_NAME, ADVENTURE_ZONES, HIDE_NAME, adventureZoneAt, findPlaceAt, getHouseInterior, isAdventureSpace, isHideSeekSpace, isMineSpace } from '@little-forest/shared';
+import { ADVENTURE_NAME, ADVENTURE_ZONES, CAVE_NAME, CAVE_ZONES, HIDE_NAME, adventureZoneAt, caveZoneAt, isBattleSpace, isCaveSpace, findPlaceAt, getHouseInterior, isAdventureSpace, isHideSeekSpace, isMineSpace } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { interiorPlaceName } from '../../net/guestHomeStore';
@@ -33,6 +33,11 @@ const MINE_PLACE_NAME = '⛏️ 광산';
 function adventurePlaceName(x: number, z: number): string {
   const zone = ADVENTURE_ZONES.find((zn) => zn.id === adventureZoneAt(x, z));
   return `⚔️ ${ADVENTURE_NAME}${zone ? ` · ${zone.name}` : ''}`;
+}
+/** 업데이트 23-C: 수정 동굴 + 구역 */
+function cavePlaceName(x: number, z: number): string {
+  const zone = CAVE_ZONES.find((zn) => zn.id === caveZoneAt(x, z));
+  return `🔮 ${CAVE_NAME}${zone ? ` · ${zone.name}` : ''}`;
 }
 const INDOOR_LIMITS = { pitchMin: 0.5, pitchMax: 1.25, distMin: 3.5, distMax: 11.5 };
 /** 업데이트 18: 사진 찍기 모드 — 얼굴 가까이·땅 가까이 낮은 각도까지 */
@@ -90,7 +95,7 @@ export function CameraRig() {
 
     const down = (e: PointerEvent) => {
       // 업데이트 8-3B: 마우스는 오른쪽 버튼만 카메라, 왼쪽은 모험의 숲에서 공격 한 번 (터치·펜은 그대로 카메라)
-      const role = pointerRole({ pointerType: e.pointerType, button: e.button, inAdventure: isAdventureSpace(useNetworkStore.getState().selfSpace) });
+      const role = pointerRole({ pointerType: e.pointerType, button: e.button, inAdventure: isBattleSpace(useNetworkStore.getState().selfSpace) });
       if (role === 'attack') {
         tryCombat('attack');
         return;
@@ -159,7 +164,7 @@ export function CameraRig() {
     cameraFocus.snapRequested = false;
     // 업데이트 8-3A: 모험의 숲에 막 들어오면 캐릭터 등 뒤에서 숲 안쪽을 바라보게 (시점 범위는 마을과 같다)
     if (selfSpace !== lastSpace.current) {
-      const entered = lastSpace.current !== null && (isAdventureSpace(selfSpace) || isHideSeekSpace(selfSpace));
+      const entered = lastSpace.current !== null && (isAdventureSpace(selfSpace) || isCaveSpace(selfSpace) || isHideSeekSpace(selfSpace));
       lastSpace.current = selfSpace;
       if (entered) {
         v.goalYaw = (cameraFocus.follow?.rotation.y ?? Math.PI) + Math.PI;
@@ -269,6 +274,8 @@ export function CameraRig() {
               ? `🙈 ${HIDE_NAME}`
               : isAdventureSpace(selfSpace)
               ? adventurePlaceName(focus.x, focus.z)
+              : isCaveSpace(selfSpace)
+              ? cavePlaceName(focus.x, focus.z)
               : (findPlaceAt(focus.x, focus.z)?.name ?? null),
       );
     }

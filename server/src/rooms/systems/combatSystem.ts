@@ -13,6 +13,9 @@
  * 업데이트 17: 보스(숲지기 고목왕)를 잡으면 때린 사람 모두에게 bossReward (한 사람당 하루 한 번 — DB 가 막는다).
  *   BOSS_TOGETHER_MIN 명 이상이 때렸으면 함께 보너스. 보스의 땅 쿵은 bossSlam 이 둘레 모두에게 데미지를 준다.
  *
+ * 업데이트 23-C: 수정 동굴도 싸우는 공간이다 (isBattleSpace). 이벤트는 그 사람·그 몬스터가 있는 공간으로만 보낸다.
+ *   보스는 보스 표(BOSSES)로 — 고목왕은 예전과 똑같고, 수정 골렘왕은 수정 비(원 여러 개)와 큰 보상·처음 칭호.
+ *
  * 능력치(공격력·최대 HP·방어력)는 장비 등급(PlayerState.weaponTier/armorTier, 업데이트 8-3C)으로 combatStatsFor 가 계산한다.
  *
  * HP·MP 는 DB 에 저장하지 않는다 (방 상태에만 있다). 다시 접속하면 가득 찬다 —
@@ -24,12 +27,14 @@ import type { Client } from '@colyseus/core';
 import {
   ADVENTURE_SPACE,
   BASIC_ATTACK,
-  BOSS_ALREADY_MESSAGE,
-  BOSS_RULES,
+  BOSSES,
   BOSS_TOGETHER_MIN,
+  CAVE_TITLE_MESSAGE,
+  bossAlreadyMessageFor,
+  bossById,
   bossDayKey,
-  bossReward,
-  bossRewardMessage,
+  bossRewardFor,
+  bossRewardMessageFor,
   COMBAT_FAINTED_MESSAGE,
   COMBAT_OUTSIDE_MESSAGE,
   COMBAT_SEATED_MESSAGE,
@@ -44,7 +49,8 @@ import {
   combatStatsFor,
   damageRoll,
   incomingDamage,
-  isAdventureSpace,
+  isBattleSpace,
+  isBossKind,
   monsterGoneMessage,
   monsterReward,
   regenTick,
@@ -63,7 +69,7 @@ import {
 } from '@little-forest/shared';
 import type { MonsterRepo } from '../../db/monsterRepo';
 import type { PlayerState } from '../schema/VillageState';
-import type { MonsterSystem } from './monsterSystem';
+import type { MonsterSystem, SkillCircle } from './monsterSystem';
 
 /** 보상 저장이 실패하면 같은 사건 id 로 한 번 더 (DB 가 중복을 막는다) */
 const REWARD_RETRY_MS = 1500;
@@ -90,6 +96,8 @@ export interface CombatHost {
   revive(sessionId: string, player: PlayerState): void;
   /** 기절한 순간: 하던 일·이동 정리 */
   fainted(sessionId: string, player: PlayerState): void;
+  /** 업데이트 23-C: 보스를 처음 잡아 칭호를 받았을 때 (이름표·도감 상태를 다시 보낸다) */
+  titleGranted?(userId: string): void;
   /** 보상 지급을 나중에 다시 시도 (방 시계) */
   setTimeout(fn: () => void, ms: number): void;
 }
@@ -144,7 +152,7 @@ export class CombatSystem {
   use(client: Client, player: PlayerState, move: CombatMove): void {
     const { host } = this;
     const sessionId = client.sessionId;
-    if (!isAdventureSpace(player.space)) return reject(client, COMBAT_OUTSIDE_MESSAGE);
+    if (!isBattleSpace(player.space)) return reject(client, COMBAT_OUTSIDE_MESSAGE);
     if (player.hp <= 0 || this.faintUntil.has(sessionId)) return reject(client, COMBAT_FAINTED_MESSAGE);
     if (player.furnitureAction) return reject(client, COMBAT_SEATED_MESSAGE);
     const now = host.now();
@@ -163,7 +171,11 @@ export class CombatSystem {
     this.lastUse.set(sessionId, used);
 
     const stats = combatStatsFor(player.weaponTier, player.armorTier);
-    const ids = attackTargets({ x: player.x, z: player.z, rotY: player.rotY }, host.monsters.targets(), move);
+    // 업데이트 23-C: 같은 공간의 몬스터만 (숲 몬스터와 동굴 몬스터는 좌표가 멀지만 그래도 확실히)
+    const space = player.space;
+    const ids = attackTargets({ x: player.x, z: player.z, rotY: player.rotY }, host.monsters.targets(), move).filter(
+      (id) => host.monsters.spaceOf(id) === space,
+    );
     const multiplier = (move === 'whirl' ? WHIRL.multiplier : 1) * (host.attackMultiplier?.(sessionId) ?? 1);
     const targets: CombatHitEvent['targets'] = [];
     for (const id of ids) {
@@ -185,7 +197,7 @@ export class CombatSystem {
         }
       }
     }
-    host.sendToSpace(ADVENTURE_SPACE, EVENT.COMBAT_HIT, { attacker: sessionId, move, targets } satisfies CombatHitEvent);
+    host.sendToSpace(space, EVENT.COMBAT_HIT, { attacker: sessionId, move, targets } satisfies CombatHitEvent);
   }
 
   /** 몬스터가 때림 (MonsterSystem.onAttack). 숲 밖이거나 이미 기절했으면 무시 */
@@ -195,33 +207,63 @@ export class CombatSystem {
     if (!kind) return;
     let player: PlayerState | undefined;
     for (const [id, p] of host.players()) if (id === sessionId) player = p;
-    if (!player || !player.connected || !isAdventureSpace(player.space) || player.hp <= 0) return;
+    const space = host.monsters.spaceOf(monsterId) ?? ADVENTURE_SPACE;
+    if (!player || !player.connected || player.space !== space || player.hp <= 0) return;
     const damage = incomingDamage(MONSTERS[kind].attack, combatStatsFor(player.weaponTier, player.armorTier).defense);
     player.hp = Math.max(0, player.hp - damage);
-    host.sendToSpace(ADVENTURE_SPACE, EVENT.PLAYER_HURT, { sessionId, monsterId, damage, hp: player.hp } satisfies PlayerHurtEvent);
+    host.sendToSpace(space, EVENT.PLAYER_HURT, { sessionId, monsterId, damage, hp: player.hp } satisfies PlayerHurtEvent);
     if (player.hp === 0) this.faint(sessionId, player);
   }
 
-  /** 업데이트 17: 보스가 땅 쿵 준비 → 숲 안 모두에게 빨간 원 */
+  /** 업데이트 17: 보스가 땅 쿵 준비 → 그 공간 모두에게 빨간 원 */
   bossSlamStart(monsterId: string, x: number, z: number): void {
-    this.host.sendToSpace(ADVENTURE_SPACE, EVENT.BOSS_SLAM, {
+    const boss = bossById(monsterId) ?? BOSSES.elderoak;
+    this.host.sendToSpace(boss.space, EVENT.BOSS_SLAM, {
       monsterId,
       x,
       z,
-      radius: BOSS_RULES.slam.radius,
-      windupMs: BOSS_RULES.slam.windupMs,
+      radius: boss.rules.slam.radius,
+      windupMs: boss.rules.slam.windupMs,
     } satisfies BossSlamEvent);
   }
 
-  /** 업데이트 17: 보스가 땅을 쿵! — (x, z) 둘레 radius 안 숲 속 사람 모두 데미지 (방어력만큼 줄어든다) */
+  /** 업데이트 17: 보스가 땅을 쿵! — (x, z) 둘레 radius 안 사람 모두 데미지 (방어력만큼 줄어든다) */
   bossSlam(monsterId: string, x: number, z: number): void {
+    const boss = bossById(monsterId) ?? BOSSES.elderoak;
+    this.damageCircles(monsterId, boss.space, [{ x, z, radius: boss.rules.slam.radius }], boss.rules.slam.damage);
+  }
+
+  /** 업데이트 23-C: 수정 비 준비 → 그 공간 모두에게 작은 원 여러 개 */
+  bossRainStart(monsterId: string, circles: SkillCircle[], windupMs: number): void {
+    const boss = bossById(monsterId);
+    if (!boss || circles.length === 0) return;
+    const first = circles[0]!;
+    this.host.sendToSpace(boss.space, EVENT.BOSS_SLAM, {
+      monsterId,
+      x: first.x,
+      z: first.z,
+      radius: first.radius,
+      windupMs,
+      circles: circles.map((c) => ({ ...c })),
+    } satisfies BossSlamEvent);
+  }
+
+  /** 업데이트 23-C: 수정 비가 떨어짐 — 원 하나라도 안에 있으면 한 번만 데미지 */
+  bossRain(monsterId: string, circles: SkillCircle[]): void {
+    const boss = bossById(monsterId);
+    if (!boss?.rules.rain) return;
+    this.damageCircles(monsterId, boss.space, circles, boss.rules.rain.damage);
+  }
+
+  /** 원 안(어느 원이든)에 있는 그 공간 사람 모두에게 한 번씩 데미지 */
+  private damageCircles(monsterId: string, space: string, circles: readonly SkillCircle[], base: number): void {
     const { host } = this;
     for (const [sessionId, player] of host.players()) {
-      if (!player.connected || !isAdventureSpace(player.space) || player.hp <= 0 || this.faintUntil.has(sessionId)) continue;
-      if (Math.hypot(player.x - x, player.z - z) > BOSS_RULES.slam.radius) continue;
-      const damage = incomingDamage(BOSS_RULES.slam.damage, combatStatsFor(player.weaponTier, player.armorTier).defense);
+      if (!player.connected || player.space !== space || player.hp <= 0 || this.faintUntil.has(sessionId)) continue;
+      if (!circles.some((c) => Math.hypot(player.x - c.x, player.z - c.z) <= c.radius)) continue;
+      const damage = incomingDamage(base, combatStatsFor(player.weaponTier, player.armorTier).defense);
       player.hp = Math.max(0, player.hp - damage);
-      host.sendToSpace(ADVENTURE_SPACE, EVENT.PLAYER_HURT, { sessionId, monsterId, damage, hp: player.hp } satisfies PlayerHurtEvent);
+      host.sendToSpace(space, EVENT.PLAYER_HURT, { sessionId, monsterId, damage, hp: player.hp } satisfies PlayerHurtEvent);
       if (player.hp === 0) this.faint(sessionId, player);
     }
   }
@@ -244,7 +286,7 @@ export class CombatSystem {
         if (until === undefined || now < until) continue;
         this.faintUntil.delete(sessionId);
         // 기절한 채 숲을 떠났을 수 없지만(이동·출입 막힘) 혹시 다른 곳이면 그 자리에서 깨어난다
-        if (isAdventureSpace(player.space)) host.revive(sessionId, player);
+        if (isBattleSpace(player.space)) host.revive(sessionId, player);
         player.hp = reviveValue(player.maxHp);
         player.mp = Math.max(player.mp, reviveValue(player.maxMp));
         host.sendToSession(sessionId, EVENT.FAINT, { phase: 'revive', reviveInMs: 0, message: FAINT_MESSAGE } satisfies FaintEvent);
@@ -256,7 +298,7 @@ export class CombatSystem {
     if (now < this.nextRegenAt) return;
     this.nextRegenAt = now + REGEN.intervalMs;
     for (const [, player] of host.players()) {
-      if (!player.connected || isAdventureSpace(player.space) || player.hp <= 0) continue;
+      if (!player.connected || isBattleSpace(player.space) || player.hp <= 0) continue;
       if (player.hp < player.maxHp) player.hp = regenTick(player.hp, player.maxHp);
       if (player.mp < player.maxMp) player.mp = regenTick(player.mp, player.maxMp);
     }
@@ -299,17 +341,18 @@ export class CombatSystem {
   private bossReward(userId: string, monsterId: string, kind: MonsterKind, day: string, together: boolean): void {
     const { host } = this;
     if (!host.repo) return;
-    const reward = bossReward(together, () => host.random());
+    if (!isBossKind(kind)) return;
+    const reward = bossRewardFor(kind, together, () => host.random());
     const eventId = randomUUID();
     const run = async (retry: boolean): Promise<void> => {
       try {
-        const r = await host.repo!.grantBossReward(userId, host.villageId, day, kind, reward, together, eventId);
+        const r = await host.repo!.grantBossReward(userId, host.villageId, day, kind, reward, together, eventId, reward.title ?? null);
         if (!r.ok) {
           console.error(`[combat] 보스 보상 거절 (${kind}): ${r.code}`);
           return;
         }
         if (r.already) {
-          host.sendToUser(userId, EVENT.BOSS_NOTICE, { message: BOSS_ALREADY_MESSAGE } satisfies BossNoticeEvent);
+          host.sendToUser(userId, EVENT.BOSS_NOTICE, { message: bossAlreadyMessageFor(kind) } satisfies BossNoticeEvent);
           return;
         }
         host.sendProgress(userId, r.progress);
@@ -320,8 +363,12 @@ export class CombatSystem {
           acorns: reward.currency,
           items: reward.items,
           newEntries: r.newEntries,
-          message: bossRewardMessage(reward),
+          message: bossRewardMessageFor(kind, reward),
         } satisfies MonsterRewardEvent);
+        if (r.title) {
+          host.sendToUser(userId, EVENT.BOSS_NOTICE, { message: CAVE_TITLE_MESSAGE } satisfies BossNoticeEvent);
+          host.titleGranted?.(userId);
+        }
         if (r.quest) host.sendToUser(userId, EVENT.QUEST_STATE, { state: r.quest } satisfies QuestStateEvent);
         host.afterTrackedEvent?.(userId);
       } catch (e) {

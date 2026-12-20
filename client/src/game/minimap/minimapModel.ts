@@ -4,6 +4,11 @@ import {
   ADVENTURE_PROPS,
   ADVENTURE_ZONES,
   isAdventureSpace,
+  isCaveSpace,
+  CAVE,
+  CAVE_PROPS,
+  CAVE_ZONES,
+  adventurePortalPoint,
   BRIDGE,
   BUILDINGS,
   DECOR,
@@ -41,7 +46,7 @@ import {
  * - 같은 공간에 있는 것만 점으로 그린다 (클라는 같은 공간 사람만 그리는 것과 같은 규칙).
  */
 
-export type MinimapSpaceKind = 'village' | 'mine' | 'house' | 'adventure' | 'hide';
+export type MinimapSpaceKind = 'village' | 'mine' | 'house' | 'adventure' | 'hide' | 'cave';
 
 export interface MinimapFrame {
   space: string;
@@ -59,6 +64,8 @@ export function minimapFrameFor(space: string): MinimapFrame | null {
   if (isMineSpace(space)) return rectFrame(space, 'mine', MINE.bounds);
   // 업데이트 8-3A: 모험의 숲 (숲 전체가 동그란 미니맵 안에)
   if (isAdventureSpace(space)) return rectFrame(space, 'adventure', ADVENTURE.bounds);
+  // 업데이트 23-C: 수정 동굴
+  if (isCaveSpace(space)) return rectFrame(space, 'cave', CAVE.bounds);
   // 업데이트 20-C: 숨바꼭질 숲
   if (isHideSeekSpace(space)) return rectFrame(space, 'hide', HIDE_FIELD_DEF.bounds);
   const interior = getHouseInterior(space);
@@ -167,7 +174,15 @@ export function minimapPois(frame: MinimapFrame): { x: number; z: number; icon: 
     ];
   }
   if (frame.kind === 'mine') return [{ x: MINE.exit.x, z: MINE.exit.z, icon: '🚪', name: '나가는 곳' }];
-  if (frame.kind === 'adventure') return [{ x: ADVENTURE.exit.x, z: ADVENTURE.exit.z, icon: '🚪', name: '나가는 곳' }];
+  if (frame.kind === 'adventure') {
+    const portal = adventurePortalPoint();
+    return [
+      { x: ADVENTURE.exit.x, z: ADVENTURE.exit.z, icon: '🚪', name: '나가는 곳' },
+      // 업데이트 23-C: 수정 동굴 포탈
+      { x: portal.x, z: portal.z, icon: '🔮', name: '수정 동굴 포탈' },
+    ];
+  }
+  if (frame.kind === 'cave') return [{ x: CAVE.exit.x, z: CAVE.exit.z, icon: '🌀', name: '숲으로 나가는 포탈' }];
   // 숨는 자리는 누구나 아는 자리라 표시해도 된다 (누가 숨었는지는 아니다)
   if (frame.kind === 'hide') return [{ x: HIDE_FIELD_DEF.exit.x, z: HIDE_FIELD_DEF.exit.z, icon: '🚪', name: '나가는 곳' }];
   const interior = getHouseInterior(frame.space);
@@ -178,6 +193,9 @@ export function minimapPois(frame: MinimapFrame): { x: number; z: number; icon: 
 export function minimapLabels(frame: MinimapFrame): { x: number; z: number; text: string }[] {
   if (frame.kind === 'adventure') {
     return ADVENTURE_ZONES.map((zn) => ({ x: ADVENTURE.origin.x, z: ADVENTURE.origin.z + (zn.minZ + zn.maxZ) / 2, text: zn.name }));
+  }
+  if (frame.kind === 'cave') {
+    return CAVE_ZONES.map((zn) => ({ x: CAVE.origin.x, z: CAVE.origin.z + (zn.minZ + zn.maxZ) / 2, text: zn.name }));
   }
   if (frame.kind !== 'village') return [];
   return PLACES.map((p) => ({ x: p.x, z: p.z, text: p.name }));
@@ -210,6 +228,10 @@ export const BG_COLORS = {
   advForest: '#8fc477',
   advDeep: '#5f8f5f',
   advTree: '#3f7a4c',
+  caveFloor: '#2f3550',
+  caveDeep: '#262b45',
+  caveCrystal: '#8fe3ff',
+  caveRock: '#575c78',
   hideGround: '#b4e08f',
   hideLobby: '#e7d6aa',
   hideSpot: '#c9a64d',
@@ -244,6 +266,18 @@ export function minimapBackground(frame: MinimapFrame): BgShape[] {
       ),
       ...ADVENTURE_PROPS.map(
         (p): BgShape => ({ t: 'circle', x: o.x + p.x, z: o.z + p.z, r: Math.max(p.r, 0.5), fill: p.kind === 'rock' ? BG_COLORS.rock : BG_COLORS.advTree }),
+      ),
+    ];
+  }
+  if (frame.kind === 'cave') {
+    const o = CAVE.origin;
+    const b = CAVE.bounds;
+    return [
+      ...CAVE_ZONES.map(
+        (zn): BgShape => ({ t: 'poly', pts: rectPts({ minX: b.minX, maxX: b.maxX, minZ: o.z + zn.minZ, maxZ: o.z + zn.maxZ }), fill: zn.id === 'depths' ? BG_COLORS.caveDeep : BG_COLORS.caveFloor }),
+      ),
+      ...CAVE_PROPS.map(
+        (p): BgShape => ({ t: 'circle', x: o.x + p.x, z: o.z + p.z, r: Math.max(p.r, 0.5), fill: p.kind === 'crystal' ? BG_COLORS.caveCrystal : BG_COLORS.caveRock }),
       ),
     ];
   }

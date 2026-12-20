@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { BOSS_ID, BOSS_NAME, WHIRL, isAdventureSpace, type CombatMove, type ConsumableId } from '@little-forest/shared';
+import { WHIRL, bossInSpace, isBattleSpace, type CombatMove, type ConsumableId } from '@little-forest/shared';
 import { useProgressStore } from '../progress/progressStore';
 import { useNetworkStore } from '../net/networkStore';
 import { useCombatStore } from '../game/combat/combatStore';
@@ -13,7 +13,7 @@ import { monsterTargets } from '../game/monsters/monsterTargets';
  * 마을·집·광산에서는 바도 숫자도 숨긴다 (보이지 않아도 서버에서 천천히 찬다).
  */
 export function useInAdventure(): boolean {
-  return useNetworkStore((s) => isAdventureSpace(s.selfSpace));
+  return useNetworkStore((s) => isBattleSpace(s.selfSpace));
 }
 
 export function CombatBars() {
@@ -51,18 +51,20 @@ function Bar({ kind, label, value, max }: { kind: 'hp' | 'mp'; label: string; va
 
 /**
  * 업데이트 17: 보스 체력바 (위쪽 가운데). 숲지기 고목왕과 싸우는 중(쫓거나 공격 중, 또는 체력이 줄었을 때)에만 보인다.
+ * 업데이트 23-C: 지금 공간의 보스 (숲 = 고목왕, 동굴 = 수정 골렘왕).
  * 몬스터 값은 매 프레임 바뀌는 모듈 변수라 0.2초마다 한 번 읽는다.
  */
 export function BossBar() {
   const inForest = useInAdventure();
+  const def = useNetworkStore((s) => bossInSpace(s.selfSpace));
   const [boss, setBoss] = useState<{ hp: number; maxHp: number } | null>(null);
   useEffect(() => {
-    if (!inForest) {
+    if (!inForest || !def) {
       setBoss(null);
       return;
     }
     const read = () => {
-      const t = monsterTargets.get(BOSS_ID);
+      const t = monsterTargets.get(def.id);
       const fighting = !!t && t.state !== 'dead' && (t.state === 'chase' || t.state === 'attack' || t.hp < t.maxHp);
       setBoss((prev) => {
         if (!fighting || !t) return prev ? null : prev;
@@ -72,12 +74,12 @@ export function BossBar() {
     read();
     const id = window.setInterval(read, 200);
     return () => window.clearInterval(id);
-  }, [inForest]);
-  if (!inForest || !boss) return null;
+  }, [inForest, def]);
+  if (!inForest || !boss || !def) return null;
   const ratio = boss.maxHp > 0 ? Math.max(0, Math.min(1, boss.hp / boss.maxHp)) : 0;
   return (
-    <div className="hud-card boss-bar" role="status" aria-label={`${BOSS_NAME} 체력`}>
-      <span className="boss-bar-name">👑 {BOSS_NAME}</span>
+    <div className="hud-card boss-bar" role="status" aria-label={`${def.name} 체력`}>
+      <span className="boss-bar-name">👑 {def.name}</span>
       <span className="boss-bar-track" role="meter" aria-valuemin={0} aria-valuemax={boss.maxHp} aria-valuenow={boss.hp}>
         <span className="boss-bar-fill" style={{ width: `${ratio * 100}%` }} />
       </span>

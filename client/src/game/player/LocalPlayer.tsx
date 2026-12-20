@@ -10,7 +10,7 @@ import {
   approachHeight,
   groundHeightAt,
   getHouseInterior,
-  isAdventureSpace,
+  isBattleSpace,
   lerpAngle,
   movementOptionsFor,
   titleLabel,
@@ -98,7 +98,7 @@ export function LocalPlayer({ appearance }: { appearance: AvatarAppearance }) {
   const chat = useSocialStore((s) => (selfSessionId ? s.bubbles[selfSessionId] : undefined) ?? null);
   // 업데이트 8-3C: 내 장비 (모험의 숲에서는 칼을 손에, 마을에서는 등에)
   const gear = useGear(selfSessionId);
-  const inForest = useNetworkStore((s) => isAdventureSpace(s.selfSpace));
+  const inForest = useNetworkStore((s) => isBattleSpace(s.selfSpace));
   // 업데이트 22-A: 내가 입은 옷 (방 상태 = 서버가 정한 값)
   const selfHat = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.hat ?? '');
   const selfTop = useNetworkStore((s) => s.players.find((p) => p.isSelf)?.top ?? '');
