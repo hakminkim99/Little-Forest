@@ -37,6 +37,11 @@ import {
   getVillager,
   harvestReward,
   isGardenSeed,
+  isInSeason,
+  gardenPlotGrowMs,
+  cropSeason,
+  SEASON_INFO,
+  CROP_LOOK_WORDS,
   seedForCrop,
   type GardenSeedId,
   pickDialogue,
@@ -161,15 +166,27 @@ const GARDEN_ERRORS: Record<string, string> = {
   not_ready: '아직 꽃이 피지 않았어요.',
   not_yours: '심은 친구가 거둘 수 있어요. 대신 물을 줄 수 있어요!',
   // 업데이트 8-4
-  no_seed_kind: '그 씨앗이 가방에 없어요. 포근이 잡화점이나 모험의 숲에서 구할 수 있어요.',
+  no_seed_kind: '그 씨앗이 가방에 없어요. 포근이 상점에서 구할 수 있어요.',
 };
 
 /** 업데이트 8-4: 거둘 때 첫마디 (작물별) */
-const HARVEST_CHEER: Record<GardenSeedId, string> = {
+export const HARVEST_CHEER: Record<GardenSeedId, string> = {
   flower_seed: '해바라기가 활짝!',
   peach_seed: '복숭아가 주렁주렁! 🍑',
   lemon_seed: '노란 레몬이 데굴데굴! 🍋',
+  // 업데이트 22-B
+  carrot_seed: '쑥! 당근이 뽑혔어요! 🥕',
+  tomato_seed: '빨간 토마토가 탐스러워요! 🍅',
+  pumpkin_seed: '커다란 호박이 데굴! 🎃',
+  cabbage_seed: '속이 꽉 찬 배추예요! 🥬',
 };
+
+/** 업데이트 22-B: 거둘 때 함께 물을 준 친구 한 줄 ("💧 모모 님이 물을 줬어요", 여럿이면 "모모 님 외 1명") */
+export function helperLine(names: readonly string[] | undefined): string {
+  const list = (names ?? []).filter((n) => n);
+  if (list.length === 0) return '';
+  return list.length === 1 ? `💧 ${list[0]} 님이 물을 줬어요.` : `💧 ${list[0]} 님 외 ${list.length - 1}명이 물을 줬어요.`;
+}
 
 export class Activities {
   private fishing = new Map<string, FishingSession>();
@@ -646,28 +663,33 @@ export class Activities {
         if (current) return this.gardenFail(client, 'occupied');
         this.setAction(client.sessionId, player, 'plant', 1400);
         const plantSeed = seed as GardenSeedId;
-        const r = await repo.gardenPlant(player.userId, villageId, plotId, plantSeed, GARDEN_CROPS[plantSeed].crop);
+        // 업데이트 22-B: 제철인지는 서버 시각의 계절로 서버가 정한다 (클라가 보낸 계절은 없다)
+        const inSeason = isInSeason(plantSeed, gameTimeAt(this.host.now()).season);
+        const r = await repo.gardenPlant(player.userId, villageId, plotId, plantSeed, GARDEN_CROPS[plantSeed].crop, inSeason);
         if (!r.ok) return this.gardenFail(client, r.code === 'no_seed' && plantSeed !== SEED_ITEM ? 'no_seed_kind' : r.code);
         this.putPlot(r.plot);
         this.host.sendProgress(player.userId, r.progress);
-        this.gardenOk(client, `${withJosa(getCollectible(plantSeed)?.name ?? '씨앗', '을/를')} 심었어요! 물을 주면 새싹이 나요. 💧`);
+        const season = cropSeason(plantSeed);
+        const seasonNote = inSeason && season ? ` ${SEASON_INFO[season].emoji} 지금 제철이라 더 빨리 자라고 하나 더 거둬요!` : '';
+        this.gardenOk(client, `${withJosa(getCollectible(plantSeed)?.name ?? '씨앗', '을/를')} 심었어요! 물을 주면 새싹이 나요. 💧${seasonNote}`);
       } else if (action === 'water') {
         if (!current) return this.gardenFail(client, 'empty');
-        if (!plotNeedsWater(plotStage(current, this.host.now(), timing.gardenGrowMs))) return this.gardenFail(client, 'not_thirsty');
+        if (!plotNeedsWater(plotStage(current, this.host.now(), gardenPlotGrowMs(current, timing.gardenGrowMs)))) return this.gardenFail(client, 'not_thirsty');
         this.setAction(client.sessionId, player, 'water', 1600);
         const r = await repo.gardenWater(player.userId, villageId, plotId, timing.gardenGrowMs);
         if (!r.ok) return this.gardenFail(client, r.code);
         this.putPlot(r.plot);
+        // 업데이트 22-B: 남의 칸에 물을 주면 받은 도토리 (DB 가 한도 안에서 정한다)
+        const rewarded = Number(r.rewarded) || 0;
+        if (rewarded > 0 && r.progress) this.host.sendProgress(player.userId, r.progress);
         const grown = r.plot.waterCount >= 2;
-        const tree = GARDEN_CROPS[seedForCrop(r.plot.flowerId)].look === 'fruitTree';
-        this.gardenOk(
-          client,
-          grown ? (tree ? '물을 줬어요! 곧 열매가 주렁주렁 열릴 거예요. 🌳' : '물을 줬어요! 곧 꽃이 필 거예요. 🌼') : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱',
-        );
+        const words = CROP_LOOK_WORDS[GARDEN_CROPS[seedForCrop(r.plot.flowerId)].look];
+        const thanks = rewarded > 0 ? ` 함께 가꿔 줘서 고마워요! 🌰 ${rewarded}` : '';
+        this.gardenOk(client, `${grown ? words.grownWater : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱'}${thanks}`);
       } else {
         if (!current) return this.gardenFail(client, 'empty');
         const cropSeed = seedForCrop(current.flowerId);
-        const reward = harvestReward(cropSeed, () => this.host.random());
+        const reward = harvestReward(cropSeed, () => this.host.random(), current.inSeason);
         this.setAction(client.sessionId, player, 'harvest', 1200);
         const r = await repo.gardenHarvest(player.userId, villageId, plotId, reward, timing.gardenGrowMs);
         if (!r.ok) return this.gardenFail(client, r.code);
@@ -677,7 +699,7 @@ export class Activities {
         client.send(EVENT.ACTIVITY_RESULT, {
           kind: 'garden',
           ok: true,
-          message: `${HARVEST_CHEER[cropSeed]} ${describeReward(reward)}`,
+          message: [`${HARVEST_CHEER[cropSeed]} ${describeReward(reward)}`, helperLine(r.helperNames)].filter(Boolean).join(' '),
           reward,
           newEntries: r.newEntries,
         } satisfies ActivityResultEvent);
@@ -702,6 +724,7 @@ export class Activities {
         waterCount: p.waterCount,
         wateredAt: Number(p.wateredAt) || 0,
         plantedAt: Number(p.plantedAt) || 0,
+        inSeason: p.inSeason === true,
       }),
     );
   }

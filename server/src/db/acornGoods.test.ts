@@ -204,9 +204,9 @@ describe('새 요리 · 숫돌 먹기', () => {
     expect(await eat.use(u, randomUUID(), 'apple')).toEqual({ ok: false, code: 'not_consumable' });
   });
 
-  it('도감 보상: 셰프는 요리 11종, 전설은 도감 47종 (새 아이템 포함)', async () => {
+  it('도감 보상: 셰프·전설에 새 아이템 포함 (20-B 뒤 11·47종 → 업데이트 22-B 뒤 14·58종, 모든 마이그레이션 적용 상태)', async () => {
     const rows = (await pg.query<{ reward_id: string; need_count: number }>(`select reward_id, need_count from public.collection_rewards where reward_id in ('forest_chef','forest_legend')`)).rows;
-    expect(Object.fromEntries(rows.map((r) => [r.reward_id, r.need_count]))).toEqual({ forest_chef: 11, forest_legend: 47 });
+    expect(Object.fromEntries(rows.map((r) => [r.reward_id, r.need_count]))).toEqual({ forest_chef: 14, forest_legend: 58 });
   });
 });
 

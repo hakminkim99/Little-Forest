@@ -11,8 +11,11 @@ import type { PGlite } from '@electric-sql/pglite';
 import {
   EVENT,
   FISHING,
+  CROP_SEASON,
+  GARDEN_HELP_REWARD,
   GARDEN_PLOTS,
   GARDEN_REACH,
+  gameTimeAt,
   GATHER_SPOTS,
   NO_COIN_MESSAGE,
   PLAZA,
@@ -1116,6 +1119,50 @@ describe('텃밭', () => {
     await leaveAll(o);
     await pg.exec('delete from public.garden_plots');
   });
+  it('업데이트 22-B: 새 밭(12번째 칸)에 제철 채소를 심으면 절반 시간에 자라고 하나 더 거둔다. 친구가 물을 주면 🌰, 거둘 때 친구 이름', async () => {
+    const last = GARDEN_PLOTS[11];
+    expect(last.id).toBe('plot-11');
+    const near = standableNear(last.x, last.z, 1.2, GARDEN_REACH - 0.1);
+    // 지금 서버 시각의 계절이 제철인 씨앗 (서버가 정하는 계절과 같은 계산)
+    const season = gameTimeAt(Date.now()).season;
+    const seed = (Object.keys(CROP_SEASON) as (keyof typeof CROP_SEASON)[]).find((k) => CROP_SEASON[k] === season)!;
+    const crop = seed.replace('_seed', '');
+    const m = await newMember('채소지기');
+    const fm = await newMember('물뿌리개');
+    const j = await join(m.token);
+    const f = await join(fm.token);
+    await pg.query(`insert into public.inventory_items (user_id, item_id, quantity) values ($1, $2, 1)`, [m.userId, seed]);
+    await teleport(j, near.x, near.z);
+    await teleport(f, near.x, near.z);
+    const send = (who: Joined, action: 'plant' | 'water' | 'harvest', seedId?: string) => {
+      const n = who.results.length + who.rejected.length;
+      who.room.send(MESSAGE.GARDEN, seedId ? { plotId: last.id, action, seedId } : { plotId: last.id, action });
+      return until(() => who.results.length + who.rejected.length > n).then(() => who.results.at(-1)!);
+    };
+    const planted = await send(j, 'plant', seed);
+    expect(planted.ok).toBe(true);
+    expect(planted.message).toContain('제철');
+    await until(() => f.room.state.garden.get(last.id)?.inSeason === true);
+    const before = await (async () => (await pg.query<{ c: number }>('select currency as c from public.player_progress where user_id = $1', [fm.userId])).rows[0].c)();
+    const helped = await send(f, 'water');
+    expect(helped.ok).toBe(true);
+    expect(helped.message).toContain(`🌰 ${GARDEN_HELP_REWARD}`);
+    const after = (await pg.query<{ c: number }>('select currency as c from public.player_progress where user_id = $1', [fm.userId])).rows[0].c;
+    expect(after - before).toBe(GARDEN_HELP_REWARD);
+    // 제철이라 절반 시간이면 다음 물
+    await sleep(GROW_MS / 2 + 100);
+    const own = await send(j, 'water');
+    expect(own.ok).toBe(true);
+    expect(own.message).not.toContain('🌰');
+    await sleep(GROW_MS / 2 + 100);
+    const h = await send(j, 'harvest');
+    expect(h.ok).toBe(true);
+    expect(h.reward).toEqual({ items: [{ itemId: crop, quantity: 2 }], currency: 0 });
+    expect(h.message).toContain('물뿌리개 님이 물을 줬어요');
+    expect(await dbQty(m.userId, crop)).toBe(2);
+    await leaveAll(j, f);
+  });
+
   it('업데이트 8-4: 복숭아 씨앗을 골라 심고 물 두 번 → 거두면 복숭아. 모르는 씨앗·없는 씨앗은 거절', async () => {
     const tree = GARDEN_PLOTS[2];
     const near = standableNear(tree.x, tree.z, 1.2, GARDEN_REACH - 0.1);

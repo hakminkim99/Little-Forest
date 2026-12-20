@@ -215,6 +215,8 @@ interface GardenPlotStateView {
   waterCount: number;
   wateredAt: number;
   plantedAt: number;
+  /** 업데이트 22-B (예전 서버에는 없다) */
+  inSeason?: boolean;
 }
 interface MonsterStateView {
   id: string;
@@ -1284,9 +1286,10 @@ export class VillageConnection {
         waterCount: g.waterCount,
         wateredAt: g.wateredAt,
         plantedAt: g.plantedAt,
+        inSeason: g.inSeason === true,
       }),
     );
-    const key = plots.map((p) => `${p.plotId}|${p.plantedBy}|${p.waterCount}|${p.wateredAt}`).sort().join(',');
+    const key = plots.map((p) => `${p.plotId}|${p.plantedBy}|${p.waterCount}|${p.wateredAt}|${p.inSeason ? 1 : 0}`).sort().join(',');
     if (key !== this.gardenKey) {
       this.gardenKey = key;
       useActivityStore.getState().setGarden(plots);

@@ -96,6 +96,9 @@ from (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_visit_game_reward')),
     (33, '20270109000000_outfits.sql', '표 owned_outfits (옷·모자) · 함수 lf_outfit_wear',
      to_regclass('public.owned_outfits') is not null
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_outfit_wear'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_outfit_wear')),
+    (34, '20270110000000_crops_garden.sql', '표 garden_help_daily (텃밭 함께 가꾸기) · 함수 lf_garden_water_help',
+     to_regclass('public.garden_help_daily') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_garden_water_help'))
 ) as t(n, migration, what, ok)
 order by t.n;

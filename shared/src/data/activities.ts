@@ -5,7 +5,8 @@
  * 서버가 정한 시간(15~90초, 무작위)이 지나면 모두에게 다시 나타난다.
  */
 import { OUTER_GROUND_SPOTS, WORLD_PROPS } from '../world/props';
-import { GARDEN, POND } from '../world/layout';
+import { GARDEN_BEDS, POND } from '../world/layout';
+import { cropGrowMs, cropHarvestBonus } from './crops';
 import { HOUSE_INTERIORS } from '../world/interior';
 import { MINE_ORE_ROCKS, MINE_ORIGIN, MINE_SPACE, ORE_ROCK_KINDS, type OreRockKind } from '../world/mine';
 import { localToWorld, worldToLocal } from '../math';
@@ -405,8 +406,8 @@ export interface GardenCropDef {
   crop: CollectibleId;
   /** 화면 이름 */
   name: string;
-  /** 자라는 모양: 꽃(해바라기) / 열매 나무(복숭아·레몬) */
-  look: 'flower' | 'fruitTree';
+  /** 자라는 모양: 꽃(해바라기) / 열매 나무(복숭아·레몬) / 채소(땅 위 잎 + 살짝 보이는 열매) / 덩굴(호박) */
+  look: 'flower' | 'fruitTree' | 'veg' | 'vine';
 }
 
 /**
@@ -417,8 +418,21 @@ export const GARDEN_CROPS = {
   flower_seed: { crop: 'sunflower', name: '해바라기', look: 'flower' },
   peach_seed: { crop: 'peach', name: '복숭아', look: 'fruitTree' },
   lemon_seed: { crop: 'lemon', name: '레몬', look: 'fruitTree' },
+  // 업데이트 22-B: 제철 채소 (제철은 crops.ts 의 CROP_SEASON)
+  carrot_seed: { crop: 'carrot', name: '당근', look: 'veg' },
+  tomato_seed: { crop: 'tomato', name: '토마토', look: 'veg' },
+  pumpkin_seed: { crop: 'pumpkin', name: '호박', look: 'vine' },
+  cabbage_seed: { crop: 'cabbage', name: '배추', look: 'veg' },
 } as const satisfies Partial<Record<CollectibleId, GardenCropDef>>;
 export type GardenSeedId = keyof typeof GARDEN_CROPS;
+
+/** 업데이트 22-B: 모양별 문구 (두 번째 물을 줬을 때) */
+export const CROP_LOOK_WORDS: Record<GardenCropDef['look'], { grownWater: string }> = {
+  flower: { grownWater: '물을 줬어요! 곧 꽃이 필 거예요. 🌼' },
+  fruitTree: { grownWater: '물을 줬어요! 곧 열매가 주렁주렁 열릴 거예요. 🌳' },
+  veg: { grownWater: '물을 줬어요! 곧 통통한 채소가 자랄 거예요. 🥬' },
+  vine: { grownWater: '물을 줬어요! 덩굴이 쭉쭉 뻗어 나가요. 🎃' },
+};
 export const GARDEN_SEED_IDS = Object.keys(GARDEN_CROPS) as GardenSeedId[];
 
 export function isGardenSeed(v: unknown): v is GardenSeedId {
@@ -436,13 +450,24 @@ export interface GardenPlotDef {
   z: number;
 }
 
-/** 텃밭 안 6칸 (앞줄 3 + 뒷줄 3) */
-export const GARDEN_PLOTS: readonly GardenPlotDef[] = [-0.55, 0.55].flatMap((lz, row) =>
-  [-1.1, 0, 1.1].map((lx, col) => {
-    const p = localToWorld(GARDEN.x, GARDEN.z, GARDEN.rotY, lx, lz);
-    return { id: `plot-${row * 3 + col}`, x: p.x, z: p.z };
+/** 밭 하나 안의 칸 자리 (밭 로컬 좌표, 앞줄 3 + 뒷줄 3) */
+export const GARDEN_PLOT_LOCAL: readonly { x: number; z: number }[] = [-0.55, 0.55].flatMap((lz) => [-1.1, 0, 1.1].map((lx) => ({ x: lx, z: lz })));
+
+/**
+ * 텃밭 칸: 기존 밭 6칸(plot-0~5) + 업데이트 22-B 새 밭 6칸(plot-6~11). 기존 칸의 id·자리는 그대로다.
+ * bed = GARDEN_BEDS 의 번호 (0: 기존 밭, 1: 새 밭)
+ */
+export const GARDEN_PLOTS: readonly (GardenPlotDef & { bed: number })[] = GARDEN_BEDS.flatMap((bed, b) =>
+  GARDEN_PLOT_LOCAL.map((l, i) => {
+    const p = localToWorld(bed.x, bed.z, bed.rotY, l.x, l.z);
+    return { id: `plot-${b * GARDEN_PLOT_LOCAL.length + i}`, x: p.x, z: p.z, bed: b };
   }),
 );
+
+/** 업데이트 22-B: 남이 심은 칸에 물을 주면 물 준 사람이 받는 도토리 (하루 횟수·합계 한도) */
+export const GARDEN_HELP_REWARD = 2;
+export const GARDEN_HELP_DAILY_MAX = 5;
+export const GARDEN_HELP_REWARD_DAILY_MAX = 10;
 
 /** 저장되는 텃밭 칸 상태 */
 export interface GardenPlot {
@@ -455,6 +480,15 @@ export interface GardenPlot {
   /** 마지막으로 물을 준 서버 시각 (ms, 없으면 0) */
   wateredAt: number;
   plantedAt: number;
+  /** 업데이트 22-B: 제철에 심었는지 (없으면 false = 예전처럼 자람) */
+  inSeason?: boolean;
+  /** 업데이트 22-B: 심은 사람 말고 이 작물에 물을 준 사람들의 이름 */
+  helperNames?: string[];
+}
+
+/** 업데이트 22-B: 칸 하나의 자라는 시간 (제철이면 절반) */
+export function gardenPlotGrowMs(plot: { inSeason?: boolean }, baseMs: number = GARDEN_GROW_MS): number {
+  return cropGrowMs(baseMs, plot.inSeason);
 }
 
 /**
@@ -477,12 +511,22 @@ export function plotNeedsWater(stage: PlotStage): boolean {
   return stage === 'seed' || stage === 'sprout';
 }
 
+/** 업데이트 22-B: 채소 씨앗인지 (veg·vine 모양) */
+export function isVegetableSeed(seed: GardenSeedId): boolean {
+  const look = GARDEN_CROPS[seed].look;
+  return look === 'veg' || look === 'vine';
+}
+
 /**
  * 거두면 받는 것.
  * - 해바라기(꽃씨): 해바라기 2 + 꽃씨 1~2 + 도토리 3 (예전과 같다)
  * - 복숭아·레몬: 열매 2~3 + 50% 확률로 씨앗 1 + 도토리 2
+ * - 업데이트 22-B 채소: 작물 1개 (+ 제철에 심었으면 1개 더). 씨앗·도토리는 없다 (사서 심어 팔아도 크게 남지 않게)
  */
-export function harvestReward(seed: GardenSeedId, random: Random): Reward {
+export function harvestReward(seed: GardenSeedId, random: Random, inSeason = false): Reward {
+  if (isVegetableSeed(seed)) {
+    return { items: [{ itemId: GARDEN_CROPS[seed].crop, quantity: 1 + cropHarvestBonus(inSeason) }], currency: 0 };
+  }
   if (seed === 'flower_seed') {
     return {
       items: [
@@ -499,9 +543,12 @@ export function harvestReward(seed: GardenSeedId, random: Random): Reward {
 
 /** (x, z)에서 손이 닿는 가장 가까운 텃밭 칸 */
 export function nearestGardenPlot(x: number, z: number): GardenPlotDef | null {
-  // 텃밭 울타리 밖(텃밭 사각형 밖)에서만 — 안쪽은 원래 들어갈 수 없다
-  const local = worldToLocal(GARDEN.x, GARDEN.z, GARDEN.rotY, x, z);
-  if (Math.abs(local.x) > GARDEN.width / 2 + 1.6 || Math.abs(local.z) > GARDEN.depth / 2 + 1.6) return null;
+  // 텃밭(두 밭 중 하나) 둘레에서만 — 안쪽은 원래 들어갈 수 없다
+  const nearBed = GARDEN_BEDS.some((bed) => {
+    const local = worldToLocal(bed.x, bed.z, bed.rotY, x, z);
+    return Math.abs(local.x) <= bed.width / 2 + 1.6 && Math.abs(local.z) <= bed.depth / 2 + 1.6;
+  });
+  if (!nearBed) return null;
   let best: GardenPlotDef | null = null;
   let bestDist = GARDEN_REACH;
   for (const p of GARDEN_PLOTS) {

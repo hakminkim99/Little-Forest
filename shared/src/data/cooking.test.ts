@@ -5,8 +5,11 @@ import { SELL_PRICES } from './shop';
 import { getCollectible } from './items';
 
 describe('업데이트 10: 모닥불 부엌 요리', () => {
-  it('요리 11가지 (기존 8 + 업데이트 20-B 새 요리 3) — 모두 요리 아이템이고, 먹을 수 있고, 팔 수 있다', () => {
-    expect(COOK_RECIPE_IDS).toEqual(['mushroom_saute', 'grilled_fish', 'fish_soup', 'apple_pie', 'raspberry_jam', 'lemonade', 'fruit_punch', 'forest_bento', 'salt_mushroom', 'apple_bread', 'berry_cake']);
+  it('요리 14가지 (기존 8 + 업데이트 20-B 새 요리 3 + 22-B 채소 요리 3) — 모두 요리 아이템이고, 먹을 수 있고, 팔 수 있다', () => {
+    expect(COOK_RECIPE_IDS).toEqual([
+      'mushroom_saute', 'grilled_fish', 'fish_soup', 'apple_pie', 'raspberry_jam', 'lemonade', 'fruit_punch', 'forest_bento',
+      'salt_mushroom', 'apple_bread', 'berry_cake', 'carrot_stirfry', 'tomato_soup', 'pumpkin_porridge',
+    ]);
     for (const id of COOK_RECIPE_IDS) {
       expect(getCollectible(id)?.category, id).toBe('dish');
       expect(CONSUMABLES, id).toHaveProperty(id);

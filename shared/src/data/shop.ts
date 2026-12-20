@@ -1,7 +1,8 @@
 /**
  * 포근이의 도토리 상점 (Stage 5-3) — 상품·가격의 한 곳.
  *
- * 상품 수: 전체 상품 38개 = 채집물·요리 판매 상품 25개(SELL_PRICES) + 개인 집 가구 구매 상품 13개(FURNITURE_PRICES).
+ * 상품 수: 전체 상품 45개 = 채집물·요리 판매 상품 32개(SELL_PRICES) + 개인 집 가구 구매 상품 13개(FURNITURE_PRICES).
+ * (업데이트 22-B: 채소 4종·채소 요리 3종 판매가 추가 → 32개. 채소 씨앗 4개는 ACORN_GOODS 농사 탭)
  * (업데이트 20-B: 새 요리 3종 판매가 추가 → 25개. 도토리 실용품 9개는 ACORN_GOODS_PRICES, 따로 센다)
  * (사과·산딸기·튤립·데이지·코스모스 판매는 20261218000000_shop_sell_fruit_flowers.sql,
  *  광석 6종 판매는 20261220000000_shop_sell_ores.sql, 요리 8종 판매는 20261229000000_cooking_collection_titles.sql 에서 추가)
@@ -51,6 +52,16 @@ export const SELL_PRICES = {
   salt_mushroom: 14,
   apple_bread: 14,
   berry_cake: 16,
+  // 업데이트 22-B: 텃밭 채소 (판매가 = 씨앗값 + 2 → 사서 심어 파는 것만으로는 칸마다 2, 제철이면 하나 더 거둬 12~18 남는다)
+  carrot: 10,
+  tomato: 12,
+  pumpkin: 16,
+  cabbage: 12,
+  // 채소 요리 (재료값보다 낮다) — carrot_stirfry: 당근 10×2 + 나뭇가지 2 = 22 → 20
+  //   tomato_soup: 토마토 12×2 + 소금 4 + 나뭇가지 2 = 30 → 26 / pumpkin_porridge: 호박 16 + 설탕 6 + 나뭇가지 2 = 24 → 22
+  carrot_stirfry: 20,
+  tomato_soup: 26,
+  pumpkin_porridge: 22,
 } as const satisfies Partial<Record<CollectibleId, number>>;
 export type SellableItemId = keyof typeof SELL_PRICES;
 export const SELLABLE_ITEM_IDS = Object.keys(SELL_PRICES) as SellableItemId[];
@@ -123,6 +134,11 @@ export const ACORN_GOODS: readonly AcornGoodsDef[] = [
   { id: 'whetstone', category: 'monster', price: 40, dailyMax: 3, grant: { itemId: 'whetstone', quantity: 1 } },
   { id: 'fertilizer', category: 'farm', price: 12, grant: { itemId: 'fertilizer', quantity: 1 } },
   { id: 'flower_seed_pack', category: 'farm', price: 9, grant: { itemId: 'flower_seed', quantity: 3 } },
+  // 업데이트 22-B: 제철 채소 씨앗 (한 개씩)
+  { id: 'carrot_seed', category: 'farm', price: 8, grant: { itemId: 'carrot_seed', quantity: 1 } },
+  { id: 'tomato_seed', category: 'farm', price: 10, grant: { itemId: 'tomato_seed', quantity: 1 } },
+  { id: 'pumpkin_seed', category: 'farm', price: 14, grant: { itemId: 'pumpkin_seed', quantity: 1 } },
+  { id: 'cabbage_seed', category: 'farm', price: 10, grant: { itemId: 'cabbage_seed', quantity: 1 } },
   { id: 'salt', category: 'cook', price: 4, grant: { itemId: 'salt', quantity: 1 } },
   { id: 'flour', category: 'cook', price: 5, grant: { itemId: 'flour', quantity: 1 } },
   { id: 'sugar', category: 'cook', price: 6, grant: { itemId: 'sugar', quantity: 1 } },

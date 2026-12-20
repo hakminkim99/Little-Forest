@@ -129,6 +129,8 @@ export const GardenPlotState = schema(
     /** 마지막으로 물 준 시각 (DB 시각 ms, 0 = 아직) */
     wateredAt: t.float64(),
     plantedAt: t.float64(),
+    /** 업데이트 22-B: 제철에 심은 칸 (자라는 시간 절반). 예전 칸은 false */
+    inSeason: t.boolean(),
   },
   'GardenPlotState',
 );

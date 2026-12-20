@@ -33,10 +33,11 @@ describe('업데이트 10: 도감 보상과 칭호', () => {
     expect(getCollectionReward('flower_fairy')!.needCount).toBe(5);
     expect(getCollectionReward('pond_friend')!.needCount).toBe(3);
     expect(getCollectionReward('shiny_miner')!.needCount).toBe(6);
-    // 업데이트 20-B: 새 요리 3종 → 요리 11종
-    expect(getCollectionReward('forest_chef')!.needCount).toBe(11);
+    // 업데이트 20-B: 새 요리 3종 → 요리 11종, 업데이트 22-B: 채소 요리 3종 → 14종
+    expect(getCollectionReward('forest_chef')!.needCount).toBe(14);
     expect(getCollectionReward('forest_legend')!.needCount).toBe(COLLECTIBLES.length);
-    expect(COLLECTIBLES.length).toBe(47);
+    // 업데이트 22-B: 채소 4 · 채소 씨앗 4 · 채소 요리 3 → 58
+    expect(COLLECTIBLES.length).toBe(58);
     for (const r of COLLECTION_REWARDS) if (r.items) expect(r.items.length, r.id).toBe(r.needCount);
   });
 

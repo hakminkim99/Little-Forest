@@ -4144,6 +4144,14 @@ div.quest-tracker {
 .seed-picker-name {
   font-weight: 800;
 }
+.seed-picker-season {
+  font-size: 0.78em;
+  color: #8a7a66;
+}
+.seed-picker-season.in {
+  color: #d0577a;
+  font-weight: 700;
+}
 .seed-picker-count {
   margin-left: auto;
   font-size: 0.8rem;

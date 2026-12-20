@@ -48,6 +48,7 @@ export * from './data/dailyQuests';
 export * from './data/events';
 export * from './data/gameTime';
 export * from './data/cooking';
+export * from './data/crops';
 export * from './data/collectionRewards';
 export * from './data/friends';
 export * from './data/hideSeek';

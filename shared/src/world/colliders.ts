@@ -4,7 +4,7 @@
  */
 import { PLAYER_RADIUS, WORLD } from '../constants';
 import { densifyPolyline, localToWorld, worldToLocal } from '../math';
-import { BRIDGE, BUILDINGS, DECOR, DECOR_COLLIDERS, GARDEN, HOME_GATE, HOME_GATE_POST_R, HOME_GATE_POST_X, PLAZA, POND, RIVER, STEPPING_STONES } from './layout';
+import { BRIDGE, BUILDINGS, DECOR, DECOR_COLLIDERS, GARDEN, GARDEN_SCARECROW_LOCAL, GARDEN_WEST, HOME_GATE, HOME_GATE_POST_R, HOME_GATE_POST_X, PLAZA, POND, RIVER, STEPPING_STONES } from './layout';
 import { PROP_COLLIDER_RADIUS, WORLD_PROPS, type GeneratedWorldProps } from './props';
 import { MINE_ENTRANCE_COLLIDER } from './mine';
 import { ADVENTURE_GATE_COLLIDERS } from './adventure';
@@ -53,6 +53,12 @@ export function buildWorldColliders(worldProps: GeneratedWorldProps = WORLD_PROP
 
   // 텃밭
   colliders.push({ type: 'box', x: GARDEN.x, z: GARDEN.z, hw: GARDEN.width / 2, hd: GARDEN.depth / 2, rotY: GARDEN.rotY, tag: 'garden' });
+  // 업데이트 22-B: 새 밭 + 허수아비
+  colliders.push({ type: 'box', x: GARDEN_WEST.x, z: GARDEN_WEST.z, hw: GARDEN_WEST.width / 2, hd: GARDEN_WEST.depth / 2, rotY: GARDEN_WEST.rotY, tag: 'garden' });
+  {
+    const sc = localToWorld(GARDEN_WEST.x, GARDEN_WEST.z, GARDEN_WEST.rotY, GARDEN_SCARECROW_LOCAL.x, GARDEN_SCARECROW_LOCAL.z);
+    colliders.push({ type: 'circle', x: sc.x, z: sc.z, r: 0.22, tag: 'decor' });
+  }
 
   // 벤치·가로등·표지판 등
   for (const d of DECOR) {

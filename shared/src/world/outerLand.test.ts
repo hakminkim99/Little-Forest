@@ -11,7 +11,7 @@ import { SPAWN_POINTS } from './spawn';
 import { groundHeightAt } from './height';
 import { stepMovement, VILLAGE_BOUNDS } from '../movement/stepMovement';
 import { INPUT_DT } from '../net/protocol';
-import { GATHER_SPOTS, gatherSpotSpace } from '../data/activities';
+import { GARDEN_PLOTS, GARDEN_REACH, GATHER_SPOTS, gatherSpotSpace, nearestGardenPlot } from '../data/activities';
 import { VILLAGERS } from '../data/villagers';
 import { isVillagePosition } from './interior';
 
@@ -152,6 +152,21 @@ describe('어디든 걸어서 갈 수 있다 (막힌 구석 없음)', () => {
     for (const s of GATHER_SPOTS) {
       if (gatherSpotSpace(s) !== '') continue;
       expect(reachableNear(s.x, s.z, s.reach), s.id).toBe(true);
+    }
+  });
+
+  it('업데이트 22-B: 마을 텃밭 12칸 모두, 걸어서 닿는 자리에서 그 칸에 손이 닿는다 (새 밭 포함)', () => {
+    for (const p of GARDEN_PLOTS) {
+      const r = Math.ceil(GARDEN_REACH / STEP);
+      const ci = Math.round(p.x / STEP);
+      const cj = Math.round(p.z / STEP);
+      let ok = false;
+      for (let i = ci - r; i <= ci + r && !ok; i++) {
+        for (let j = cj - r; j <= cj + r && !ok; j++) {
+          if (reached.has(key(i, j)) && nearestGardenPlot(i * STEP, j * STEP)?.id === p.id) ok = true;
+        }
+      }
+      expect(ok, p.id).toBe(true);
     }
   });
 

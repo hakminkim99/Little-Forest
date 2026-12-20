@@ -38,6 +38,8 @@ import {
   isAtAdventureGate,
   isAtInteriorDoor,
   nearestGardenPlot,
+  gardenPlotGrowMs,
+  GARDEN_HELP_DAILY_MAX,
   isHomeSpace,
   isHomePlotId,
   isAtBalconyDoor,
@@ -226,7 +228,7 @@ function gardenTarget(plotId: string): InteractTarget {
           : `${no}번 칸에 씨앗 심기 (고르기)`;
     return { id: `${GARDEN_PREFIX}${plotId}:plant:${key}`, actionLabel: label };
   }
-  const stage = plotStage(plot, Date.now() - clockOffset);
+  const stage = plotStage(plot, Date.now() - clockOffset, gardenPlotGrowMs(plot));
   const mine = plot.plantedBy === useProgressStore.getState().userId;
   const who = mine ? '내' : `${plot.plantedByName || '이웃'}의`;
   const label = plotActionLabel(plot.flowerId, stage, who, mine);
@@ -763,11 +765,13 @@ function gardenAction(plotId: string, action: string): boolean {
   if (action === 'look') {
     const p = useActivityStore.getState().garden.find((g) => g.plotId === plotId);
     const w = p ? cropWords(p.flowerId) : null;
+    const what = w ? (w.tree ? `${w.crop} 나무` : w.look === 'flower' ? '꽃' : w.crop) : '';
+    const wait = p?.inSeason ? '30초' : '1분';
     useUiStore.getState().setMessage({
       sourceId: useUiStore.getState().interactTarget?.id ?? plotId,
       title: '🌻 함께 가꾸는 텃밭',
       text: p?.plantedBy
-        ? `${p.plantedByName || '이웃'} 님이 심은 ${w?.tree ? `${w.crop} 나무` : '꽃'}예요. 물을 주면 1분 뒤에 한 단계 자라요. 누구나 물을 줄 수 있어요!`
+        ? `${p.plantedByName || '이웃'} 님이 심은 ${what}예요.${p.inSeason ? ' 🌸 제철에 심어서 빨리 자라요.' : ''} 물을 주면 ${wait} 뒤에 한 단계 자라요. 누구나 물을 줄 수 있고, 이웃의 칸에 물을 주면 도토리를 조금 받아요 (하루 ${GARDEN_HELP_DAILY_MAX}번)!`
         : '아직 아무것도 심지 않은 칸이에요.',
     });
     return true;
@@ -779,7 +783,7 @@ function gardenAction(plotId: string, action: string): boolean {
       useUiStore.getState().setMessage({
         sourceId: useUiStore.getState().interactTarget?.id ?? plotId,
         title: '🌱 빈 칸',
-        text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.',
+        text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 상점 농사 탭에서는 채소 씨앗을, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.',
       });
       return true;
     }
@@ -822,7 +826,7 @@ function balconyAction(what: string): boolean {
   if (action === 'plant') {
     const choice = plantChoice(ownedSeeds(useProgressStore.getState().progress?.inventory ?? []));
     if (choice.kind === 'none') {
-      ui.setMessage({ sourceId: ui.interactTarget?.id ?? plotId, title: '🌱 빈 칸', text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.' });
+      ui.setMessage({ sourceId: ui.interactTarget?.id ?? plotId, title: '🌱 빈 칸', text: '씨앗이 있으면 여기에 심을 수 있어요. 곰돌에게 말을 걸면 꽃씨를, 포근이 상점 농사 탭에서는 채소 씨앗을, 포근이 잡화점에서는 복숭아·레몬 씨앗을 얻을 수 있어요.' });
       return true;
     }
     if (choice.kind === 'pick') {

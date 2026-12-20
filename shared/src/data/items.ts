@@ -11,7 +11,7 @@
 /** 재화 이름 */
 export const CURRENCY = { id: 'acorn', name: '도토리', emoji: '🌰' } as const;
 
-export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore' | 'dish' | 'goods' | 'ingredient';
+export type CollectibleCategory = 'nature' | 'flower' | 'fruit' | 'fish' | 'seed' | 'ore' | 'dish' | 'goods' | 'ingredient' | 'vegetable';
 
 export interface CollectibleDef {
   id: string;
@@ -78,6 +78,19 @@ export const COLLECTIBLES = [
   { id: 'salt_mushroom', name: '소금구이 버섯', emoji: '🥓', description: '소금을 솔솔 뿌려 구운 짭짤한 버섯. 먹으면 HP 가 70 찬다.', category: 'dish', sellable: true },
   { id: 'apple_bread', name: '사과 빵', emoji: '🍞', description: '사과 조각을 넣어 폭신하게 구운 빵. 먹으면 HP 가 90 찬다.', category: 'dish', sellable: true },
   { id: 'berry_cake', name: '산딸기 케이크', emoji: '🍰', description: '산딸기를 듬뿍 올린 케이크. HP 50 · MP 40.', category: 'dish', sellable: true },
+  // 업데이트 22-B: 제철 채소와 씨앗 (텃밭·발코니 밭 작물은 activities.ts 의 GARDEN_CROPS, 제철은 crops.ts, 씨앗값·판매가는 shop.ts)
+  { id: 'carrot', name: '당근', emoji: '🥕', description: '봄이 제철인 아삭한 당근. 제철에 심으면 더 빨리 자라요.', category: 'vegetable', sellable: true },
+  { id: 'tomato', name: '토마토', emoji: '🍅', description: '여름이 제철인 새빨간 토마토.', category: 'vegetable', sellable: true },
+  { id: 'pumpkin', name: '호박', emoji: '🎃', description: '가을이 제철인 동글동글 커다란 호박.', category: 'vegetable', sellable: true },
+  { id: 'cabbage', name: '배추', emoji: '🥬', description: '겨울이 제철인 속이 꽉 찬 배추.', category: 'vegetable', sellable: true },
+  { id: 'carrot_seed', name: '당근 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 당근이 자라요. (봄 제철)', category: 'seed' },
+  { id: 'tomato_seed', name: '토마토 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 토마토가 열려요. (여름 제철)', category: 'seed' },
+  { id: 'pumpkin_seed', name: '호박 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 호박 덩굴이 자라요. (가을 제철)', category: 'seed' },
+  { id: 'cabbage_seed', name: '배추 씨앗', emoji: '🌱', description: '텃밭에 심고 물을 두 번 주면 배추가 자라요. (겨울 제철)', category: 'seed' },
+  // 업데이트 22-B: 채소 요리 3가지 (만드는 법은 cooking.ts)
+  { id: 'carrot_stirfry', name: '당근 볶음', emoji: '🥕', description: '달달하게 볶은 당근. 먹으면 HP 가 60 찬다.', category: 'dish', sellable: true },
+  { id: 'tomato_soup', name: '토마토 수프', emoji: '🥣', description: '따끈하고 새콤한 토마토 수프. HP 60 · MP 20.', category: 'dish', sellable: true },
+  { id: 'pumpkin_porridge', name: '호박죽', emoji: '🍯', description: '노랗고 달콤한 호박죽. 먹으면 HP 가 80 찬다.', category: 'dish', sellable: true },
 ] as const satisfies readonly CollectibleDef[];
 export type CollectibleId = (typeof COLLECTIBLES)[number]['id'];
 

@@ -748,7 +748,7 @@ export interface HomeFarmEvent {
   help: boolean;
   /** 이 사람이 오늘 이 집에서 도와줄 수 있는 남은 횟수 (손님에게만 의미, 주인에게는 0) */
   helpLeft?: number;
-  plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number; fertilized?: boolean }[];
+  plots: { plotId: string; seedId: string; cropId: string; waterCount: number; wateredAt: number; fertilized?: boolean; inSeason?: boolean }[];
   /** 서버 시각 (ms) — 클라 시계와의 차이 보정용 */
   serverNow: number;
 }

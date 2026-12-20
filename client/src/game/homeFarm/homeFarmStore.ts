@@ -46,7 +46,7 @@ export function parseHomeFarm(raw: unknown): { space: string; balconyBuilt: bool
   for (const p of e.plots) {
     if (!p || !isHomePlotId(p.plotId) || typeof p.seedId !== 'string' || typeof p.cropId !== 'string') continue;
     if (!Number.isInteger(p.waterCount) || p.waterCount < 0 || p.waterCount > 2 || !Number.isFinite(p.wateredAt)) continue;
-    plots.push({ plotId: p.plotId, seedId: p.seedId, cropId: p.cropId, waterCount: p.waterCount, wateredAt: p.wateredAt, ...(p.fertilized === true ? { fertilized: true } : {}) });
+    plots.push({ plotId: p.plotId, seedId: p.seedId, cropId: p.cropId, waterCount: p.waterCount, wateredAt: p.wateredAt, ...(p.fertilized === true ? { fertilized: true } : {}), ...(p.inSeason === true ? { inSeason: true } : {}) });
   }
   // 업데이트 21-A: 새 값은 모양이 이상하면 기본값으로 (옛 서버가 보낸 값에도 그림이 깨지지 않게)
   const plotCount = (HOME_PLOT_STAGES as readonly number[]).includes(e.plotCount as number) ? (e.plotCount as number) : HOME_PLOT_STAGES[0];

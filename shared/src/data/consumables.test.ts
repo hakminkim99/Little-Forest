@@ -35,11 +35,11 @@ describe('업데이트 8-4: 복숭아·레몬', () => {
 });
 
 describe('업데이트 10: 요리 먹기', () => {
-  it('요리 11종(업데이트 20-B 의 새 요리 3종 포함)은 모두 먹을 수 있고 과일보다 많이 찬다', () => {
+  it('요리 14종(업데이트 20-B·22-B 의 새 요리 3종씩 포함)은 모두 먹을 수 있고 과일보다 많이 찬다', () => {
     const dishes = CONSUMABLE_IDS.filter((id) => getCollectible(id)?.category === 'dish');
-    expect(dishes).toHaveLength(11);
-    // 과일 2 + 요리 11 + 실용품(물약 2·주먹밥) 3
-    expect(CONSUMABLE_IDS).toHaveLength(16);
+    expect(dishes).toHaveLength(14);
+    // 과일 2 + 요리 14 + 실용품(물약 2·주먹밥) 3
+    expect(CONSUMABLE_IDS).toHaveLength(19);
     for (const id of dishes) {
       const d: { hp?: number; mp?: number } = CONSUMABLES[id];
       expect((d.hp ?? 0) > 40 || (d.mp ?? 0) > 25, id).toBe(true);

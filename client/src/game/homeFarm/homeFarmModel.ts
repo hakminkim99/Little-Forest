@@ -23,9 +23,9 @@ export function remainingText(ms: number): string {
   return s === 0 ? `${m}분` : `${m}분 ${s}초`;
 }
 
-function cropName(plot: Pick<HomePlot, 'cropId'>): { crop: string; tree: boolean } {
+function cropName(plot: Pick<HomePlot, 'cropId'>): { crop: string; tree: boolean; veg: boolean } {
   const def = GARDEN_CROPS[seedForCrop(plot.cropId)];
-  return { crop: def.name, tree: def.look === 'fruitTree' };
+  return { crop: def.name, tree: def.look === 'fruitTree', veg: def.look === 'veg' || def.look === 'vine' };
 }
 
 /**
@@ -39,16 +39,18 @@ export function homePlotView(plot: HomePlot | null, now: number, owner: boolean,
       : { action: 'look', label: '', tag: `${ownerName}네 밭 · 비어 있어요` };
   }
   const stage: PlotStage = homePlotStage(plot, now);
-  const { crop, tree } = cropName(plot);
+  const { crop, tree, veg } = cropName(plot);
   const left = homePlotRemainingMs(plot, now);
   const stageText: Record<PlotStage, string> = {
     seed: '물이 필요해요',
     sprout: '물이 필요해요',
     growingSprout: `자라는 중 · ${remainingText(left)}`,
     growingBloom: `자라는 중 · ${remainingText(left)}`,
-    bloom: tree ? `${crop} 열매가 열렸어요` : `${crop} 활짝 피었어요`,
+    bloom: tree ? `${crop} 열매가 열렸어요` : veg ? `${crop} 다 자랐어요` : `${crop} 활짝 피었어요`,
   };
-  const tag = owner ? `${crop} · ${stageText[stage]}` : `${ownerName}네 밭 · ${stageText[stage]}`;
+  // 업데이트 22-B: 제철에 심은 칸은 이름표에 🌸
+  const season = plot.inSeason ? '🌸 ' : '';
+  const tag = owner ? `${season}${crop} · ${stageText[stage]}` : `${ownerName}네 밭 · ${stageText[stage]}`;
   // 업데이트 21-A: 주인이 허용했으면 손님은 물이 필요한 칸에 대신 물을 줄 수 있다 (심기·거두기는 주인만)
   if (!owner) {
     return helpAllowed && (stage === 'seed' || stage === 'sprout')

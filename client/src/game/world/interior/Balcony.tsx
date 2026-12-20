@@ -5,6 +5,7 @@ import {
   BALCONY_ROOM,
   BALCONY_SLOTS,
   HOME_GROW_MS,
+  cropGrowMs,
   HOME_PLOTS,
   unlockedHomePlots,
   homePlotStage,
@@ -155,7 +156,7 @@ function HomePlots({ interiorId }: { interiorId: string }) {
   const offset = farm.clockOffset;
   const [now, setNow] = useState(() => Date.now());
   // 자라는 중인 칸이 있을 때만 1초마다 다시 계산
-  const growing = plots.some((p) => p.waterCount > 0 && now - offset < p.wateredAt + HOME_GROW_MS + 1000);
+  const growing = plots.some((p) => p.waterCount > 0 && now - offset < p.wateredAt + cropGrowMs(HOME_GROW_MS, p.inSeason) + 1000);
   useEffect(() => {
     if (!growing) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -170,7 +171,7 @@ function HomePlots({ interiorId }: { interiorId: string }) {
         const p = byId.get(def.id);
         // 마을 텃밭 모델이 쓰는 모양으로 바꿔 넘긴다 (이름표 팻말은 없다)
         const view: GardenPlot | null = p
-          ? { plotId: p.plotId, plantedBy: 'owner', plantedByName: '', flowerId: p.cropId, waterCount: p.waterCount, wateredAt: p.wateredAt, plantedAt: 0 }
+          ? { plotId: p.plotId, plantedBy: 'owner', plantedByName: '', flowerId: p.cropId, waterCount: p.waterCount, wateredAt: p.wateredAt, plantedAt: 0, inSeason: p.inSeason === true }
           : null;
         return (
           <group key={def.id} position={[def.lx, 0.02, def.lz]}>
