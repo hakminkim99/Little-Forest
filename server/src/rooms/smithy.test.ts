@@ -157,7 +157,7 @@ describe('뚝딱의 대장간 (업데이트 8-3C)', () => {
     placeBySmith(a);
     a.room.send(MESSAGE.SMITH_OPEN, {});
     await until(() => a.smithState.length > 1);
-    expect(a.smithState[1]).toEqual({ ok: true, equipment: { weapon: 0, armor: 0, weaponPlus: 0 } });
+    expect(a.smithState[1]).toEqual({ ok: true, equipment: { weapon: 0, armor: 0, weaponPlus: 0, tools: [] } });
     await a.room.leave();
   });
 

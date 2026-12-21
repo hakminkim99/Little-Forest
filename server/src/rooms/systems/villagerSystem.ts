@@ -11,6 +11,8 @@
  *  - 주민은 사람을 밀지 않는다: 다음 걸음이 사람 쪽으로 VILLAGER_PLAYER_GAP 안에 들어가면 그 틱은 멈춘다
  *  - 3초(BLOCKED_GIVE_UP_MS) 넘게 막히면 다른 곳으로 가기로 한다
  *  - 마을에 놓인 장식물도 나무처럼 피해서 걷는다 (setObstacles)
+ *
+ * 업데이트 25-C: 공간이 있는 주민(포근이 = 상점 안)은 그 공간의 벽·가구로 막힘을 보고, 같은 공간 사람만 피한다.
  */
 import { MapSchema } from '@colyseus/schema';
 import {
@@ -20,6 +22,7 @@ import {
   VILLAGER_PLAYER_GAP,
   WORLD_COLLIDERS,
   isCircleBlocked,
+  isCircleBlockedIn,
   type Collider,
   type VillagerAction,
   type VillagerDef,
@@ -32,6 +35,8 @@ const ARRIVE_DISTANCE = 0.08;
 export const BLOCKED_GIVE_UP_MS = 3000;
 
 type Point = { x: number; z: number };
+/** 사람 위치 + 공간 (없으면 마을) */
+type Person = Point & { space?: string };
 
 type Mode = 'idle' | 'walk';
 
@@ -53,7 +58,7 @@ export class VillagerSystem {
   /** 산책할 때 피하는 충돌체 (마을 + 놓인 장식물) */
   private obstacles: readonly Collider[] = WORLD_COLLIDERS;
   /** 마지막 step 때 마을에 서 있던 사람들 (새 목적지를 고를 때 사람을 지나가는 길은 피한다) */
-  private people: readonly Point[] = [];
+  private people: readonly Person[] = [];
 
   constructor(
     private villagers: MapSchema<VillagerState>,
@@ -72,12 +77,14 @@ export class VillagerSystem {
     this.obstacles = extra.length ? [...WORLD_COLLIDERS, ...extra] : WORLD_COLLIDERS;
   }
 
-  /** people: 마을에 서 있는 사람들 (주민은 이 사람들을 밀지 않고 앞에서 멈춘다) */
-  step(dt: number, now: number, people: readonly Point[] = []): void {
-    this.people = people;
+  /** people: 서 있는 사람들 (space 없으면 마을). 주민은 같은 공간 사람을 밀지 않고 앞에서 멈춘다 */
+  step(dt: number, now: number, everyone: readonly Person[] = []): void {
+    this.people = everyone;
     for (const [id, b] of this.brains) {
       const v = this.villagers.get(id);
       if (!v) continue;
+      const space = b.def.space ?? '';
+      const people = everyone.filter((p) => (p.space ?? '') === space);
       if (b.actionUntil && now >= b.actionUntil) {
         v.action = '';
         b.actionUntil = 0;
@@ -114,7 +121,7 @@ export class VillagerSystem {
       }
       const nx = v.x + (dx / dist) * stepLen;
       const nz = v.z + (dz / dist) * stepLen;
-      if (this.blocked(nx, nz)) {
+      if (this.blocked(b.def, nx, nz)) {
         this.rest(b, v, now);
         continue;
       }
@@ -160,7 +167,8 @@ export class VillagerSystem {
     return v ? { x: v.x, z: v.z } : null;
   }
 
-  private blocked(x: number, z: number): boolean {
+  private blocked(def: VillagerDef, x: number, z: number): boolean {
+    if (def.space) return isCircleBlockedIn(def.space, x, z, VILLAGER_RADIUS);
     return isCircleBlocked(x, z, VILLAGER_RADIUS, this.obstacles);
   }
 
@@ -186,23 +194,24 @@ export class VillagerSystem {
       const x = def.home.x + Math.cos(a) * r;
       const z = def.home.z + Math.sin(a) * r;
       if (Math.hypot(x - from.x, z - from.z) < 0.8) continue;
-      if (this.blocked(x, z)) continue;
-      if (!this.clearPath(from, { x, z })) continue;
+      if (this.blocked(def, x, z)) continue;
+      if (!this.clearPath(def, from, { x, z })) continue;
       return { x, z };
     }
     return null;
   }
 
-  private clearPath(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  private clearPath(def: VillagerDef, a: { x: number; z: number }, b: { x: number; z: number }): boolean {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const n = Math.ceil(len / 0.3);
     // 지금 이미 붙어 있는 사람은 빼고 (그 사람에게서 멀어지는 길까지 막지 않도록)
-    const people = this.people.filter((p) => Math.hypot(p.x - a.x, p.z - a.z) >= VILLAGER_PLAYER_GAP);
+    const space = def.space ?? '';
+    const people = this.people.filter((p) => (p.space ?? '') === space && Math.hypot(p.x - a.x, p.z - a.z) >= VILLAGER_PLAYER_GAP);
     for (let i = 1; i <= n; i++) {
       const k = i / n;
       const x = a.x + (b.x - a.x) * k;
       const z = a.z + (b.z - a.z) * k;
-      if (this.blocked(x, z)) return false;
+      if (this.blocked(def, x, z)) return false;
       if (people.some((p) => Math.hypot(p.x - x, p.z - z) < VILLAGER_PLAYER_GAP)) return false;
     }
     return true;

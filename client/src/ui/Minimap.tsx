@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ADVENTURE_NAME, CAVE_NAME, HIDE_NAME, MINE2_NAME, isDeepMineSpace, getHouseInterior, resolveMinimapOn, spawnSpace, MONSTER_SPAWNS, BOSS_SPAWN, CAVE_MONSTER_SPAWNS, CAVE_BOSS_SPAWN, type MonsterSpawn } from '@little-forest/shared';
+import { villagerSpace, ADVENTURE_NAME, CAVE_NAME, HIDE_NAME, MINE2_NAME, isDeepMineSpace, getHouseInterior, resolveMinimapOn, spawnSpace, MONSTER_SPAWNS, BOSS_SPAWN, CAVE_MONSTER_SPAWNS, CAVE_BOSS_SPAWN, type MonsterSpawn } from '@little-forest/shared';
 import { useHideSeekStore } from '../hideseek/hideSeekStore';
 import { showOtherPlayerDots } from '../hideseek/hideSeekModel';
 import { useActivityStore, villagerShown } from '../activity/activityStore';
@@ -63,7 +63,7 @@ function readInput(space: string): MinimapInput {
     space,
     me: { x: localPose.x, z: localPose.z, rotY: localPose.rotY },
     players,
-    villagers: [...villagerShown.values()],
+    villagers: [...villagerShown].map(([id, v]) => ({ x: v.x, z: v.z, space: villagerSpace(id) })),
     monsters: readMonsterPositions(),
   };
 }

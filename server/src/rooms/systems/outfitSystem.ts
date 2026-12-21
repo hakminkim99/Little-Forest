@@ -15,6 +15,8 @@ import {
   OUTFIT_SLOTS,
   SHOP_KEEPER_ID,
   SHOP_RANGE,
+  SHOP_KEEPER_INSIDE,
+  SHOP_SPACE,
   getOutfit,
   hasBatchim,
   isOnSale,
@@ -69,7 +71,8 @@ export class OutfitSystem {
 
   /** 포근이 곁이 아니면 이유 */
   private shopBlocked(player: PlayerState): string | null {
-    if (player.space) return villageOnlyReason(player.space, '옷을 살 수');
+    // 업데이트 25-C: 상점 안에서만 (포근이가 계산대 뒤에 있다)
+    if (player.space !== SHOP_SPACE) return player.space ? villageOnlyReason(player.space, '옷을 살 수') : SHOP_KEEPER_INSIDE;
     if (player.furnitureAction) return '앉거나 누운 채로는 옷을 살 수 없어요.';
     if (player.action === 'fishing' || player.action === 'fishBite') return '낚시를 마친 뒤에 옷을 사 주세요.';
     const keeper = this.host.villagerPosition(SHOP_KEEPER_ID);

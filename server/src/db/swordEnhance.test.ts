@@ -113,9 +113,9 @@ describe('칼 강화 (lf_sword_enhance)', () => {
 
   it('lf_my_equipment 에 weaponPlus, 장비 없으면 0', async () => {
     const u = await newPlayer({}, 5, 7);
-    expect(await smith.equipment(u)).toEqual({ weapon: 5, armor: 0, weaponPlus: 7 });
+    expect(await smith.equipment(u)).toEqual({ weapon: 5, armor: 0, weaponPlus: 7, tools: [] });
     const none = (await auth.createUser(`enh-none@test.local`, 'password-1234', '없음')).userId;
-    expect(await smith.equipment(none)).toEqual({ weapon: 0, armor: 0, weaponPlus: 0 });
+    expect(await smith.equipment(none)).toEqual({ weapon: 0, armor: 0, weaponPlus: 0, tools: [] });
   });
 
   it('갑옷 만들기는 강화 수치에 영향이 없다', async () => {

@@ -120,7 +120,8 @@ export class HouseSystem {
     const building = BUILDINGS.find((b) => b.id === buildingId);
     if (!building) return { ok: false, reason: '없는 집이에요.' };
     const interior = getHouseInterior(building.id);
-    if (building.kind !== 'house' || !interior) return { ok: false, reason: '이 건물에는 들어갈 수 없어요.' };
+    // 업데이트 25-C: 작은 상점(kind 'shop')도 문으로 들어간다 (실내 = 포근이네 상점)
+    if ((building.kind !== 'house' && building.kind !== 'shop') || !interior) return { ok: false, reason: '이 건물에는 들어갈 수 없어요.' };
     if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
     if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
     if (body.furnitureAction) return { ok: false, reason: '먼저 일어나 주세요.' };

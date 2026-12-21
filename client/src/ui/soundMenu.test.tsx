@@ -57,3 +57,24 @@ describe('소리·시간대 설정은 Esc 메뉴에 (업데이트 7+)', () => {
     expect(html).toContain('소리·시간대');
   });
 });
+
+describe('업데이트 25-D: 화질 설정', () => {
+  it('소리·시간대 설정 안에 화질(자동·선명하게·부드럽게)이 있고 기본은 자동', async () => {
+    const html = renderToStaticMarkup(<SoundTimeSettings />);
+    expect(html).toContain('🖼️ 화질');
+    expect(html).toMatch(/aria-checked="true"[^>]*>🔄 자동/);
+    expect(html).toContain('✨ 선명하게');
+    expect(html).toContain('🍃 부드럽게');
+  });
+
+  it('고르면 이 기기에 저장되고, 다시 읽어도 같다', async () => {
+    const { useQualityModeStore, loadQualityMode, QUALITY_MODE_STORAGE_KEY } = await import('../game/quality/qualityModeStore');
+    useQualityModeStore.getState().setMode('sharp');
+    expect(localStorage.getItem(QUALITY_MODE_STORAGE_KEY)).toBe('sharp');
+    expect(loadQualityMode()).toBe('sharp');
+    useQualityModeStore.getState().setMode('bogus' as never);
+    expect(useQualityModeStore.getState().mode).toBe('sharp');
+    localStorage.setItem(QUALITY_MODE_STORAGE_KEY, '이상한값');
+    expect(loadQualityMode()).toBe('auto');
+  });
+});

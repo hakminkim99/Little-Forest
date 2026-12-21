@@ -434,6 +434,25 @@ describe('광석 캐기 (실제 서버, 업데이트 3-B)', () => {
     await B.j.room.leave();
   });
 
+  it('업데이트 25-B: 철 곡괭이가 있으면 곡괭이질이 0.8배로 짧다 (서버가 가진 도구로 정한다, 나오는 광석은 그대로)', async () => {
+    const m = await newMember('곡괭이광부');
+    await pg.query(`insert into public.player_tools (user_id, tool_id) values ($1, 'iron_pickaxe')`, [m.userId]);
+    const j = await join(m);
+    placeAtMine(j);
+    await sleep(80);
+    expect((await enterMine(j)).ok).toBe(true);
+    besideRock(j, 'ore-14');
+    await sleep(80);
+    const t0 = Date.now();
+    j.room.send(MESSAGE.GATHER, { spotId: 'ore-14' });
+    const r = await nextActivity(j, 0);
+    const elapsed = Date.now() - t0;
+    expect(r.ok).toBe(true);
+    expect(elapsed).toBeGreaterThanOrEqual(MINE_MS * 0.8 - 20);
+    expect(elapsed).toBeLessThan(MINE_MS - 30);
+    await j.room.leave();
+  });
+
   it('광산 밖에서 광석 바위 id 로 요청하거나, 광산 안에서도 멀리서 요청하면 거절된다', async () => {
     const m = await newMember('밖광부');
     const a = await join(m);

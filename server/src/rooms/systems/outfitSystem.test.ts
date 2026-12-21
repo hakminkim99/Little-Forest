@@ -35,7 +35,8 @@ function setup(nowMs: number) {
     showOutfit: (_u, o) => shown.push(o),
     now: () => nowMs,
   });
-  const player = { userId: 'u1', x: 0.5, z: 0, space: '', furnitureAction: '', action: '', hat: '', top: '', acc: '', bottom: 'devil_tail' } as unknown as PlayerState;
+  const player = { userId: 'u1', x: 0.5, z: 0, space: 'shop', // 업데이트 25-C: 포근이는 상점 안
+    furnitureAction: '', action: '', hat: '', top: '', acc: '', bottom: 'devil_tail' } as unknown as PlayerState;
   return { sent, client, repo, system, player, shown };
 }
 

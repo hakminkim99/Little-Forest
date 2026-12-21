@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Client } from '@colyseus/core';
-import { EVENT, VILLAGERS, dailyKey, pickDailyBoard, type DailyState } from '@little-forest/shared';
+import { EVENT, VILLAGERS, villagerSpace, dailyKey, pickDailyBoard, type DailyState } from '@little-forest/shared';
 import { PlayerState } from '../schema/VillageState';
 import { DailyQuestSystem, buildDailyState } from './dailyQuestSystem';
 import type { DailyQuestRepo, DailyRow } from '../../db/dailyQuestRepo';
@@ -48,6 +48,8 @@ function setup() {
   const client = { sessionId: 's', send: (type: string, payload: unknown) => sent.push({ type, payload }) } as unknown as Client;
   const player = new PlayerState({ userId: 'u', name: 'x', species: 'rabbit', colorId: 'snow', x: 0, z: 0, rotY: 0, moving: false, emote: '', lastInputSeq: 0, connected: true, action: '', jumpSeq: 0, space: '' });
   const standBy = (id: string) => {
+    // 업데이트 25-C: 주민이 사는 공간으로 (포근이 = 상점 안)
+    player.space = villagerSpace(id);
     player.x = home(id).x + 1;
     player.z = home(id).z;
   };

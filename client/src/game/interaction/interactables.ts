@@ -9,6 +9,9 @@ import {
   GATHER_SPOTS,
   GREET_PROMPT_RANGE,
   HOUSE_INTERIORS,
+  SHOP_ENTER_MESSAGE,
+  SHOP_INTERIOR,
+  SHOP_SPACE,
   POND,
   TALK_RANGE,
   VILLAGERS,
@@ -348,6 +351,9 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     if (net.players.find((p) => p.isSelf)?.furnitureAction) return STAND_TARGET;
     // 캐릭터끼리는 겹칠 수 있어서 친구가 문보다 가까울 수 있다 → 문 범위 안이면 문이 먼저
     if (isAtInteriorDoor(interior, x, z)) return { id: `${DOOR_PREFIX}exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    // 업데이트 25-C: 이 공간에 사는 주민 (포근이네 상점의 포근이) — 말을 걸 수 있는 거리면 가장 먼저
+    const resident = nearestVillagerIn(interior.id, x, z, Infinity);
+    if (resident) return resident.target;
     const taken: TakenSeat[] = net.players.filter((p) => !p.isSelf && p.space === interior.id && p.furnitureAction);
     const connected = net.status === 'connected';
     const seat = connected ? furnitureTarget(interior.id, x, z, taken) : null;
@@ -455,14 +461,10 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     }
 
     // 주민 (가장 우선 — 말을 걸 수 있는 거리면)
-    for (const v of VILLAGERS) {
-      const pos = villagerShown.get(v.id);
-      if (!pos) continue;
-      const d = Math.hypot(x - pos.x, z - pos.z);
-      if (d <= TALK_RANGE && d - 0.8 < bestDist) {
-        best = { id: VILLAGER_PREFIX + v.id, actionLabel: `${v.emoji} ${withJosa(v.name, '와/과')} 이야기하기` };
-        bestDist = d - 0.8;
-      }
+    const villager = nearestVillagerIn('', x, z, bestDist);
+    if (villager) {
+      best = villager.target;
+      bestDist = villager.dist;
     }
 
     // 광장 벤치 (다른 사람이 앉은 자리는 빼고)
@@ -489,6 +491,15 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
       const d = Math.hypot(x - door.x, z - door.z) - DOOR_PRIORITY;
       if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
         best = { id: `${DOOR_PREFIX}enter:${h.id}`, actionLabel: '집에 들어가기', keyboardLabel: 'E 키를 눌러 집에 들어가기' };
+        bestDist = d;
+      }
+    }
+    // 업데이트 25-C: 작은 상점 문 → 포근이네 상점 (집 문과 같은 방식, 서버는 집 드나들기와 같은 확인)
+    if (isAtHouseDoor(SHOP_INTERIOR.building, x, z)) {
+      const door = houseDoorPoint(SHOP_INTERIOR.building);
+      const d = Math.hypot(x - door.x, z - door.z) - DOOR_PRIORITY;
+      if (d < bestDist || best?.id.startsWith(PLAYER_PREFIX)) {
+        best = { id: `${DOOR_PREFIX}enter:${SHOP_SPACE}`, actionLabel: '🛒 상점에 들어가기', keyboardLabel: 'E 키를 눌러 상점에 들어가기' };
         bestDist = d;
       }
     }
@@ -577,6 +588,21 @@ function nearestSpaceSpot(space: string, x: number, z: number): { target: Intera
     const d = Math.hypot(x - spot.x, z - spot.z);
     if (d > spot.reach || (found && d >= found.dist)) continue;
     found = { target: { id: GATHER_PREFIX + spot.id, actionLabel: GATHER_INFO[spot.kind].label }, dist: d };
+  }
+  return found;
+}
+
+/** 업데이트 25-C: 이 공간(마을 '')에 사는 주민 중 말을 걸 수 있는 가장 가까운 주민 (주민은 다른 것보다 0.8 먼저) */
+function nearestVillagerIn(space: string, x: number, z: number, bestDist: number): { target: InteractTarget; dist: number } | null {
+  let found: { target: InteractTarget; dist: number } | null = null;
+  for (const v of VILLAGERS) {
+    if ((v.space ?? '') !== space) continue;
+    const pos = villagerShown.get(v.id);
+    if (!pos) continue;
+    const d = Math.hypot(x - pos.x, z - pos.z);
+    if (d <= TALK_RANGE && d - 0.8 < (found ? found.dist : bestDist)) {
+      found = { target: { id: VILLAGER_PREFIX + v.id, actionLabel: `${v.emoji} ${withJosa(v.name, '와/과')} 이야기하기` }, dist: d - 0.8 };
+    }
   }
   return found;
 }
@@ -702,7 +728,10 @@ function openDoor(what: string): boolean {
   }
   if (what.startsWith('enter:')) {
     const buildingId = what.slice('enter:'.length);
-    void runSpaceTransition(() => connection.enterHouse(buildingId));
+    // 업데이트 25-C: 상점이면 들어간 뒤 나에게만 안내
+    void runSpaceTransition(() => connection.enterHouse(buildingId)).then((ok) => {
+      if (ok && buildingId === SHOP_SPACE) useSocialStore.getState().toast(SHOP_ENTER_MESSAGE);
+    });
     return true;
   }
   return false;

@@ -239,7 +239,9 @@ describe('모험의 숲 전투 (실제 서버, 업데이트 8-3B)', () => {
 
     // 포근이 옆에서 복숭아 2개 (🪙 3 × 2)
     const keeper = (serverRoom(a) as unknown as { villagers: { position(id: string): { x: number; z: number } } }).villagers.position('pogeun');
-    placeAt(a, keeper.x + 0.9, keeper.z);
+    // 업데이트 25-C: 포근이는 상점 안
+    serverPlayer(a).space = 'shop';
+    placeAt(a, keeper.x, keeper.z + 1.2);
     const buyId = crypto.randomUUID();
     a.room.send(MESSAGE.COIN_SHOP_BUY, { requestId: buyId, itemId: 'peach', quantity: 2 });
     await until(() => shopResults.length >= 1);
@@ -256,6 +258,7 @@ describe('모험의 숲 전투 (실제 서버, 업데이트 8-3B)', () => {
     expect(shopResults[2]).toMatchObject({ ok: false, code: 'not_enough_coins' });
 
     // 마을에서는 먹을 수 없다
+    serverPlayer(a).space = '';
     serverPlayer(a).hp = 40;
     a.room.send(MESSAGE.USE_ITEM, { requestId: crypto.randomUUID(), itemId: 'peach' });
     await until(() => eats.length >= 1);

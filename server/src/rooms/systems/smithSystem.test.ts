@@ -3,10 +3,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Client } from '@colyseus/core';
-import { EVENT, SMITH_ID, type Equipment, type EquipmentSlot } from '@little-forest/shared';
+import { EVENT, SMITH_ID, toolsToMask, type Equipment, type EquipmentSlot } from '@little-forest/shared';
 import { PlayerState } from '../schema/VillageState';
 import { SmithSystem } from './smithSystem';
-import type { SmithRepo, SmithCraftResult } from '../../db/smithRepo';
+import type { SmithRepo, SmithCraftResult, SmithMakeResult } from '../../db/smithRepo';
 
 const SMITH_AT = { x: -22, z: -1 };
 
@@ -51,7 +51,7 @@ describe('SmithSystem (업데이트 8-3C)', () => {
     const { smith, client, player, sent } = setup();
     player.weaponTier = 2;
     smith.open(client, player);
-    expect(sent.at(-1)).toEqual({ type: EVENT.SMITH_STATE, payload: { ok: true, equipment: { weapon: 2, armor: 0, weaponPlus: 0 } } });
+    expect(sent.at(-1)).toEqual({ type: EVENT.SMITH_STATE, payload: { ok: true, equipment: { weapon: 2, armor: 0, weaponPlus: 0, tools: [] } } });
     player.x += 5;
     smith.open(client, player);
     expect(sent.at(-1)!.payload).toMatchObject({ ok: false });
@@ -182,5 +182,64 @@ describe('SmithSystem 칼 강화 (업데이트 23-D)', () => {
     await s.smith.enhance(s.client, s.player, { requestId: rid() });
     expect(s.last()).toMatchObject({ ok: false, code: 'not_enough_items' });
     expect(s.applied).toEqual([]);
+  });
+});
+
+describe('SmithSystem 구리·철 도구·장식물 (업데이트 25-B)', () => {
+  function makeSetup(result: (itemId: string) => SmithMakeResult) {
+    const base = setup();
+    const calls: string[] = [];
+    (base.smith as unknown as { host: { repo: SmithRepo } }).host.repo = {
+      make: async (_u: string, _v: string, _r: string, itemId: string) => {
+        calls.push(itemId);
+        return result(itemId);
+      },
+    } as unknown as SmithRepo;
+    return { ...base, calls };
+  }
+  const ok = (itemId: string, tools: string[] = []): SmithMakeResult => ({
+    ok: true,
+    itemId: itemId as never,
+    kind: itemId.includes('lantern') || itemId.includes('weathervane') ? 'decoration' : 'tool',
+    equipment: { weapon: 0, armor: 0, weaponPlus: 0, tools: tools as never },
+    progress: { currency: 0, inventory: [] } as never,
+  });
+  const makes = (sent: { type: string; payload: any }[]) => sent.filter((s) => s.type === EVENT.SMITH_MAKE_RESULT).map((s) => s.payload);
+
+  it('도구를 만들면 장비(도구 목록)를 반영하고 가방을 보내고 이름을 알려 준다', async () => {
+    const { smith, client, player, sent, calls, applied, progress } = makeSetup((id) => ok(id, [id]));
+    await smith.make(client, player, { requestId: rid(), itemId: 'iron_pickaxe' });
+    expect(calls).toEqual(['iron_pickaxe']);
+    expect(applied.at(-1)!.eq.tools).toEqual(['iron_pickaxe']);
+    expect(progress).toEqual(['u']);
+    expect(makes(sent).at(-1)).toMatchObject({ ok: true, itemId: 'iron_pickaxe' });
+    expect(makes(sent).at(-1).message).toContain('철 곡괭이');
+  });
+
+  it('이미 가진 도구·모르는 물건·뚝딱과 멀면 DB 에 가지 않고 거절', async () => {
+    const { smith, client, player, sent, calls } = makeSetup((id) => ok(id));
+    player.tools = toolsToMask(['sturdy_rod']);
+    await smith.make(client, player, { requestId: rid(), itemId: 'sturdy_rod' });
+    expect(makes(sent).at(-1)).toMatchObject({ ok: false, code: 'already_have' });
+    await smith.make(client, player, { requestId: rid(), itemId: 'diamond' as never });
+    expect(makes(sent).at(-1)).toMatchObject({ ok: false, code: 'unknown_item' });
+    player.x += 6;
+    await smith.make(client, player, { requestId: rid(), itemId: 'copper_lantern' });
+    expect(makes(sent).at(-1)).toMatchObject({ ok: false, code: 'not_allowed' });
+    expect(calls).toEqual([]);
+  });
+
+  it('장식물은 이미 있어도 또 만들 수 있고, 재료가 모자라면 DB 답대로 거절', async () => {
+    let enough = true;
+    const { smith, client, player, sent, calls, applied } = makeSetup((id) => (enough ? ok(id) : { ok: false, code: 'not_enough_items' }));
+    await smith.make(client, player, { requestId: rid(), itemId: 'copper_lantern' });
+    await smith.make(client, player, { requestId: rid(), itemId: 'copper_lantern' });
+    expect(makes(sent).filter((r) => r.ok)).toHaveLength(2);
+    expect(makes(sent).at(-1).message).toContain('마을에 놓아');
+    enough = false;
+    await smith.make(client, player, { requestId: rid(), itemId: 'iron_weathervane' });
+    expect(makes(sent).at(-1)).toMatchObject({ ok: false, code: 'not_enough_items', message: '재료가 조금 모자라요.' });
+    expect(calls).toHaveLength(3);
+    expect(applied).toHaveLength(2);
   });
 });

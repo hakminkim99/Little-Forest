@@ -1,4 +1,5 @@
 import { openOutfitPanel } from '../outfits/outfitActions';
+import { ownedToolLines } from '../smith/oreCraftModel';
 import { useEffect, useRef, useState } from 'react';
 import {
   EQUIPMENT_TIERS,
@@ -161,6 +162,16 @@ function EquipmentSection() {
           {sum.armor}
         </span>
       </div>
+      {/* 업데이트 25-B: 가진 생활 도구 (가지고만 있으면 효과) */}
+      {ownedToolLines(gear).length > 0 && (
+        <ul className="bag-tools" aria-label="생활 도구">
+          {ownedToolLines(gear).map((t) => (
+            <li key={t.name} className="bag-equipment-item" title={t.effect}>
+              <span aria-hidden>{t.emoji}</span> {t.name}
+            </li>
+          ))}
+        </ul>
+      )}
       {/* 업데이트 22-A: 옷 입기 */}
       <button type="button" className="small-button bag-outfit-button" onClick={() => openOutfitPanel()}>
         👕 옷 입기

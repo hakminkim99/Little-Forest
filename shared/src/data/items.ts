@@ -133,6 +133,9 @@ export const DECORATIONS = [
   // 업데이트 21-B: 마을 이벤트 한정 장식 (이벤트 보상으로만 받는다)
   { id: 'fishing_flag', name: '낚시 깃발', emoji: '🎏', description: '주말 낚시 대회 선물. 바람에 나부끼는 알록달록 깃발.' },
   { id: 'flower_arch', name: '꽃 아치', emoji: '🌸', description: '꽃 축제 선물. 꽃으로 예쁘게 엮은 둥근 아치.' },
+  // 업데이트 25-B: 뚝딱의 대장간에서 구리·철로 만드는 장식 (만드는 법은 oreCrafts.ts)
+  { id: 'copper_lantern', name: '구리 등불', emoji: '🏮', description: '구리로 두드려 만든 작은 등불. 밤이 되면 은은하게 켜져요.' },
+  { id: 'iron_weathervane', name: '철 풍향계', emoji: '🌀', description: '튼튼한 철 풍향계. 바람이 불면 천천히 돌아요.' },
 ] as const satisfies readonly DecorationDef[];
 export type DecorationId = (typeof DECORATIONS)[number]['id'];
 

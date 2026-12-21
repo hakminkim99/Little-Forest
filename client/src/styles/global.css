@@ -5778,3 +5778,49 @@ div.quest-tracker {
   display: flex;
   gap: 8px;
 }
+
+/* 업데이트 25-B: 대장간 '🧰 도구' 탭 · 가방의 생활 도구 */
+.smithy-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+}
+.smithy-tools-title {
+  margin: 4px 0 6px;
+  font-size: 0.86rem;
+  color: #7a5a3a;
+}
+.smithy-tools section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.smithy-tool-icon {
+  background: #f3d9b1;
+}
+.smithy-tool-effect {
+  margin: 2px 0 6px;
+  font-size: 0.82rem;
+  color: #6b5a48;
+}
+.smithy-tool.owned {
+  opacity: 0.85;
+}
+.smithy-tool.made {
+  animation: smithy-made 0.9s ease-out;
+}
+@keyframes smithy-made {
+  0% { box-shadow: 0 0 0 0 rgba(255, 200, 90, 0.8); }
+  100% { box-shadow: 0 0 0 12px rgba(255, 200, 90, 0); }
+}
+.bag-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}

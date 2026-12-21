@@ -1,4 +1,4 @@
-import { SMITH_ID, type EnhanceResultEvent, type EquipmentSlot, type EquipmentTier } from '@little-forest/shared';
+import { SMITH_ID, type EnhanceResultEvent, type EquipmentSlot, type EquipmentTier, type OreCraftId } from '@little-forest/shared';
 import { playSfx } from '../sound/soundscape';
 import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
@@ -46,6 +46,19 @@ export function craftEquipment(slot: EquipmentSlot, toTier: EquipmentTier): bool
   smith.beginCraft(pending);
   if (!getVillageConnection()?.smithCraft(pending)) {
     smith.abortCraft('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
+    return false;
+  }
+  return true;
+}
+
+/** 업데이트 25-B: 구리·철 도구·장식물 만들기 (요청 id·물건 id 만). 앞 요청이 끝나기 전에는 보내지 않는다 */
+export function makeOreCraft(itemId: OreCraftId): boolean {
+  const smith = useSmithStore.getState();
+  if (smith.status !== 'open' || smith.pending || smith.enhancing || smith.making) return false;
+  const requestId = newRequestId();
+  smith.beginMake(requestId, itemId);
+  if (!getVillageConnection()?.smithMake({ requestId, itemId })) {
+    smith.abortMake('마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.');
     return false;
   }
   return true;

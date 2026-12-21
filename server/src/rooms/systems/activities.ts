@@ -26,6 +26,8 @@ import {
   SEED_REFILL,
   SEED_REFILL_COOLDOWN_S,
   TALK_RANGE,
+  SHOP_KEEPER_INSIDE,
+  SHOP_SPACE,
   fishingWaterAt,
   faceToWater,
   rollFishAt,
@@ -75,6 +77,8 @@ import {
   villageOnlyReason,
   isOreRockKind,
   MINE_ACTION_MS,
+  mineActionMsFor,
+  reelWindowMsFor,
   MINE_MOVE_TOLERANCE,
   MINE_SPACE,
   MINE2_SPACE,
@@ -169,6 +173,8 @@ export interface ActivityHost {
 
 interface FishingSession {
   biteAt: number;
+  /** 업데이트 25-B: 이번에 당길 수 있는 시간 (낚싯대에 따라) */
+  windowMs: number;
   /** 업데이트 22-C: 던진 물가 (던질 때 서버 위치로 정한다) */
   water: FishingWater;
   timers: { clear(): void }[];
@@ -324,6 +330,8 @@ export class Activities {
     const def = getVillager(villagerId);
     const pos = this.host.villagers.position(villagerId);
     if (!def || !pos) return reject(client, { action: 'talk', reason: '그 주민을 찾을 수 없어요.' });
+    // 업데이트 25-C: 같은 공간의 주민에게만 (상점 안 포근이에게 마을에서 말을 걸 수 없다)
+    if (player.space !== (def.space ?? '')) return reject(client, { action: 'talk', reason: def.space === SHOP_SPACE ? SHOP_KEEPER_INSIDE : `${def.name}에게 조금 더 가까이 가 주세요.` });
     if (Math.hypot(player.x - pos.x, player.z - pos.z) > TALK_RANGE + 0.6) {
       return reject(client, { action: 'talk', reason: `${def.name}에게 조금 더 가까이 가 주세요.` });
     }
@@ -380,19 +388,21 @@ export class Activities {
     player.rotY = faceToWater(player.x, player.z, water);
     this.setAction(sessionId, player, 'fishing');
     const delay = this.host.timing.fishBiteDelayMs(() => this.host.random());
-    const session: FishingSession = { biteAt: this.host.now() + delay, water, timers: [] };
+    // 업데이트 25-B: 튼튼한 낚싯대가 있으면 당길 시간이 길다 (던질 때 정해 두고 끝까지 같은 값)
+    const windowMs = reelWindowMsFor(this.host.timing.reelWindowMs, player.tools);
+    const session: FishingSession = { biteAt: this.host.now() + delay, water, windowMs, timers: [] };
     this.fishing.set(sessionId, session);
     session.timers.push(
       this.host.setTimeout(() => {
         if (this.fishing.get(sessionId) !== session) return;
         player.action = 'fishBite';
-        client.send(EVENT.FISH_BITE, { windowMs: this.host.timing.reelWindowMs } satisfies FishBiteEvent);
+        client.send(EVENT.FISH_BITE, { windowMs } satisfies FishBiteEvent);
         session.timers.push(
           this.host.setTimeout(() => {
             if (this.fishing.get(sessionId) !== session) return;
             this.stopFishing(sessionId, player);
             client.send(EVENT.ACTIVITY_RESULT, { kind: 'fish', ok: false, message: '앗, 물고기가 도망갔어요. 다시 던져 볼까요?' } satisfies ActivityResultEvent);
-          }, this.host.timing.reelWindowMs + FISHING.reelGraceMs),
+          }, windowMs + FISHING.reelGraceMs),
         );
       }, delay),
     );
@@ -408,7 +418,7 @@ export class Activities {
       client.send(EVENT.ACTIVITY_RESULT, { kind: 'fish', ok: false, message: '너무 일찍 당겼어요! 찌가 쏙 들어갈 때 당겨 주세요.' } satisfies ActivityResultEvent);
       return;
     }
-    if (now > session.biteAt + this.host.timing.reelWindowMs + FISHING.reelGraceMs) {
+    if (now > session.biteAt + session.windowMs + FISHING.reelGraceMs) {
       client.send(EVENT.ACTIVITY_RESULT, { kind: 'fish', ok: false, message: '조금 늦었어요. 물고기가 도망갔어요.' } satisfies ActivityResultEvent);
       return;
     }
@@ -574,16 +584,19 @@ export class Activities {
     try {
       player.rotY = Math.atan2(spot.x - player.x, spot.z - player.z);
       // 나무 베기는 도끼질(2초), 나머지는 손 뻗기
-      const motion = gatherActionFor(spot.kind);
+      const ore = isOreRockKind(spot.kind);
+      const base = gatherActionFor(spot.kind);
+      // 업데이트 25-B: 철 곡괭이가 있으면 곡괭이질이 짧다 (서버가 가진 도구로 정한다)
+      const oreMs = mineActionMsFor(this.host.timing.mineActionMs ?? MINE_ACTION_MS, player.tools);
+      const motion = ore ? { ...base, ms: mineActionMsFor(base.ms, player.tools) } : base;
       this.setAction(client.sessionId, player, motion.action, motion.ms);
       const reward = gatherReward(spot, () => this.host.random());
       // 업데이트 3-B: 광석 바위는 곡괭이질이 끝날 때까지(서버 시계) 기다린 뒤에만 보상을 준다.
       // 나무 베기도 같다: 도끼질(CHOP_ACTION_MS)이 끝나야 나뭇가지를 주고 나무가 쓰러진다.
       // 바위·나무는 위의 claim 으로 맡아 두었으므로 그동안 다른 사람이 캘·벨 수 없다. 걷거나 떠나면 멈추고 그대로 남는다.
-      const ore = isOreRockKind(spot.kind);
       if (ore || isChop) {
         const start = { x: player.x, z: player.z };
-        const ms = ore ? (this.host.timing.mineActionMs ?? MINE_ACTION_MS) : (this.host.timing.chopActionMs ?? CHOP_ACTION_MS);
+        const ms = ore ? oreMs : (this.host.timing.chopActionMs ?? CHOP_ACTION_MS);
         const how = await this.waitTimedAction(client.sessionId, ms);
         const ok =
           how === 'done' &&

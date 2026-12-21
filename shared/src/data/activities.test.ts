@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { distanceToPolyline } from '../math';
 import { isCircleBlocked } from '../world/colliders';
+import { isCircleBlockedIn } from '../world/interior';
 import { BRIDGE, BUILDINGS, DECOR, GARDEN, GARDEN_WEST, HOME_GATE, PATHS, PLAZA, POND, RIVER, doorstep } from '../world/layout';
 import { worldToLocal } from '../math';
 import { WORLD_PROPS } from '../world/props';
@@ -176,7 +177,8 @@ describe('주민 대화', () => {
 
   it('주민 열두 명 (업데이트 8-3C 뚝딱·20-C 아기 너구리 두리 포함) — 종은 열한 가지', () => {
     expect(VILLAGERS.map((v) => v.species).sort()).toEqual(['bear', 'beaver', 'cat', 'elephant', 'fox', 'kangaroo', 'monkey', 'rabbit', 'raccoon', 'raccoon', 'squirrel', 'tiger']);
-    for (const v of VILLAGERS) expect(isCircleBlocked(v.home.x, v.home.z), v.id).toBe(false);
+    // 업데이트 25-C: 공간이 있는 주민(포근이 = 상점 안)은 그 공간 충돌체로 본다
+    for (const v of VILLAGERS) expect(v.space ? isCircleBlockedIn(v.space, v.home.x, v.home.z, 0.4) : isCircleBlocked(v.home.x, v.home.z), v.id).toBe(false);
   });
   it('처음 만나면 자기소개 + 내 이름', () => {
     const lines = pickDialogue('momo', { ...base, visits: 0 });

@@ -43,6 +43,9 @@ import {
   type Equipment,
   type EquipmentTier,
   type SmithResultEvent,
+  type SmithMakeResultEvent,
+  type SmithMakeMessage,
+  toolsToMask,
   type EnhanceResultEvent,
   type UseItemResultEvent,
   type SmithStateEvent,
@@ -145,6 +148,7 @@ import {
   VILLAGE_SPACE,
   HIDE_SPACE,
   TALK_RANGE,
+  villagerSpace,
   HIDE_NAME,
   isHideSeekSpace,
   type HideTimings,
@@ -283,6 +287,8 @@ const HideSpotSchema = z.object({ spotId: z.string().min(1).max(60) });
 const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
 // 업데이트 8-3C: 장비 만들기 (지금 등급 + 1 인지·재료는 시스템·DB 가 확인)
 const SwordEnhanceSchema = z.object({ requestId: z.string().uuid() });
+// 업데이트 25-B: 구리·철 도구·장식물 만들기 (물건 id 만 — 재료·가격은 DB 가 정한다)
+const SmithMakeSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
 const SmithCraftSchema = z.object({ requestId: z.string().uuid(), slot: z.enum(['weapon', 'armor']), toTier: z.number().int().min(1).max(5) });
 /** 내 개인 집 요청 사이 최소 간격 (같은 사용자) */
 const HOME_REQUEST_COOLDOWN_MS = 2000;
@@ -353,6 +359,15 @@ const HOME_INVITE_REASONS: Record<HomeInviteCode, string> = {
 };
 
 /** 방문이 끝났을 때 손님에게 보여 줄 말 */
+/** 업데이트 25-C: 마을에 사는 주민만 (공간이 있는 주민 — 상점 안 포근이 — 은 마을 충돌체에서 뺀다) */
+function villageVillagers(villagers: { forEach(cb: (v: { x: number; z: number }, id: string) => void): void }): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  villagers.forEach((v, id) => {
+    if (!villagerSpace(id)) out.push(v);
+  });
+  return out;
+}
+
 function visitEndMessage(reason: HomeVisitEndReason, ownerName: string): string {
   if (reason === 'kicked') return `${ownerName} 님이 방문을 마쳤어요. 마을로 돌아왔어요.`;
   if (reason === 'owner_left') return `${ownerName} 님이 집을 나가서 마을로 돌아왔어요.`;
@@ -581,7 +596,9 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     }),
     // ── 8단계: 주민·힐링 활동 ──
     [MESSAGE.TALK]: validate(TalkSchema, (client: Client, { villagerId, hour }) => {
-      const player = this.villagePlayer(client, 'talk');
+      // 업데이트 25-C: 주민이 사는 공간에서만 (마을 주민은 마을, 포근이는 상점 안) — 공간·거리 확인은 activities.talk 도 한다
+      const player = villagerSpace(villagerId) ? this.activePlayer(client) : this.villagePlayer(client, 'talk');
+      if (player && isSeated(player)) return this.reject(client, { action: 'talk', reason: '앉거나 누운 채로는 할 수 없어요. 먼저 일어나 주세요.' });
       if (player) void this.activities.talk(client, player, villagerId, hour).catch((e) => console.error('[talk]', e));
     }),
     [MESSAGE.SHOP_OPEN]: validate(EmptySchema, (client: Client) => {
@@ -621,6 +638,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.ENHANCE_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 강화할 수 없어요.' } satisfies EnhanceResultEvent);
       }
       void this.smith.enhance(client, player, { requestId: msg.requestId }).catch((e) => console.error('[swordEnhance]', e));
+    }),
+    // ── 업데이트 25-B: 구리·철 도구·장식물 만들기 ──
+    [MESSAGE.SMITH_MAKE]: validate(SmithMakeSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.smith) {
+        return client.send(EVENT.SMITH_MAKE_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 만들 수 없어요.' } satisfies SmithMakeResultEvent);
+      }
+      void this.smith.make(client, player, { requestId: msg.requestId, itemId: msg.itemId as SmithMakeMessage['itemId'] }).catch((e) => console.error('[smithMake]', e));
     }),
     // ── 업데이트 8-4: 포근이 잡화점 (은색 동전) · 복숭아·레몬 먹기 ──
     [MESSAGE.COIN_SHOP_BUY]: validate(CoinShopBuySchema, (client: Client, msg) => {
@@ -1028,7 +1054,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       if (reason) console.warn(`[village ${this.villageId}] 장식물 ${d.id}(${d.itemId}) 이 지나다니는 자리(${d.x.toFixed(1)}, ${d.z.toFixed(1)})에 있어서 충돌을 껐어요.`);
     }
     this.refreshDecorationColliders();
-    this.villageColliders.setVillagers(this.state.villagers.values());
+    this.villageColliders.setVillagers(villageVillagers(this.state.villagers));
     // 업데이트 8-3A: 모험의 숲 몬스터 (숲에 아무도 없으면 멈춰 있다)
     this.monsters = new MonsterSystem(this.state.monsters);
     this.monsters.init(Date.now());
@@ -1164,7 +1190,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         announceMagicSword: (sessionId, player) => this.publish({ kind: 'magicsword', ...this.who(sessionId, player) }),
         applyEquipment: (userId, eq) => {
           this.state.players.forEach((p) => {
-            if (p.userId === userId) this.combat.applyEquipment(p, eq.weapon, eq.armor, eq.weaponPlus ?? 0);
+            if (p.userId === userId) {
+              this.combat.applyEquipment(p, eq.weapon, eq.armor, eq.weaponPlus ?? 0);
+              p.tools = toolsToMask(eq.tools ?? []);
+            }
           });
         },
       });
@@ -1333,9 +1362,11 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.setPatchRate(PATCH_INTERVAL_MS);
     this.setFixedTimestep((ctx) => {
       // 업데이트 9: 주민 충돌체를 이번 틱 자리로 (배열은 그대로 두고 자리만 고친다)
-      this.villageColliders.setVillagers(this.state.villagers.values());
+      // 업데이트 25-C: 마을 주민만 (상점 안 포근이는 마을 사람과 부딪히지 않는다 — 상점 안은 계산대가 막는다)
+      this.villageColliders.setVillagers(villageVillagers(this.state.villagers));
       const villageOptions = this.villageColliders.options();
-      const peopleInVillage: { x: number; z: number }[] = [];
+      // 업데이트 25-C: 공간까지 넘긴다 (주민은 같은 공간 사람만 피한다)
+      const people: { x: number; z: number; space: string }[] = [];
       this.state.players.forEach((player, sessionId) => {
         if (!player.connected) return;
         // 업데이트 8-3B: 기절(HP 0) 중에는 움직이지 않는다 (보낸 입력은 버린다)
@@ -1356,7 +1387,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         const beforeZ = player.z;
         this.movement.step(sessionId, player, ctx.dt, player.space ? movementOptionsFor(player.space) : villageOptions);
         this.petTreasure?.onTick(sessionId, player, player.x - beforeX, player.z - beforeZ);
-        if (!player.space) peopleInVillage.push({ x: player.x, z: player.z });
+        people.push({ x: player.x, z: player.z, space: player.space });
         // 걷기 시작하면 앉기·춤추기 같은 몸 동작은 끝난다
         if (player.moving && player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(sessionId, '');
         // 걷기 시작하면 낚시 등 하던 활동도 멈춘다
@@ -1364,7 +1395,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       });
       // 주민은 사람을 밀지 않는다: 사람 앞에서는 멈춘다
       this.hide.step(ctx.dt);
-      this.villagers.step(ctx.dt, Date.now(), peopleInVillage);
+      this.villagers.step(ctx.dt, Date.now(), people);
       // 업데이트 23-C: 모험의 숲·수정 동굴 (몬스터는 자기 공간에 사람이 있을 때만 움직인다)
       this.monsters.step(ctx.dt, Date.now(), [...this.connectedIn(ADVENTURE_SPACE), ...this.connectedIn(CAVE_SPACE)]);
       this.combat.step();
@@ -1434,6 +1465,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     player.weaponTier = equipment.weapon;
     player.armorTier = equipment.armor;
     player.weaponPlus = equipment.weapon === 5 ? (equipment.weaponPlus ?? 0) : 0;
+    player.tools = toolsToMask(equipment.tools ?? []);
     // 넘겨받았으면 그 캐릭터가 입던 옷이 최신일 수 있지만, DB 가 기준이라 같은 값이다
     player.hat = dress.outfit.hat;
     player.top = dress.outfit.top;

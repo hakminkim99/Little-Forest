@@ -41,6 +41,7 @@ import {
   type QuestStateEvent,
   type SaveStatusEvent,
   type VillagerTalkEvent,
+  isCircleBlockedIn,
 } from '@little-forest/shared';
 import { createGameServer } from '../app';
 import { createTokenVerifier } from '../auth/tokenVerifier';
@@ -99,6 +100,8 @@ interface Joined {
   talks: VillagerTalkEvent[];
   results: ActivityResultEvent[];
   bites: number;
+  /** 업데이트 25-B: 입질 때 받은 당길 시간 */
+  biteWindows: number[];
   gather: GatherStateEvent[];
   rejected: RejectedEvent[];
   saves: SaveStatusEvent[];
@@ -108,11 +111,14 @@ interface Joined {
 async function join(token: string, village = villageId): Promise<Joined> {
   colyseus.sdk.auth.token = token;
   const room = (await colyseus.sdk.joinOrCreate(ROOM_NAME, { villageId: village })) as ClientRoom<any, any>;
-  const j: Joined = { room, data: [], talks: [], results: [], bites: 0, gather: [], rejected: [], saves: [], quests: [] };
+  const j: Joined = { room, data: [], talks: [], results: [], bites: 0, biteWindows: [], gather: [], rejected: [], saves: [], quests: [] };
   room.onMessage(EVENT.PLAYER_DATA, (e: PlayerDataEvent) => j.data.push(e));
   room.onMessage(EVENT.VILLAGER_TALK, (e: VillagerTalkEvent) => j.talks.push(e));
   room.onMessage(EVENT.ACTIVITY_RESULT, (e: ActivityResultEvent) => j.results.push(e));
-  room.onMessage(EVENT.FISH_BITE, () => j.bites++);
+  room.onMessage(EVENT.FISH_BITE, (e: { windowMs: number }) => {
+    j.bites++;
+    j.biteWindows.push(e.windowMs);
+  });
   room.onMessage(EVENT.GATHER_STATE, (e: GatherStateEvent) => j.gather.push(e));
   room.onMessage(EVENT.REJECTED, (e: RejectedEvent) => j.rejected.push(e));
   room.onMessage(EVENT.SAVE_STATUS, (e: SaveStatusEvent) => j.saves.push(e));
@@ -222,7 +228,8 @@ describe('동물 주민', () => {
       sys.step(1 / 30, now);
       for (const [id, v] of map) {
         const def = VILLAGERS.find((d) => d.id === id)!;
-        expect(isCircleBlocked(v.x, v.z, 0.39), `${id} ${v.x},${v.z}`).toBe(false);
+        // 업데이트 25-C: 포근이는 상점 안 (상점 벽·계산대로 본다)
+        expect(def.space ? isCircleBlockedIn(def.space, v.x, v.z, 0.39) : isCircleBlocked(v.x, v.z, 0.39), `${id} ${v.x},${v.z}`).toBe(false);
         expect(Math.hypot(v.x - def.home.x, v.z - def.home.z)).toBeLessThan(def.wanderRadius + 0.5);
       }
     }
@@ -1441,3 +1448,33 @@ describe('보안 (RLS)', () => {
     await pg.exec('delete from public.garden_plots');
   });
 });
+
+describe('구리·철 도구 효과 (업데이트 25-B, 서버가 가진 도구로 정한다)', () => {
+  const giveTool = (userId: string, tool: string) => pg.query('insert into public.player_tools (user_id, tool_id) values ($1, $2)', [userId, tool]);
+  const pondSpot = () => standableNear(POND.x, POND.z, (FISHING.minDistance + FISHING.maxDistance) / 2, FISHING.maxDistance);
+
+  it('튼튼한 낚싯대: 입질 창이 +0.3초. 없는 사람이 놓칠 만큼 늦게 당겨도 낚인다', async () => {
+    const rodM = await newMember('낚싯대');
+    await giveTool(rodM.userId, 'sturdy_rod');
+    const plainM = await newMember('맨손낚시');
+    const r = await join(rodM.token);
+    const p = await join(plainM.token);
+    expect(serverRoom(r).state.players.get(r.room.sessionId)!.tools).toBeGreaterThan(0);
+    const spot = pondSpot();
+    await teleport(r, spot.x, spot.z);
+    await teleport(p, spot.x, spot.z);
+    r.room.send(MESSAGE.FISH_CAST, {});
+    p.room.send(MESSAGE.FISH_CAST, {});
+    await until(() => r.bites > 0 && p.bites > 0);
+    expect(r.biteWindows[0]).toBe(700 + 300);
+    expect(p.biteWindows[0]).toBe(700);
+    // 700 + 여유 450 = 1150ms 가 지나면 맨손은 도망, 낚싯대는 1450ms 까지
+    await sleep(1200);
+    r.room.send(MESSAGE.FISH_REEL, {});
+    await until(() => r.results.length > 0 && p.results.length > 0);
+    expect(r.results[0]).toMatchObject({ kind: 'fish', ok: true });
+    expect(p.results[0].message).toContain('도망');
+    await leaveAll(r, p);
+  });
+});
+

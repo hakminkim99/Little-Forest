@@ -93,7 +93,7 @@ describe('giverPlaceName', () => {
   it('모든 주민이 사는 곳 이름을 받는다', () => {
     for (const v of VILLAGERS) expect(giverPlaceName(v.id)).not.toBe('마을 어딘가');
     expect(giverPlaceName('bori')).toBe('숲속 산책로');
-    expect(giverPlaceName('pogeun')).toBe('작은 상점');
+    expect(giverPlaceName('pogeun')).toBe('포근이네 상점'); // 업데이트 25-C: 작은 상점 안
   });
 
   it('모르는 주민은 "마을 어딘가"', () => {

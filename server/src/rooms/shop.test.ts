@@ -13,7 +13,8 @@ import {
   ROOM_NAME,
   SHOP_KEEPER_ID,
   SHOP_RANGE,
-  isCircleBlocked,
+  SHOP_SPACE,
+  isCircleBlockedIn,
   type MyPetsEvent,
   type PetResultEvent,
   type PetReactionEvent,
@@ -112,15 +113,16 @@ const qty = async (u: string, item: string) =>
 const owned = async (u: string, kind: string) =>
   (await pg.query<{ q: number }>('select quantity as q from public.owned_furniture where user_id = $1 and kind = $2', [u, kind])).rows[0]?.q ?? 0;
 
-/** 포근이 바로 옆 (서버 위치 기준)으로 */
+/** 포근이 바로 옆 (서버 위치 기준)으로 — 업데이트 25-C: 포근이는 상점 안이라 상점 공간으로 옮긴다 */
 async function standNearKeeper(j: Joined) {
   const v = serverRoom(j).state.villagers.get(SHOP_KEEPER_ID)!;
   for (let r = 0.9; r <= 1.8; r += 0.1) {
     for (let a = 0; a < 32; a++) {
       const x = v.x + Math.cos((a / 32) * Math.PI * 2) * r;
       const z = v.z + Math.sin((a / 32) * Math.PI * 2) * r;
-      if (!isCircleBlocked(x, z)) {
+      if (!isCircleBlockedIn(SHOP_SPACE, x, z, 0.4)) {
         const p = serverPlayer(j);
+        p.space = SHOP_SPACE;
         p.x = x;
         p.z = z;
         return;
@@ -160,14 +162,19 @@ afterAll(async () => {
 });
 
 describe('포근이와 상점 열기', () => {
-  it('포근이는 마을에 있고, 가까이에서만 상점이 열린다 (서버 위치 기준)', async () => {
+  it('포근이는 상점 안에 있고, 상점 안 가까이에서만 상점이 열린다 (서버 위치 기준, 업데이트 25-C)', async () => {
     const m = await newMember('손님');
     const j = await join(m.token);
     expect(j.room.state.villagers.get(SHOP_KEEPER_ID)).toBeTruthy();
     const p = serverPlayer(j);
+    // 마을(예전 자리 근처)에서는 거절 — 포근이는 가게 안
+    p.x = 10;
+    p.z = 9.3;
+    expect(await open(j)).toEqual({ ok: false, reason: expect.stringContaining('가게 안') });
     const v = serverRoom(j).state.villagers.get(SHOP_KEEPER_ID)!;
-    p.x = v.x + SHOP_RANGE + 2;
-    p.z = v.z;
+    p.space = SHOP_SPACE;
+    p.x = v.x;
+    p.z = v.z + SHOP_RANGE + 1.5;
     expect(await open(j)).toEqual({ ok: false, reason: expect.stringContaining('가까이') });
     await standNearKeeper(j);
     // goodsBought: 업데이트 20-B (오늘 산 실용품 개수 — 아직 없다)
@@ -320,7 +327,7 @@ describe('서버가 막는 경우', () => {
       expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed', message: expect.stringContaining('집 안') });
       expect((await open(j)).ok).toBe(false);
     }
-    p.space = '';
+    p.space = SHOP_SPACE;
     p.furnitureAction = 'sit';
     expect(await trade(j, { requestId: randomUUID(), type: 'sell', productId: 'wildflower', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed' });
     p.furnitureAction = '';
@@ -521,6 +528,7 @@ describe('업데이트 6-1A: 반려동물', () => {
     // 친구는 주인 옆, 세 번째 사람은 다른 공간(집 안)
     const pa = serverPlayer(a);
     const pb = serverPlayer(b);
+    pb.space = pa.space; // 업데이트 25-C: 주인이 상점 안이라 친구도 상점 안
     pb.x = pa.x + 1;
     pb.z = pa.z;
     serverPlayer(c).space = 'house-sky';
@@ -599,7 +607,7 @@ describe('업데이트 20-B: 도토리 실용품 (GOODS_BUY)', () => {
     const p = serverPlayer(j);
     p.space = 'house-sky';
     expect(await goods(j, { requestId: randomUUID(), itemId: 'salt', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed' });
-    p.space = '';
+    p.space = SHOP_SPACE;
     p.furnitureAction = 'sit';
     expect(await goods(j, { requestId: randomUUID(), itemId: 'salt', quantity: 1 })).toMatchObject({ ok: false, code: 'not_allowed' });
     p.furnitureAction = '';

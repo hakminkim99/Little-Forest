@@ -4,7 +4,7 @@
  * 재료와 등급은 DB 가 smith_recipes 표와 잠근 가방으로 확인한다 — 여기서는 칸·등급만 넘긴다.
  * userId 는 게임 서버가 인증한 사용자 id 만 넣는다.
  */
-import { toEquipmentTier, toWeaponPlus, type Equipment, type EquipmentSlot, type EquipmentTier, type PlayerProgress } from '@little-forest/shared';
+import { toEquipmentTier, toToolList, toWeaponPlus, type Equipment, type EquipmentSlot, type EquipmentTier, type OreCraftId, type OreCraftKind, type PlayerProgress } from '@little-forest/shared';
 import type { Db } from './db';
 
 export type SmithCraftResult =
@@ -16,6 +16,7 @@ interface RawEquipment {
   weapon?: unknown;
   armor?: unknown;
   weaponPlus?: unknown;
+  tools?: unknown;
 }
 interface RawEnhance {
   ok: boolean;
@@ -42,8 +43,22 @@ interface RawCraft {
   progress?: PlayerProgress;
 }
 
+/** 업데이트 25-B: 구리·철 도구·장식물 만들기 결과 */
+export type SmithMakeResult =
+  | { ok: true; itemId: OreCraftId; kind: OreCraftKind; equipment: Equipment; progress: PlayerProgress; duplicate?: boolean }
+  | { ok: false; code: string };
+interface RawMake {
+  ok: boolean;
+  code?: string;
+  duplicate?: boolean;
+  itemId?: OreCraftId;
+  kind?: OreCraftKind;
+  equipment?: RawEquipment;
+  progress?: PlayerProgress;
+}
+
 export function parseEquipment(raw: RawEquipment | null | undefined): Equipment {
-  return { weapon: toEquipmentTier(raw?.weapon), armor: toEquipmentTier(raw?.armor), weaponPlus: toWeaponPlus(raw?.weaponPlus) };
+  return { weapon: toEquipmentTier(raw?.weapon), armor: toEquipmentTier(raw?.armor), weaponPlus: toWeaponPlus(raw?.weaponPlus), tools: toToolList(raw?.tools) };
 }
 
 export function smithRepo(db: Db) {
@@ -73,6 +88,21 @@ export function smithRepo(db: Db) {
         success: r.success,
         fromPlus: toWeaponPlus(r.fromPlus),
         toPlus: toWeaponPlus(r.toPlus),
+        equipment: parseEquipment(r.equipment),
+        progress: r.progress,
+        ...(r.duplicate ? { duplicate: true } : {}),
+      };
+    },
+    /**
+     * 업데이트 25-B: 구리·철 도구·장식물 만들기 (lf_smith_make). 재료·이미 가졌는지는 DB 가 잠근 뒤 확인한다.
+     */
+    make: async (userId: string, villageId: string, requestId: string, itemId: OreCraftId): Promise<SmithMakeResult> => {
+      const r = await db.rpc<RawMake>('lf_smith_make', { p_user: userId, p_village: villageId, p_request: requestId, p_item: itemId });
+      if (!r.ok || !r.itemId || !r.kind || !r.progress) return { ok: false, code: r.code ?? 'unknown' };
+      return {
+        ok: true,
+        itemId: r.itemId,
+        kind: r.kind,
         equipment: parseEquipment(r.equipment),
         progress: r.progress,
         ...(r.duplicate ? { duplicate: true } : {}),

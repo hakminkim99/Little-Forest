@@ -18,6 +18,7 @@ import type { CollectibleId, Reward } from './items';
 import type { PlayerProgress } from './progress';
 import type { Season, Weather } from './gameTime';
 import { MORE_GREETS, SEASON_GREETS, WEATHER_GREETS, type TimeOfDay } from './villagerTalk';
+import { SHOP_KEEPER_LOCAL, SHOP_KEEPER_WANDER, SHOP_SPACE, shopWorld } from '../world/shopInterior';
 
 export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango', 'ttukttak', 'duri'] as const;
 export type VillagerId = (typeof VILLAGER_IDS)[number];
@@ -45,6 +46,11 @@ export interface VillagerDef {
   idleActions: readonly VillagerAction[];
   /** 몸 크기 배율 (기본 1 — 아기 두리는 작게) */
   scale?: number;
+  /**
+   * 업데이트 25-C: 이 주민이 사는 공간 (없으면 마을 ''). 다른 공간의 주민은 그 공간 사람에게만 보이고,
+   * 말 걸기·퀘스트·부탁·상점은 같은 공간에서만 된다 (서버가 확인).
+   */
+  space?: string;
 }
 
 export const VILLAGERS: readonly VillagerDef[] = [
@@ -111,15 +117,16 @@ export const VILLAGERS: readonly VillagerDef[] = [
     idleActions: ['hop', 'sniff', 'spin'],
   },
   {
-    // 작은 상점 입구 왼쪽 (상점 가는 길·입구를 막지 않는 빈터). 가게를 지키느라 멀리 가지 않는다
+    // 업데이트 25-C: 포근이네 상점 안 계산대 뒤 (예전 자리: 마을 작은 상점 입구 왼쪽 (10, 8.25) — 지금은 안내판)
     id: 'pogeun',
     name: '포근이',
     species: 'raccoon',
     emoji: '🦝',
     personality: '도토리 상점을 꾸리는 다정한 너구리. 채집물을 사 주고 가구를 팔아요.',
     color: { id: 'pogeun', name: '잿빛', main: '#9a9088', belly: '#ece4d8', accent: '#4a3c36' },
-    home: { x: 10, z: 8.25 },
-    wanderRadius: 1.2,
+    home: shopWorld(SHOP_KEEPER_LOCAL),
+    wanderRadius: SHOP_KEEPER_WANDER,
+    space: SHOP_SPACE,
     speed: 1.0,
     idleActions: ['wave', 'stretch', 'sniff'],
   },
@@ -210,6 +217,10 @@ export const VILLAGERS: readonly VillagerDef[] = [
 
 export function getVillager(id: string): VillagerDef | undefined {
   return VILLAGERS.find((v) => v.id === id);
+}
+/** 업데이트 25-C: 주민이 사는 공간 (마을 = '', 모르는 주민도 '') */
+export function villagerSpace(id: string): string {
+  return getVillager(id)?.space ?? '';
 }
 export function isVillagerId(v: unknown): v is VillagerId {
   return typeof v === 'string' && (VILLAGER_IDS as readonly string[]).includes(v);

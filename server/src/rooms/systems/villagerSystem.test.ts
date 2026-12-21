@@ -1,7 +1,7 @@
 /** 업데이트 9: 주민은 사람을 밀지 않는다 (막히면 멈춤 → 3초 뒤 다른 목적지), 장식물은 피해서 걷는다 */
 import { describe, expect, it } from 'vitest';
 import { MapSchema } from '@colyseus/schema';
-import { VILLAGER_PLAYER_GAP, decorationColliders, isCircleBlocked } from '@little-forest/shared';
+import { VILLAGER_PLAYER_GAP, decorationColliders, isCircleBlocked, villagerSpace } from '@little-forest/shared';
 import { VillagerState } from '../schema/VillageState';
 import { BLOCKED_GIVE_UP_MS, VillagerSystem } from './villagerSystem';
 
@@ -99,7 +99,10 @@ describe('주민이 장식물을 피해서 걷기', () => {
     let now = 0;
     for (let i = 0; i < 30 * 60; i++) {
       sys.step(DT, (now += 1000 / 30), []);
-      for (const v of map.values()) expect(isCircleBlocked(v.x, v.z, 0.39, obstacles)).toBe(false);
+      // 업데이트 25-C: 마을 주민만 (포근이는 상점 안)
+      map.forEach((v, id) => {
+        if (!villagerSpace(id)) expect(isCircleBlocked(v.x, v.z, 0.39, obstacles)).toBe(false);
+      });
     }
   });
 });

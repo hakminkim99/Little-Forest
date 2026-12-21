@@ -13,14 +13,22 @@ import { DailyMark } from './DailyMark';
  * 어디로 걸어갈지·무슨 행동을 할지는 서버가 정해서 모두에게 똑같이 보낸다 (state.villagers).
  * 여기서는 받은 위치를 부드럽게 따라가며 그리기만 한다.
  */
-export function Villagers() {
+export function Villagers({ space }: { space: string }) {
   return (
     <>
       {VILLAGERS.map((v) => (
-        <Villager key={v.id} def={v} />
+        // 업데이트 25-C: 주민은 자기 공간에 있을 때만 보인다 (마을 주민은 마을, 포근이는 상점 안). 숨기기만 해서 나왔을 때 그 자리 그대로
+        <group key={v.id} visible={villagerVisibleIn(v, space)}>
+          <Villager def={v} />
+        </group>
       ))}
     </>
   );
+}
+
+/** 업데이트 25-C: 지금 공간(마을 '')에서 이 주민이 보이는지 */
+export function villagerVisibleIn(def: Pick<VillagerDef, 'space'>, space: string): boolean {
+  return (def.space ?? '') === space;
 }
 
 const FOLLOW_RATE = 8;

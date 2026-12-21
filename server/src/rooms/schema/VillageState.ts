@@ -76,6 +76,11 @@ export const PlayerState = schema(
      */
     weaponPlus: t.uint8().default(0),
     /**
+     * 업데이트 25-B: 가진 생활 도구 (비트 — shared 의 toolsToMask/maskToTools). 서버만 바꾼다 (입장할 때 DB, 대장간에서 만들 때).
+     * 효과(캐는 시간·입질 창·물 주기)는 서버가 이 값으로 정한다. 클라는 가방·대장간에 보여 주기만 한다.
+     */
+    tools: t.uint8().default(0),
+    /**
      * 업데이트 10: 이름표 위의 칭호 (도감 보상 id, '' = 없음). 서버만 바꾼다
      * (입장할 때 DB 의 player_progress.active_title, 보상을 받거나 칭호를 바꿀 때). 모두에게 보인다.
      */

@@ -20,7 +20,8 @@ import { Villagers } from './villagers/Villagers';
 import { ColliderDebug } from './debug/ColliderDebug';
 import { PerfProbe } from './debug/PerfProbe';
 import { AdaptiveQuality } from './quality/AdaptiveQuality';
-import { buildQualityLevels, loadSavedQuality, useQualityStore } from './quality/qualityLevels';
+import { buildQualityLevels, loadSavedQuality, smoothLevel, startAntialias, startLevelFor, useQualityStore } from './quality/qualityLevels';
+import { loadQualityMode } from './quality/qualityModeStore';
 import { Bloom } from './environment/Bloom';
 import { SceneReady } from './SceneReady';
 import { useUiStore } from '../store/uiStore';
@@ -28,6 +29,7 @@ import { useCurrentInterior } from './space/useCurrentInterior';
 import { HomeGate } from './world/places/HomeGate';
 import { MineCave } from './world/mine/MineCave';
 import { DeepMineCave } from './world/mine/DeepMineCave';
+import { ShopInteriorProps, ShopKeeperSign } from './world/places/ShopProps';
 import { MineEntrance } from './world/mine/MineEntrance';
 import { AdventureForest } from './world/adventure/AdventureForest';
 import { CrystalCave } from './world/cave/CrystalCave';
@@ -41,7 +43,7 @@ import { Weather } from './environment/Weather';
 import { Bugs } from './bugs/Bugs';
 import { Monsters } from './monsters/Monsters';
 import { CombatEffects } from './combat/CombatEffects';
-import { isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
+import { SHOP_SPACE, isHomeSpace, type AvatarAppearance } from '@little-forest/shared';
 import { useEffect, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import { registerPhotoRenderer } from '../photo/photoCapture';
@@ -54,17 +56,23 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const showColliders = useUiStore((s) => s.showColliders);
   // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
-  const { interior, indoors, mine, adventure, hide, cave, deepMine } = useCurrentInterior();
+  const { space, interior, indoors, mine, adventure, hide, cave, deepMine } = useCurrentInterior();
   const scenic = showsBalconyView(interior);
   const editingId = useHiddenFurnitureId();
   // 업데이트 16: 빛 번짐은 화질 효과 세기가 가장 높을 때만
   const fx = useQualityStore((s) => s.fx);
   const hiddenFurnitureId = interior && isHomeSpace(interior.id) ? editingId : null;
   // 업데이트 11: 지난번 접속에서 저장한 화질로 시작 (안티에일리어싱은 캔버스를 만들 때 한 번만 정할 수 있다)
+  // 업데이트 25-D: 휴대폰은 휴대폰 단계표, 저장한 단계보다 한 단계 위에서, 화질 설정(선명하게·부드럽게)을 따라
   const [start] = useState(() => {
     const saved = loadSavedQuality();
-    const levels = buildQualityLevels(window.devicePixelRatio || 1);
-    return { dpr: levels[Math.min(saved.level, levels.length - 1)].dpr, antialias: saved.antialias };
+    const now = Date.now();
+    const mode = loadQualityMode();
+    const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const levels = buildQualityLevels(window.devicePixelRatio || 1, { touch });
+    const auto = startLevelFor(saved, now, levels.length);
+    const level = mode === 'sharp' ? 0 : mode === 'smooth' ? Math.max(auto, smoothLevel(levels)) : auto;
+    return { levels, level, dpr: levels[level].dpr, antialias: startAntialias(saved, mode, now) };
   });
 
   return (
@@ -101,6 +109,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
         <Smithy />
         {/* 업데이트 10: 모닥불 부엌 */}
         <Kitchen />
+        {/* 업데이트 25-C: 작은 상점 앞 안내판 (포근이는 가게 안) */}
+        <ShopKeeperSign />
         {/* 업데이트 21-B: 마을 이벤트가 열려 있는 동안 광장 가장자리 깃발·꽃 */}
         <EventDecor />
       </group>
@@ -119,6 +129,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
           hiddenFurnitureId={hiddenFurnitureId}
         />
       )}
+      {/* 업데이트 25-C: 포근이네 상점 안 소품 (계산대·상자·옷걸이·조명) */}
+      {interior?.id === SHOP_SPACE && <ShopInteriorProps />}
       {/* 업데이트 3-A: 광산 동굴 (광산 안에 있을 때만) */}
       {mine && <MineCave />}
       {/* 업데이트 24-B: 깊은 광산 (그 안에 있을 때만) */}
@@ -144,13 +156,11 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       <Pets />
       {/* 업데이트 19-B: 반려동물이 찾은 보물 ✨ */}
       <TreasureSparkle />
-      {/* 주민은 마을에만 (숨기기만 해서 나왔을 때 그 자리 그대로) */}
-      <group visible={!indoors}>
-        <Villagers />
-      </group>
+      {/* 주민은 자기 공간에만 (마을 주민은 마을, 업데이트 25-C 포근이는 상점 안) */}
+      <Villagers space={space} />
       <CameraRig />
       {showColliders && <ColliderDebug />}
-      <AdaptiveQuality antialias={start.antialias} />
+      <AdaptiveQuality levels={start.levels} startLevel={start.level} antialias={start.antialias} />
       {fx >= 2 && <Bloom antialias={start.antialias} />}
       <SceneReady />
       {/* 업데이트 18: 사진 찍기 모드가 화면을 복사할 수 있게 */}

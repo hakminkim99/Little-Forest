@@ -206,6 +206,8 @@ function spacePlaceName(space: string): string {
   // 업데이트 24-B (deepMine.ts 와 순환 참조를 피하려고 id 를 그대로 쓴다)
   if (space === 'mine2') return '깊은 광산';
   if (isHideSeekSpace(space)) return '숨바꼭질 숲';
+  // 업데이트 25-C (shopInterior.ts 는 값만 있어 순환은 없지만 다른 공간과 같은 모양으로)
+  if (space === 'shop') return '포근이네 상점';
   return '집';
 }
 

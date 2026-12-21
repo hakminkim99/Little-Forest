@@ -97,6 +97,7 @@ import {
   type VillageInfoEvent,
   toEquipmentTier,
   toWeaponPlus,
+  maskToTools,
   magicSwordNotice,
   type Equipment,
   type SmithCraftMessage,
@@ -124,6 +125,8 @@ import {
   type CoinShopBuyMessage,
   type GoodsBuyMessage,
   type SmithResultEvent,
+  type SmithMakeResultEvent,
+  type SmithMakeMessage,
   type EnhanceResultEvent,
   type SwordEnhanceMessage,
   type SmithStateEvent,
@@ -203,6 +206,8 @@ interface PlayerView {
   armorTier?: number;
   /** 업데이트 23-D: 다이아 칼 강화 수치 */
   weaponPlus?: number;
+  /** 업데이트 25-B: 가진 생활 도구 (비트) */
+  tools?: number;
   /** 업데이트 10: 이름표 칭호 (서버만 바꾼다) */
   title?: string;
   /** 업데이트 22-A: 입은 옷 (서버만 바꾼다, '' = 없음) */
@@ -455,6 +460,11 @@ export class VillageConnection {
   /** 업데이트 8-3C: 장비 만들기·업그레이드 (요청 id·칸·등급만. 재료는 서버·DB 가 확인) */
   smithCraft(msg: SmithCraftMessage): boolean {
     return this.sendIfConnected(MESSAGE.SMITH_CRAFT, msg);
+  }
+
+  /** 업데이트 25-B: 구리·철 도구·장식물 만들기 (요청 id·물건 id 만. 재료는 서버·DB 가 확인) */
+  smithMake(msg: SmithMakeMessage): boolean {
+    return this.sendIfConnected(MESSAGE.SMITH_MAKE, msg);
   }
 
   /** 업데이트 23-D: 다이아 칼 강화 (요청 id 만. 수치·확률·결과는 서버가 정한다) */
@@ -1059,6 +1069,10 @@ export class VillageConnection {
     room.onMessage(EVENT.SMITH_RESULT, (event: SmithResultEvent) => {
       useSmithStore.getState().receiveResult(event);
     });
+    // 업데이트 25-B: 도구·장식물 만들기 결과 (보낸 사람에게만)
+    room.onMessage(EVENT.SMITH_MAKE_RESULT, (event: SmithMakeResultEvent) => {
+      useSmithStore.getState().receiveMakeResult(event);
+    });
     // 업데이트 23-D: 칼 강화 결과 (보낸 사람에게만). 망치질 연출이 끝난 뒤 보여 준다
     room.onMessage(EVENT.ENHANCE_RESULT, (event: EnhanceResultEvent) => {
       receiveEnhanceResult(event);
@@ -1294,11 +1308,13 @@ export class VillageConnection {
     state.players.forEach((p, sessionId) => {
       const weapon = toEquipmentTier(p.weaponTier);
       const armor = toEquipmentTier(p.armorTier);
-      if (weapon === 0 && armor === 0) return;
+      // 업데이트 25-B: 가진 생활 도구 (가방·대장간 표시)
+      const toolMask = p.tools ?? 0;
+      if (weapon === 0 && armor === 0 && toolMask === 0) return;
       // 업데이트 23-D: 다이아 칼 강화 수치 (칼 빛·마검 모양·이름표 표시)
       const weaponPlus = toWeaponPlus(p.weaponPlus ?? 0);
-      gear[sessionId] = { weapon, armor, weaponPlus };
-      gearParts.push(`${sessionId}:${weapon}/${armor}/${weaponPlus}`);
+      gear[sessionId] = { weapon, armor, weaponPlus, tools: maskToTools(toolMask) };
+      gearParts.push(`${sessionId}:${weapon}/${armor}/${weaponPlus}/${toolMask}`);
     });
     const gearKey = gearParts.join(',');
     if (gearKey !== this.gearKey) {

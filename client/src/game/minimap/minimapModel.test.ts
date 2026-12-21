@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAVE, CAVE_PROPS, CAVE_SPACE, adventurePortalPoint, ADVENTURE, ADVENTURE_GATE, ADVENTURE_PROPS, ADVENTURE_SPACE, BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, MINE2, MINE2_SPACE, MINE2_ORE_ROCKS, MINE2_PILLARS, minePortalPoint, PATHS, WORLD } from '@little-forest/shared';
+import { CAVE, CAVE_PROPS, CAVE_SPACE, adventurePortalPoint, ADVENTURE, ADVENTURE_GATE, ADVENTURE_PROPS, ADVENTURE_SPACE, BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, MINE2, MINE2_SPACE, MINE2_ORE_ROCKS, MINE2_PILLARS, minePortalPoint, PATHS, WORLD, SHOP_INTERIOR, SHOP_SPACE } from '@little-forest/shared';
 import { MINIMAP_COLORS, clampToFrame, minimapBackground, minimapFrameFor, minimapLabels, minimapMarkers, minimapPois, worldToMinimap, type MinimapInput } from './minimapModel';
 
 const house = HOUSE_INTERIORS[0];
@@ -61,6 +61,14 @@ describe('점 목록', () => {
     expect(ms.filter((m) => m.kind === 'villager')).toHaveLength(1);
     expect(ms[ms.length - 1]).toMatchObject({ kind: 'me', x: 3, z: -2, rotY: 1 });
     expect(ms.filter((m) => m.kind === 'poi').map((m) => m.icon)).toEqual(expect.arrayContaining(['⛲', '🛒', '⛏️', '🏡', '⚔️']));
+  });
+
+  it('업데이트 25-C: 포근이(상점 안 주민)는 상점 지도에만, 마을 지도에는 마을 주민만', () => {
+    const keeper = { x: SHOP_INTERIOR.origin.x, z: SHOP_INTERIOR.origin.z - 2.75, space: SHOP_SPACE };
+    const village = minimapMarkers({ ...base, villagers: [{ x: -10, z: 4 }, keeper] });
+    expect(village.filter((m) => m.kind === 'villager')).toEqual([{ kind: 'villager', x: -10, z: 4 }]);
+    const shop = minimapMarkers({ ...base, space: SHOP_SPACE, me: { x: SHOP_INTERIOR.spawn.x, z: SHOP_INTERIOR.spawn.z, rotY: 0 }, villagers: [{ x: -10, z: 4 }, keeper] });
+    expect(shop.filter((m) => m.kind === 'villager')).toEqual([{ kind: 'villager', x: keeper.x, z: keeper.z }]);
   });
 
   it('광산에는 주민이 없고, 광산에 있는 사람만 보인다', () => {

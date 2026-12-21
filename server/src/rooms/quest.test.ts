@@ -12,7 +12,8 @@ import {
   GATHER_SPOTS,
   MESSAGE,
   ROOM_NAME,
-  isCircleBlocked,
+  isCircleBlockedIn,
+  villagerSpace,
   type ActivityResultEvent,
   type PlayerDataEvent,
   type QuestResultEvent,
@@ -99,13 +100,14 @@ const serverPlayer = (j: Joined) => serverRoom(j).state.players.get(j.room.sessi
 const lastQuest = (j: Joined) => j.quest[j.quest.length - 1];
 const currency = async (u: string) => (await pg.query<{ c: number }>('select currency as c from public.player_progress where user_id = $1', [u])).rows[0].c;
 
-function standNear(j: Joined, x: number, z: number, min: number, max: number) {
+function standNear(j: Joined, x: number, z: number, min: number, max: number, space = '') {
   for (let r = min; r <= max; r += 0.1) {
     for (let a = 0; a < 32; a++) {
       const px = x + Math.cos((a / 32) * Math.PI * 2) * r;
       const pz = z + Math.sin((a / 32) * Math.PI * 2) * r;
-      if (!isCircleBlocked(px, pz)) {
+      if (!isCircleBlockedIn(space, px, pz, 0.4)) {
         const p = serverPlayer(j);
+        p.space = space;
         p.x = px;
         p.z = pz;
         return;
@@ -117,7 +119,8 @@ function standNear(j: Joined, x: number, z: number, min: number, max: number) {
 
 const standByVillager = (j: Joined, id: string) => {
   const v = serverRoom(j).state.villagers.get(id)!;
-  standNear(j, v.x, v.z, 0.9, 1.8);
+  // 업데이트 25-C: 주민이 사는 공간으로 (포근이 = 상점 안)
+  standNear(j, v.x, v.z, 0.9, 1.8, villagerSpace(id));
 };
 
 async function ask(j: Joined, type: string, msg: Record<string, unknown>): Promise<QuestResultEvent> {
@@ -181,7 +184,8 @@ describe('퀘스트 시작', () => {
     expect(await ask(j, MESSAGE.QUEST_START, { villagerId: 'naru' })).toMatchObject({ ok: false, code: 'wrong_npc' });
     standByVillager(j, 'pogeun');
     expect(await ask(j, MESSAGE.QUEST_START, { villagerId: 'pogeun' })).toMatchObject({ ok: false, code: 'wrong_npc' });
-    // 보리에게서 멀리
+    // 보리에게서 멀리 (상점 안 좌표 그대로 마을로)
+    serverPlayer(j).space = '';
     expect(await ask(j, MESSAGE.QUEST_START, { villagerId: 'bori' })).toMatchObject({ ok: false, code: 'not_allowed', message: expect.stringContaining('가까이') });
     standByVillager(j, 'bori');
     const p = serverPlayer(j);

@@ -17,8 +17,9 @@ import {
   MESSAGE,
   ROOM_NAME,
   SHOP_KEEPER_ID,
+  SHOP_SPACE,
+  isCircleBlockedIn,
   hidePavilionGatePoint,
-  isCircleBlocked,
   type HideStateEvent,
   type HideTimings,
   type OutfitResultEvent,
@@ -124,8 +125,10 @@ function standNearKeeper(j: Joined) {
     for (let a = 0; a < 32; a++) {
       const x = v.x + Math.cos((a / 32) * Math.PI * 2) * r;
       const z = v.z + Math.sin((a / 32) * Math.PI * 2) * r;
-      if (!isCircleBlocked(x, z)) {
+      // 업데이트 25-C: 포근이는 상점 안
+      if (!isCircleBlockedIn(SHOP_SPACE, x, z, 0.4)) {
         const p = serverPlayer(j);
+        p.space = SHOP_SPACE;
         p.x = x;
         p.z = z;
         return;
