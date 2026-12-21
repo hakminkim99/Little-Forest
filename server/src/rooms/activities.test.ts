@@ -932,6 +932,11 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
   }
   /** 분수 둘레의 설 수 있는 자리 */
   const byFountain = () => standableNear(PLAZA.x, PLAZA.z, WISH.minDist + 0.2, WISH.maxDist - 0.2);
+  /** 업데이트 24-C: 1분 기다린 것과 같게 — 서버 메모리 대기를 지우고 DB 기록 시각을 2분 앞으로 */
+  async function afterWishCooldown(j: Joined, userId: string) {
+    serverRoom(j)['activities'].wish['lastThrowAt'].clear();
+    await pg.query(`update public.wish_events set created_at = created_at - interval '2 minutes' where user_id = $1`, [userId]);
+  }
 
   it('공용 집 안에서 주우면 가방에 은색 동전, 그 자리는 모두에게서 5~10분 동안 사라진다', async () => {
     const saved = VillageRoom.timing;
@@ -1022,7 +1027,7 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     a.room.send(MESSAGE.THROW_COIN, {});
     await until(() => a.quests.some((q) => q.state.current?.progress.wish === 1));
     // 대기 시간이 지난 뒤 동전 없이 던지면 실패, 진행도는 그대로
-    serverRoom(a)['activities'].wish['lastThrowAt'].clear();
+    await afterWishCooldown(a, am.userId);
     a.room.send(MESSAGE.THROW_COIN, {});
     await until(() => wishResults(a).length === 2);
     expect(wishResults(a)[1].ok).toBe(false);
@@ -1031,7 +1036,7 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     await leaveAll(a);
   });
 
-  it('3초 안에 다시 던지면 거절, 동전이 0개면 거절 (안내 멘트), 분수에서 멀거나 집 안이면 거절', async () => {
+  it('1분 안에 다시 던지면 거절(남은 시간), 동전이 0개면 거절 (안내 멘트), 분수에서 멀거나 집 안이면 거절', async () => {
     const am = await newMember('연속소원');
     const a = await join(am.token);
     await giveCoins(am.userId, 1);
@@ -1043,9 +1048,10 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     // 곧바로 다시: 대기 시간
     a.room.send(MESSAGE.THROW_COIN, {});
     await until(() => wishRejects(a).length === 1);
-    expect(wishRejects(a)[0].retryInMs).toBeGreaterThan(0);
+    expect(wishRejects(a)[0].retryInMs).toBeGreaterThan(55_000);
+    expect(wishRejects(a)[0].retryInMs).toBeLessThanOrEqual(WISH.cooldownMs);
     // 대기 시간이 지나도 동전이 없으면
-    await sleep(WISH.cooldownMs + 100);
+    await afterWishCooldown(a, am.userId);
     a.room.send(MESSAGE.THROW_COIN, {});
     await until(() => wishResults(a).length === 2);
     expect(wishResults(a)[1]).toMatchObject({ ok: false, message: NO_COIN_MESSAGE });
@@ -1063,6 +1069,52 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     expect(wishRejects(a)[2].reason).toContain('집 안에서는');
     expect(await dbQty(am.userId, 'silver_coin')).toBe(3);
     expect(wishResults(a)).toHaveLength(2);
+    await leaveAll(a);
+  });
+
+  it('업데이트 24-C: 서버를 다시 켜서 메모리 기록이 없어도 DB 가 1분 쿨타임을 지킨다 (동전 그대로, 남은 시간 알려 줌)', async () => {
+    const am = await newMember('재시작소원');
+    const a = await join(am.token);
+    await giveCoins(am.userId, 2);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishResults(a).length === 1);
+    // 서버 재시작 흉내: 메모리 대기만 지운다 (DB 기록은 방금 것)
+    serverRoom(a)['activities'].wish['lastThrowAt'].clear();
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 1);
+    expect(wishRejects(a)[0].reason).toContain('기다려');
+    expect(wishRejects(a)[0].retryInMs).toBeGreaterThan(50_000);
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(1);
+    // 메모리도 DB 시각에 맞춰져서, 곧바로 다시 보내면 DB 까지 가지 않고 거절
+    a.room.send(MESSAGE.THROW_COIN, {});
+    await until(() => wishRejects(a).length === 2);
+    expect(wishRejects(a)[1].retryInMs).toBeGreaterThan(50_000);
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(1);
+    await leaveAll(a);
+  });
+
+  it('업데이트 24-C: 다이아가 나오면 💎 1개가 가방에 들어오고 특별 멘트 (서버 굴림 고정)', async () => {
+    const am = await newMember('다이아소원');
+    const a = await join(am.token);
+    await giveCoins(am.userId, 1);
+    const spot = byFountain();
+    await teleport(a, spot.x, spot.z);
+    const roll = vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    try {
+      a.room.send(MESSAGE.THROW_COIN, {});
+      await until(() => wishResults(a).length === 1);
+    } finally {
+      roll.mockRestore();
+    }
+    expect(wishResults(a)[0]).toMatchObject({
+      ok: true,
+      message: '✨💎 분수가 다이아몬드를 돌려줬어요!',
+      reward: { items: [{ itemId: 'diamond', quantity: 1 }], currency: 0 },
+    });
+    expect(await dbQty(am.userId, 'diamond')).toBe(1);
+    expect(await dbQty(am.userId, 'silver_coin')).toBe(0);
     await leaveAll(a);
   });
 });

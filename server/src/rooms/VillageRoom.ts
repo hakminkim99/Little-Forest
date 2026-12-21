@@ -1087,7 +1087,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       timing: VillageRoom.timing,
       setTimeout: (fn, ms) => this.clock.setTimeout(fn, ms),
       now: () => Date.now(),
-      random: Math.random,
+      random: () => Math.random(), // 테스트가 Math.random 을 고정할 수 있게 매번 부른다
       sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
       sendProgress: (userId, progress) => this.sendProgress(userId, progress),
       afterTrackedEvent: (userId) => this.daily?.afterTrackedEvent(userId),

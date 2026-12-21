@@ -53,8 +53,9 @@ const gather = (u: string, item: string, eventId?: string, spot = `t-spot-${++sp
 const fish = (u: string, item = 'minnow', eventId?: string) =>
   acts.grantCatch(u, villageId, { items: [{ itemId: item as Reward['items'][number]['itemId'], quantity: 1 }], currency: 0 }, eventId);
 
-/** 은색 동전을 하나 넣고 분수에 던진다 */
+/** 은색 동전을 하나 넣고 분수에 던진다 (업데이트 24-C: 1분 쿨타임은 앞 기록 시각을 당겨 지난 것으로 한다) */
 async function wish(u: string, eventId?: string) {
+  await pg.query(`update public.wish_events set created_at = created_at - interval '2 minutes' where user_id = $1`, [u]);
   await pg.query(
     `insert into public.inventory_items (user_id, item_id, quantity) values ($1, 'silver_coin', 1)
      on conflict (user_id, item_id) do update set quantity = public.inventory_items.quantity + 1`,
@@ -592,6 +593,7 @@ describe('보안 (RLS·권한)', () => {
       { name: 'lf_quest_state_json', ok: false, definer: false },
       { name: 'lf_shop_buy_tracked', ok: true, definer: true },
       { name: 'lf_shop_sell_tracked', ok: true, definer: true },
+      { name: 'lf_throw_coin2_tracked', ok: true, definer: true },
       { name: 'lf_throw_coin_tracked', ok: true, definer: true },
     ]);
     const cfg = (await pg.query<{ c: string[] | null }>(`select proconfig as c from pg_proc where proname like 'lf_quest%' or proname like '%_tracked'`)).rows;

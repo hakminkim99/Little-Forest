@@ -946,6 +946,8 @@ export class VillageConnection {
         return;
       }
       if (event.action === 'furniture') clearFurniturePending();
+      // 업데이트 24-C: 분수 쿨타임 — 남은 시간을 버튼에 보여 준다
+      if (event.action === 'wish' && event.retryInMs) useActivityStore.getState().setWishWait(event.retryInMs);
       useSocialStore.getState().toast(event.reason, 'warn');
     });
     // 저장 데이터: 서버(DB)가 기준. 입장·재접속·변경 때마다 최신 값이 온다

@@ -101,6 +101,32 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     expect(throwCoin).toHaveBeenCalledTimes(1);
     expect(useUiStore.getState().message?.text).toBe(NO_COIN_MESSAGE);
   });
+
+  it('업데이트 24-C: 던진 뒤 1분 동안은 "🪙 0:42 기다리는 중…", 누르면 보내지 않고 남은 시간 안내. 시간이 지나면 다시 던지기', () => {
+    const at = { x: PLAZA.x, z: PLAZA.z + (WISH.minDist + WISH.maxDist) / 2 };
+    setCoins(3);
+    const sent = throwCoin.mock.calls.length;
+    // 던지기 성공 결과가 오면 1분 대기
+    useActivityStore.getState().receiveResult({ kind: 'wish', ok: true, message: '소원', newEntries: [] } as never);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 18_000);
+    try {
+      const waiting = findInteractable(at.x, at.z)!;
+      expect(waiting).toEqual({ id: 'wish:wait:0:42', actionLabel: '🪙 0:42 기다리는 중…' });
+      useUiStore.setState({ interactTarget: waiting } as never);
+      expect(interactWithCurrentTarget()).toBe(true);
+      expect(throwCoin.mock.calls.length).toBe(sent);
+      expect(useUiStore.getState().message?.text).toContain('0:42 남음');
+      // 서버가 남은 시간을 알려 주면 그 값으로
+      useActivityStore.getState().setWishWait(5_000);
+      expect(findInteractable(at.x, at.z)?.actionLabel).toBe('🪙 0:05 기다리는 중…');
+      clock.mockReturnValue(now + 18_000 + 5_001);
+      expect(findInteractable(at.x, at.z)).toEqual({ id: 'wish:3', actionLabel: '은색 동전 던지기 🪙 (3개)' });
+    } finally {
+      clock.mockRestore();
+      useActivityStore.setState({ wishReadyAt: 0 });
+    }
+  });
 });
 
 describe('광산 입구·출구 (업데이트 3-A)', () => {

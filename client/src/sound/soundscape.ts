@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare' | 'bugCatch' | 'portal' | 'enhanceHammer' | 'enhanceSuccess' | 'enhanceFail' | 'magicSword';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare' | 'bugCatch' | 'portal' | 'enhanceHammer' | 'enhanceSuccess' | 'enhanceFail' | 'magicSword' | 'wishSparkle';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -289,6 +289,13 @@ export function playSfx(kind: Sfx): void {
       break;
     case 'enhanceFail': // 퐁… (가볍게, 무섭지 않게)
       tone(520, 300, t, 0.22, 0.07, 'sine');
+      break;
+    case 'wishSparkle': // 업데이트 24-C: 분수가 다이아를 돌려줄 때 — 위로 오르는 반짝반짝
+      tone(1175, 1190, t, 0.12, 0.05, 'triangle');
+      tone(1568, 1590, t + 0.08, 0.12, 0.05, 'triangle');
+      tone(2093, 2120, t + 0.16, 0.14, 0.05, 'triangle');
+      tone(2637, 2680, t + 0.24, 0.4, 0.045, 'sine');
+      tone(3136, 3200, t + 0.34, 0.45, 0.03, 'sine');
       break;
     case 'magicSword': // 마검 탄생 팡파르 + 반짝
       tone(523, 530, t, 0.14, 0.07, 'triangle');

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   getCollectible,
   getVillager,
+  WISH,
   type ActivityResultEvent,
   type GardenPlot,
   type Reward,
@@ -59,6 +60,13 @@ interface ActivityState {
   rewards: RewardToast[];
   /** 내 시계 - 서버 시계 (텃밭 자라는 시간 계산용) */
   clockOffset: number;
+  /**
+   * 업데이트 24-C: 분수에 다시 던질 수 있는 시각 (내 시계, ms). 던지기 결과·거절 때만 바뀐다 (매 프레임 아님).
+   * 버튼의 "🪙 0:42" 표시용일 뿐, 실제 쿨타임은 서버·DB 가 지킨다.
+   */
+  wishReadyAt: number;
+  /** 업데이트 24-C: 서버가 "retryInMs 뒤에" 라고 알려 주면 그 시각으로 맞춘다 */
+  setWishWait: (retryInMs: number) => void;
 
   setVillagers: (v: VillagerView[]) => void;
   setGarden: (g: GardenPlot[]) => void;
@@ -94,6 +102,9 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
   gatherDepleted: new Set(),
   rewards: [],
   clockOffset: 0,
+  wishReadyAt: 0,
+
+  setWishWait: (retryInMs) => set({ wishReadyAt: Date.now() + Math.max(0, retryInMs) }),
 
   setVillagers: (villagers) => set({ villagers }),
   setGarden: (garden) => set({ garden }),
@@ -144,8 +155,11 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
 
   receiveResult: (e) => {
     if (e.kind === 'fish') set({ fishing: 'idle', biteUntil: 0 });
+    // 업데이트 24-C: 던지기에 성공하면 1분 동안 다시 못 던진다 (버튼에 남은 시간)
+    if (e.kind === 'wish' && e.ok) set({ wishReadyAt: Date.now() + WISH.cooldownMs });
     if (e.ok && e.reward && (e.reward.items.length || e.reward.currency)) {
-      playSfx(e.kind === 'fish' ? 'splash' : e.kind === 'bug' ? 'bugCatch' : 'pickup');
+      const diamond = e.kind === 'wish' && e.reward.items.some((i) => i.itemId === 'diamond');
+      playSfx(diamond ? 'wishSparkle' : e.kind === 'fish' ? 'splash' : e.kind === 'bug' ? 'bugCatch' : 'pickup');
       pushReward(set, e.message, e.reward, e.newEntries ?? []);
     } else if (e.message) {
       // 분수 소원은 동전이 물에 떨어질 때 "퐁" 소리가 난다 (CoinToss) → 여기서는 소리 없이 멘트만
@@ -159,7 +173,7 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
   reset: () => {
     villagerTargets.clear();
     villagerShown.clear();
-    set({ villagers: [], garden: [], dialogue: null, talkPending: null, fishing: 'idle', biteUntil: 0, gatherDepleted: new Set(), rewards: [], clockOffset: 0 });
+    set({ villagers: [], garden: [], dialogue: null, talkPending: null, fishing: 'idle', biteUntil: 0, gatherDepleted: new Set(), rewards: [], clockOffset: 0, wishReadyAt: 0 });
   },
 }));
 
