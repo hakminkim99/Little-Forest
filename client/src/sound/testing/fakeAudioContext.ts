@@ -104,14 +104,30 @@ export class FakeCompressor extends FakeNode {
 export class FakeBufferSource extends FakeNode {
   buffer: unknown = null;
   loop = false;
+  loopStart = 0;
+  loopEnd = 0;
   started = false;
+  startAt: number | null = null;
+  startOffset = 0;
+  stopAt: number | null = null;
+  onended: (() => void) | null = null;
   constructor() {
     super('bufferSource');
   }
-  start() {
+  start(t = 0, offset = 0) {
     this.started = true;
+    this.startAt = t;
+    this.startOffset = offset;
   }
-  stop() {}
+  stop(t = 0) {
+    this.stopAt = t;
+  }
+}
+
+/** 업데이트 25-A: 음원 파일을 푼 결과 흉내 (채널 데이터를 그대로 들고 있음) */
+export function fakeAudioBuffer(channels: Float32Array[], sampleRate = 8000) {
+  const length = channels[0]?.length ?? 0;
+  return { numberOfChannels: channels.length, length, sampleRate, duration: length / sampleRate, getChannelData: (i: number) => channels[i] };
 }
 
 export class FakeAudioContext {
@@ -126,6 +142,9 @@ export class FakeAudioContext {
   sources: FakeBufferSource[] = [];
   compressors: FakeCompressor[] = [];
   listeners = new Map<string, Set<() => void>>();
+  /** 업데이트 25-A: decodeAudioData 가 돌려줄 소리 (없으면 실패) */
+  decodeResult: ReturnType<typeof fakeAudioBuffer> | null = null;
+  decodeCalls = 0;
 
   constructor() {
     FakeAudioContext.instances.push(this);
@@ -158,6 +177,10 @@ export class FakeAudioContext {
   createBuffer(_channels: number, length: number) {
     const data = new Float32Array(length);
     return { getChannelData: () => data };
+  }
+  decodeAudioData(_data: ArrayBuffer) {
+    this.decodeCalls++;
+    return this.decodeResult ? Promise.resolve(this.decodeResult) : Promise.reject(new Error('decode failed'));
   }
   resume() {
     if (this.state !== 'closed') this.state = 'running';

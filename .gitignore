@@ -24,3 +24,7 @@ secrets/
 .idea/
 coverage/
 Thumbs.db
+
+# 업데이트 25-A: 내 PC 에서만 쓰는 임시 배경음악 (쓸 권리가 확인된 곡만 이 줄에서 빼고 커밋)
+client/public/music/*.mp3
+client/public/music/*.m4a

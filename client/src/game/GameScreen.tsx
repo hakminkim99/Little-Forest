@@ -20,7 +20,8 @@ import { useActivityStore } from '../activity/activityStore';
 import { tryLocalJump } from './player/localJump';
 import { currentSpaceContext } from './player/jumpControls';
 import { setSoundEnabled, startSoundscape, stopSoundscape } from '../sound/soundscape';
-import { applyMusicSettings, setMusicPhase, startMusic, stopMusic } from '../sound/music';
+import { applyMusicSettings, setMusicPhase, setMusicPlace, startMusic, stopMusic } from '../sound/music';
+import { placeForSpace } from '../sound/musicPlaylist';
 import { useTimeModeStore } from '../settings/timeModeStore';
 import { escapeGuestPanel } from '../net/homeInviteSync';
 import { closeShop, confirmDialogue } from '../shop/shopActions';
@@ -77,10 +78,14 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
     // 업데이트 7-B: 시간대(아침·낮·밤)가 바뀌면 곡도 바뀐다
     setMusicPhase(useTimeModeStore.getState().phase);
     const unsubscribePhase = useTimeModeStore.subscribe((s) => setMusicPhase(s.phase));
+    // 업데이트 25-A: 장소(마을·광산·모험의 숲)가 바뀌면 그곳 곡으로 (공간이 바뀔 때만, 같은 장소면 아무 일 없음)
+    setMusicPlace(placeForSpace(useNetworkStore.getState().selfSpace));
+    const unsubscribePlace = useNetworkStore.subscribe((s) => setMusicPlace(placeForSpace(s.selfSpace)));
     return () => {
       for (const e of events) window.removeEventListener(e, start);
       unsubscribe();
       unsubscribePhase();
+      unsubscribePlace();
       stopMusic();
       stopSoundscape();
     };

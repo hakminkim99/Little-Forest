@@ -3,6 +3,11 @@
  *  - 🌅 아침 "이슬 맺힌 아침" (업데이트 7-B): C 장조, 4/4, 84 BPM, 16마디. 칼림바·마림바가 통통, 작은 새소리 장식음
  *  - ☀️ 낮 "작은 숲의 오후" (업데이트 5단계): F 장조, 4/4, 72 BPM, 16마디 — 원래 곡 그대로
  *  - 🌙 밤 "반딧불 자장가" (업데이트 7-B): G 장조, 3/4, 60 BPM, 16마디. 오르골이 노래하는 잔잔한 자장가 (조금 작게)
+ * 업데이트 25-A: 장소별 곡 3개 (musicPlaylist.ts 의 곡 표에서 고른다)
+ *  - 🏡 마을 "숲속 마을 산책": A 장조, 4/4, 74 BPM, 16마디. 마림바가 8분음표로 쉬지 않고 통통, 피아노 선율
+ *  - ⛏️ 광산 "반짝이는 굴속": D 도리안, 4/4, 66 BPM, 16마디. 듬성듬성한 칼림바와 낮은 저음, 물방울 같은 벨
+ *  - 🌲 모험 "숲길 모험": F# 단조, 4/4, 92 BPM, 20마디. 8분음표 마림바와 통통 튀는 저음, 뒤로 갈수록 커진다
+ *  임시 mp3 (client/public/music, 커밋하지 않음)의 빠르기·조·밝기·음 밀도를 재서 분위기만 맞췄고, 선율과 화음은 새로 만들었다.
  * 모든 곡은 마지막 마디가 처음 화음으로 풀리며 이어져 반복 이음매가 매끄럽다.
  */
 import type { DayPhase } from '../game/environment/dayNight';
@@ -22,7 +27,7 @@ export interface MusicNote {
   theme?: boolean;
 }
 
-export type SongId = 'morning' | 'afternoon' | 'night';
+export type SongId = 'morning' | 'afternoon' | 'night' | 'village' | 'mine' | 'adventure';
 export interface Song {
   id: SongId;
   title: string;
@@ -264,6 +269,224 @@ function buildNight(): MusicNote[] {
   return notes;
 }
 
+// ───────────── 업데이트 25-A: 장소별 곡 ─────────────
+
+/** 마디별 [패드 음들, 저음 근음, 저음 5음] */
+type PlaceChord = [string[], string, string];
+type Melody = [number, string, number][][];
+
+/** 화음의 패드 음을 한 옥타브 올려 분산화음 음으로 (아래→위→가운데) */
+function arpOf(pad: string[]): number[] {
+  const up = pad.map((n) => m(n) + 12);
+  return [up[0], up[1], up[2], up[1]];
+}
+
+// ── 🏡 마을: "숲속 마을 산책" — A 장조, 8분음표 마림바가 내내 통통 (촘촘하고 밝게) ──
+const VILLAGE_CHORDS: PlaceChord[] = [
+  [['E3', 'A3', 'C#4'], 'A2', 'E3'], //  1 A
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], //  2 E
+  [['F#3', 'A3', 'C#4'], 'F#2', 'C#3'], //  3 F#m
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], //  4 D
+  [['E3', 'A3', 'C#4'], 'A2', 'E3'], //  5 A
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], //  6 D
+  [['D3', 'F#3', 'A3'], 'B2', 'F#2'], //  7 Bm7
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], //  8 E
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], //  9 D
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], // 10 E
+  [['E3', 'G#3', 'C#4'], 'C#3', 'G#2'], // 11 C#m
+  [['F#3', 'A3', 'C#4'], 'F#2', 'C#3'], // 12 F#m
+  [['D3', 'F#3', 'A3'], 'B2', 'F#2'], // 13 Bm7
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], // 14 E
+  [['C#3', 'F#3', 'A3'], 'D2', 'A2'], // 15 Dmaj7
+  [['E3', 'A3', 'B3'], 'E2', 'B2'], // 16 Esus4 → 처음 A 로
+];
+const VILLAGE_MELODY: Melody = [
+  // A — 피아노 (반복마다 칼림바)
+  [[0, 'E5', 1], [1, 'C#5', 0.5], [1.5, 'E5', 0.5], [2, 'A5', 1.5], [3.5, 'G#5', 0.5]],
+  [[0, 'B5', 1], [1, 'G#5', 1], [2, 'E5', 1.5], [3.5, 'F#5', 0.5]],
+  [[0, 'A5', 0.5], [0.5, 'G#5', 0.5], [1, 'F#5', 1], [2, 'C#5', 1], [3, 'E5', 1]],
+  [[0, 'F#5', 1.5], [1.5, 'E5', 0.5], [2, 'D5', 2]],
+  [[0, 'E5', 1], [1, 'A5', 0.5], [1.5, 'B5', 0.5], [2, 'C#6', 1.5], [3.5, 'B5', 0.5]],
+  [[0, 'A5', 1], [1, 'F#5', 1], [2, 'D5', 1], [3, 'F#5', 1]],
+  [[0, 'D5', 0.5], [0.5, 'F#5', 0.5], [1, 'B5', 1], [2, 'A5', 0.5], [2.5, 'F#5', 0.5], [3, 'D5', 1]],
+  [[0, 'E5', 1.5], [1.5, 'F#5', 0.5], [2, 'G#5', 2]],
+  // B — 칼림바가 조금 높게 대답
+  [[0, 'A5', 0.5], [0.5, 'B5', 0.5], [1, 'A5', 1], [2, 'F#5', 0.5], [2.5, 'A5', 0.5], [3, 'D6', 1]],
+  [[0, 'B5', 1.5], [1.5, 'G#5', 0.5], [2, 'E5', 1], [3, 'B5', 1]],
+  [[0, 'C#6', 0.5], [0.5, 'B5', 0.5], [1, 'G#5', 1], [2, 'E5', 1], [3, 'G#5', 1]],
+  [[0, 'A5', 1.5], [1.5, 'C#6', 0.5], [2, 'F#5', 2]],
+  [[0, 'D6', 1], [1, 'C#6', 0.5], [1.5, 'B5', 0.5], [2, 'A5', 1], [3, 'F#5', 1]],
+  [[0, 'G#5', 0.5], [0.5, 'A5', 0.5], [1, 'B5', 1], [2, 'E6', 2]],
+  [[0, 'C#6', 1.5], [1.5, 'A5', 0.5], [2, 'F#5', 1], [3, 'A5', 1]],
+  [[0, 'B5', 2], [2, 'A5', 1], [3, 'E5', 1]],
+];
+const VILLAGE_BELLS: [number, number, string][] = [
+  [0, 0, 'E6'], [4, 0, 'C#6'], [8, 0, 'A6'], [12, 0, 'F#6'], [15, 2, 'B6'],
+];
+
+function buildVillage(): MusicNote[] {
+  const notes: MusicNote[] = [];
+  const last = VILLAGE_CHORDS.length - 1;
+  VILLAGE_CHORDS.forEach(([pad, root, fifth], bar) => {
+    const b0 = bar * 4;
+    for (const n of pad) notes.push({ beat: b0, midi: m(n), dur: 4.2, inst: 'pad', vel: 0.45 });
+    // 저음: 근음 2박 + 5음 1.5박 + 다음 마디로 통 튀는 근음 (마지막 마디는 근음 길게)
+    if (bar === last) notes.push({ beat: b0, midi: m(root), dur: 4, inst: 'bass', vel: 0.7 });
+    else {
+      notes.push({ beat: b0, midi: m(root), dur: 2, inst: 'bass', vel: 0.72 });
+      notes.push({ beat: b0 + 2, midi: m(fifth), dur: 1.5, inst: 'bass', vel: 0.55 });
+      notes.push({ beat: b0 + 3.5, midi: m(root), dur: 0.5, inst: 'bass', vel: 0.45 });
+    }
+    // 마림바: 8분음표 8개, 쉬지 않고 통통 (B 는 조금 더 또렷하게)
+    const arp = arpOf(pad);
+    for (let i = 0; i < 8; i++) notes.push({ beat: b0 + i * 0.5, midi: arp[i % 4], dur: 0.5, inst: 'marimba', vel: bar < 8 ? 0.38 : 0.46 });
+    for (const [beat, n, dur] of VILLAGE_MELODY[bar]) {
+      notes.push({ beat: b0 + beat, midi: m(n), dur, inst: bar < 8 ? 'piano' : 'kalimba', vel: 0.8, theme: bar < 8 });
+    }
+  });
+  for (const [bar, beat, n] of VILLAGE_BELLS) notes.push({ beat: bar * 4 + beat, midi: m(n), dur: 2, inst: 'bell', vel: 0.5 });
+  return notes;
+}
+
+// ── ⛏️ 광산: "반짝이는 굴속" — D 도리안, 느리고 듬성듬성, 낮은 저음과 물방울 벨 (어둡지만 아늑하게) ──
+const MINE_CHORDS: PlaceChord[] = [
+  [['D3', 'F3', 'A3'], 'D2', 'A2'], //  1 Dm
+  [['E3', 'G3', 'C4'], 'C2', 'G2'], //  2 C
+  [['D3', 'F3', 'A3'], 'D2', 'A2'], //  3 Dm
+  [['D3', 'G3', 'B3'], 'G2', 'D3'], //  4 G (도리안의 밝은 IV)
+  [['D3', 'F3', 'A3'], 'D2', 'A2'], //  5 Dm
+  [['E3', 'A3', 'C4'], 'A2', 'E2'], //  6 Am
+  [['F3', 'A3', 'C4'], 'F2', 'C3'], //  7 F
+  [['D3', 'G3', 'B3'], 'G2', 'D3'], //  8 G
+  [['F3', 'A3', 'C4'], 'F2', 'C3'], //  9 F
+  [['E3', 'G3', 'C4'], 'C2', 'G2'], // 10 C
+  [['E3', 'A3', 'C4'], 'A2', 'E2'], // 11 Am
+  [['D3', 'F3', 'A3'], 'D2', 'A2'], // 12 Dm
+  [['E3', 'G3', 'B3'], 'E2', 'B2'], // 13 Em
+  [['F3', 'A3', 'C4'], 'F2', 'C3'], // 14 F
+  [['D3', 'G3', 'B3'], 'G2', 'D3'], // 15 G
+  [['E3', 'A3', 'C4'], 'A2', 'E2'], // 16 Am → 처음 Dm 으로
+];
+const MINE_MELODY: Melody = [
+  [[0, 'A4', 2], [2, 'F4', 1], [3, 'E4', 1]],
+  [[0, 'G4', 1.5], [1.5, 'E4', 0.5], [2, 'C5', 2]],
+  [[0, 'D5', 1], [1, 'C5', 1], [2, 'A4', 2]],
+  [[0, 'B4', 1.5], [1.5, 'A4', 0.5], [2, 'G4', 2]],
+  [[0, 'F4', 1], [1, 'A4', 1], [2, 'D5', 1.5], [3.5, 'E5', 0.5]],
+  [[0, 'C5', 2], [2, 'B4', 1], [3, 'A4', 1]],
+  [[0, 'A4', 1], [1, 'C5', 1], [2, 'F5', 2]],
+  [[0, 'D5', 1.5], [1.5, 'C5', 0.5], [2, 'B4', 2]],
+  [[0, 'C5', 0.5], [0.5, 'D5', 0.5], [1, 'F5', 1.5], [2.5, 'E5', 0.5], [3, 'C5', 1]],
+  [[0, 'E5', 2], [2, 'G5', 1], [3, 'E5', 1]],
+  [[0, 'A5', 1.5], [1.5, 'G5', 0.5], [2, 'E5', 2]],
+  [[0, 'F5', 1], [1, 'E5', 1], [2, 'D5', 2]],
+  [[0, 'B4', 1], [1, 'E5', 1], [2, 'G5', 1.5], [3.5, 'F5', 0.5]],
+  [[0, 'E5', 1], [1, 'C5', 1], [2, 'A4', 2]],
+  [[0, 'B4', 1], [1, 'D5', 1], [2, 'G5', 2]],
+  [[0, 'E5', 2], [2, 'C5', 1], [3, 'A4', 1]],
+];
+/** 물방울 [마디, 박, 음] — 엇박에 똑, 높고 작게 */
+const MINE_DROPS: [number, number, string][] = [
+  [1, 2.5, 'A6'], [3, 3.5, 'E6'], [5, 1.5, 'D6'], [7, 3, 'C6'], [9, 2.5, 'G6'], [11, 1.5, 'E6'], [13, 3.5, 'B5'], [15, 2, 'A5'],
+];
+
+function buildMine(): MusicNote[] {
+  const notes: MusicNote[] = [];
+  MINE_CHORDS.forEach(([pad, root, fifth], bar) => {
+    const b0 = bar * 4;
+    for (const n of pad) notes.push({ beat: b0, midi: m(n), dur: 4.4, inst: 'pad', vel: 0.55 });
+    // 저음: 마디마다 근음 하나를 길게, 짝수 마디는 3박에 5음으로 살짝 움직임
+    notes.push({ beat: b0, midi: m(root), dur: bar % 2 === 1 ? 2.5 : 4, inst: 'bass', vel: 0.62 });
+    if (bar % 2 === 1 && bar !== MINE_CHORDS.length - 1) notes.push({ beat: b0 + 2.5, midi: m(fifth), dur: 1.5, inst: 'bass', vel: 0.45 });
+    // 마림바: 마디에 두 번만 톡, 톡 (뒤쪽 8마디는 하나 더)
+    const arp = arpOf(pad);
+    const offsets = bar < 8 ? [1.5, 3] : [1, 2.5, 3.5];
+    offsets.forEach((o, i) => notes.push({ beat: b0 + o, midi: arp[(i + 1) % 4], dur: 0.5, inst: 'marimba', vel: 0.32 }));
+    for (const [beat, n, dur] of MINE_MELODY[bar]) {
+      notes.push({ beat: b0 + beat, midi: m(n), dur, inst: 'kalimba', vel: 0.8, theme: true });
+    }
+  });
+  for (const [bar, beat, n] of MINE_DROPS) notes.push({ beat: bar * 4 + beat, midi: m(n), dur: 1.5, inst: 'bell', vel: 0.4 });
+  return notes;
+}
+
+// ── 🌲 모험: "숲길 모험" — F# 단조, 8분음표 마림바 + 통통 튀는 저음, 뒤로 갈수록 커진다 ──
+const ADVENTURE_CHORDS: PlaceChord[] = [
+  [['F#3', 'A3', 'C#4'], 'F#2', 'C#3'], //  1 F#m
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], //  2 D
+  [['E3', 'A3', 'C#4'], 'A2', 'E2'], //  3 A
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], //  4 E
+  [['F#3', 'A3', 'C#4'], 'F#2', 'C#3'], //  5 F#m
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], //  6 D
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], //  7 E
+  [['E3', 'G#3', 'C#4'], 'C#3', 'G#2'], //  8 C#m
+  [['D3', 'F#3', 'B3'], 'B2', 'F#2'], //  9 Bm
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], // 10 D
+  [['E3', 'A3', 'C#4'], 'A2', 'E2'], // 11 A
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], // 12 E
+  [['F#3', 'A3', 'C#4'], 'F#2', 'C#3'], // 13 F#m
+  [['E3', 'A3', 'C#4'], 'A2', 'E2'], // 14 A
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], // 15 D
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], // 16 E
+  [['D3', 'F#3', 'B3'], 'B2', 'F#2'], // 17 Bm
+  [['D3', 'F#3', 'A3'], 'D2', 'A2'], // 18 D
+  [['E3', 'G#3', 'B3'], 'E2', 'B2'], // 19 E
+  [['E3', 'G#3', 'C#4'], 'C#3', 'G#2'], // 20 C#m → 처음 F#m 으로
+];
+const ADVENTURE_MELODY: Melody = [
+  // A (1~8) — 피아노가 씩씩하게 길을 나선다
+  [[0, 'C#5', 1], [1, 'F#5', 1], [2, 'A5', 1.5], [3.5, 'G#5', 0.5]],
+  [[0, 'F#5', 1], [1, 'D5', 0.5], [1.5, 'E5', 0.5], [2, 'F#5', 2]],
+  [[0, 'E5', 1], [1, 'A5', 1], [2, 'C#6', 1], [3, 'B5', 1]],
+  [[0, 'B5', 1.5], [1.5, 'A5', 0.5], [2, 'G#5', 2]],
+  [[0, 'A5', 0.5], [0.5, 'G#5', 0.5], [1, 'F#5', 1], [2, 'C#5', 1], [3, 'F#5', 1]],
+  [[0, 'A5', 1.5], [1.5, 'F#5', 0.5], [2, 'D5', 1], [3, 'E5', 1]],
+  [[0, 'G#5', 1], [1, 'B5', 1], [2, 'E6', 1.5], [3.5, 'D6', 0.5]],
+  [[0, 'C#6', 2], [2, 'B5', 1], [3, 'G#5', 1]],
+  // B (9~20) — 조금 높게, 숲 깊이 들어갈수록 힘차게
+  [[0, 'F#5', 0.5], [0.5, 'B5', 0.5], [1, 'D6', 1], [2, 'C#6', 0.5], [2.5, 'B5', 0.5], [3, 'F#5', 1]],
+  [[0, 'A5', 1], [1, 'F#5', 1], [2, 'D6', 2]],
+  [[0, 'C#6', 0.5], [0.5, 'B5', 0.5], [1, 'A5', 1], [2, 'E5', 1], [3, 'A5', 1]],
+  [[0, 'B5', 1.5], [1.5, 'C#6', 0.5], [2, 'B5', 1], [3, 'G#5', 1]],
+  [[0, 'A5', 1], [1, 'C#6', 1], [2, 'F#6', 1.5], [3.5, 'E6', 0.5]],
+  [[0, 'E6', 1], [1, 'C#6', 1], [2, 'A5', 2]],
+  [[0, 'D6', 0.5], [0.5, 'C#6', 0.5], [1, 'B5', 1], [2, 'A5', 1], [3, 'F#5', 1]],
+  [[0, 'G#5', 1], [1, 'A5', 1], [2, 'B5', 2]],
+  [[0, 'B5', 1], [1, 'D6', 1], [2, 'F#6', 1], [3, 'E6', 1]],
+  [[0, 'D6', 1.5], [1.5, 'C#6', 0.5], [2, 'A5', 2]],
+  [[0, 'G#5', 0.5], [0.5, 'A5', 0.5], [1, 'B5', 1], [2, 'E6', 1], [3, 'D6', 1]],
+  [[0, 'C#6', 2], [2, 'G#5', 1], [3, 'C#5', 1]],
+];
+const ADVENTURE_BELLS: [number, number, string][] = [
+  [0, 0, 'F#6'], [4, 0, 'E6'], [8, 0, 'B6'], [12, 0, 'F#6'], [16, 0, 'D6'], [19, 2, 'C#6'],
+];
+
+function buildAdventure(): MusicNote[] {
+  const notes: MusicNote[] = [];
+  const last = ADVENTURE_CHORDS.length - 1;
+  ADVENTURE_CHORDS.forEach(([pad, root, fifth], bar) => {
+    const b0 = bar * 4;
+    // 뒤로 갈수록 조금씩 커진다 (0 → 1)
+    const grow = bar / last;
+    for (const n of pad) notes.push({ beat: b0, midi: m(n), dur: 4.2, inst: 'pad', vel: 0.4 + 0.15 * grow });
+    if (bar === last) notes.push({ beat: b0, midi: m(root), dur: 4, inst: 'bass', vel: 0.75 });
+    else {
+      // 통통 튀는 저음: 근음 - 5음 - 근음 - 위 근음
+      notes.push({ beat: b0, midi: m(root), dur: 1, inst: 'bass', vel: 0.68 + 0.1 * grow });
+      notes.push({ beat: b0 + 1.5, midi: m(fifth), dur: 0.5, inst: 'bass', vel: 0.5 });
+      notes.push({ beat: b0 + 2, midi: m(root), dur: 1, inst: 'bass', vel: 0.62 + 0.1 * grow });
+      notes.push({ beat: b0 + 3.5, midi: m(root) + 12, dur: 0.5, inst: 'bass', vel: 0.45 });
+    }
+    const arp = arpOf(pad);
+    for (let i = 0; i < 8; i++) notes.push({ beat: b0 + i * 0.5, midi: arp[i % 4], dur: 0.5, inst: 'marimba', vel: 0.34 + 0.16 * grow });
+    for (const [beat, n, dur] of ADVENTURE_MELODY[bar]) {
+      notes.push({ beat: b0 + beat, midi: m(n), dur, inst: 'piano', vel: 0.8, theme: true });
+    }
+  });
+  for (const [bar, beat, n] of ADVENTURE_BELLS) notes.push({ beat: bar * 4 + beat, midi: m(n), dur: 2, inst: 'bell', vel: 0.5 });
+  return notes;
+}
+
 // ───────────── 곡 목록 ─────────────
 
 export const AFTERNOON: Song = song(
@@ -280,6 +503,27 @@ export const NIGHT: Song = song(
 );
 
 export const SONGS: readonly Song[] = [MORNING, AFTERNOON, NIGHT];
+
+// 업데이트 25-A: 장소별 곡
+export const VILLAGE: Song = song(
+  { id: 'village', title: '숲속 마을 산책', bpm: 74, beatsPerBar: 4, bars: 16, level: 0.9, themeAlt: 'kalimba', scale: [9, 11, 1, 2, 4, 6, 8] },
+  buildVillage(),
+);
+export const MINE_SONG: Song = song(
+  { id: 'mine', title: '반짝이는 굴속', bpm: 66, beatsPerBar: 4, bars: 16, level: 0.9, themeAlt: 'marimba', scale: [2, 4, 5, 7, 9, 11, 0] },
+  buildMine(),
+);
+export const ADVENTURE_SONG: Song = song(
+  { id: 'adventure', title: '숲길 모험', bpm: 92, beatsPerBar: 4, bars: 20, level: 0.9, themeAlt: 'kalimba', scale: [6, 8, 9, 11, 1, 2, 4] },
+  buildAdventure(),
+);
+/** 업데이트 25-A: 장소별 곡 (시간대 곡 SONGS 와 따로) */
+export const PLACE_SONGS: readonly Song[] = [VILLAGE, MINE_SONG, ADVENTURE_SONG];
+
+/** 곡 id → 곡 (곡 표의 'synth:<id>' 를 풀 때) */
+export function songById(id: string): Song | undefined {
+  return [...SONGS, ...PLACE_SONGS].find((s) => s.id === id);
+}
 
 /** 시간대별 곡: 아침 → "이슬 맺힌 아침", 낮 → "작은 숲의 오후", 밤 → "반딧불 자장가" */
 export function songForPhase(phase: DayPhase): Song {

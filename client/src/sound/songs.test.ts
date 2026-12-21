@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAudioContext, asAudioContext } from './testing/fakeAudioContext';
-import { AFTERNOON, MORNING, NIGHT, SONGS, m, songForPhase } from './songs';
+import { ADVENTURE_SONG, AFTERNOON, MINE_SONG, MORNING, NIGHT, PLACE_SONGS, SONGS, VILLAGE, m, songById, songForPhase } from './songs';
 import { FADE_IN_SECONDS, MUSIC_MAX_GAIN, MusicPlayer, SCHEDULER_INTERVAL_MS, SONG, loopSeconds } from './music';
 
 beforeEach(() => vi.useFakeTimers());
@@ -26,8 +26,8 @@ describe('시간대별 곡 (업데이트 7-B)', () => {
     expect(NIGHT.level).toBeLessThan(1);
   });
 
-  it('곡마다 한 바퀴 30~60초, 모든 음표가 한 바퀴 안·박 순서, 모든 음이 곡의 장조 음계 안', () => {
-    for (const s of SONGS) {
+  it('곡마다 한 바퀴 30~60초, 모든 음표가 한 바퀴 안·박 순서, 모든 음이 곡의 음계 안', () => {
+    for (const s of [...SONGS, ...PLACE_SONGS]) {
       expect(loopSeconds(s)).toBeGreaterThanOrEqual(30);
       expect(loopSeconds(s)).toBeLessThanOrEqual(60);
       expect(s.loopBeats).toBe(s.bars * s.beatsPerBar);
@@ -126,5 +126,49 @@ describe('곡을 넣은 재생기 (업데이트 7-B)', () => {
     const [set, glide] = chirp!.frequency.events;
     expect(glide[1]).toBeGreaterThan(set[1]);
     expect(glide[2] - set[2]).toBeLessThan(0.1);
+  });
+});
+
+describe('장소별 곡 (업데이트 25-A)', () => {
+  it('마을 "숲속 마을 산책" 74 BPM 장조 · 광산 "반짝이는 굴속" 66 BPM 도리안 · 모험 "숲길 모험" 92 BPM 단조', () => {
+    expect(PLACE_SONGS.map((s) => [s.id, s.title, s.bpm, s.beatsPerBar])).toEqual([
+      ['village', '숲속 마을 산책', 74, 4],
+      ['mine', '반짝이는 굴속', 66, 4],
+      ['adventure', '숲길 모험', 92, 4],
+    ]);
+    // 시간대 곡 목록은 그대로 3곡
+    expect(SONGS).toHaveLength(3);
+    expect(songById('mine')).toBe(MINE_SONG);
+    expect(songById('afternoon')).toBe(AFTERNOON);
+    expect(songById('nope')).toBeUndefined();
+  });
+
+  it('매 마디 주제 선율이 있고 서로 다른 마디가 12개 이상, 마지막 마디까지 패드·저음, 첫 저음은 곡의 으뜸음', () => {
+    const tonic: Record<string, string> = { village: 'A2', mine: 'D2', adventure: 'F#2' };
+    for (const s of PLACE_SONGS) {
+      const lead = s.notes.filter((n) => n.vel >= 0.8 && (n.inst === 'piano' || n.inst === 'kalimba'));
+      const bars = new Set<string>();
+      for (let bar = 0; bar < s.bars; bar++) {
+        const inBar = lead.filter((n) => Math.floor(n.beat / s.beatsPerBar) === bar);
+        expect(inBar.length, `${s.id} ${bar + 1}마디`).toBeGreaterThan(0);
+        bars.add(inBar.map((n) => `${n.beat % s.beatsPerBar}:${n.midi}`).join(','));
+      }
+      expect(bars.size, s.id).toBeGreaterThanOrEqual(12);
+      const lastBar = s.notes.filter((n) => n.beat >= s.loopBeats - s.beatsPerBar);
+      expect(lastBar.some((n) => n.inst === 'pad')).toBe(true);
+      expect(lastBar.some((n) => n.inst === 'bass')).toBe(true);
+      expect(s.notes.find((n) => n.inst === 'bass' && n.beat === 0)!.midi % 12, s.id).toBe(m(tonic[s.id]) % 12);
+      expect(s.notes.every((n) => n.vel > 0 && n.vel <= 1)).toBe(true);
+    }
+  });
+
+  it('느낌: 광산은 듬성듬성(마림바 적음)·물방울 벨, 마을·모험은 8분음표 마림바가 촘촘, 모험은 뒤로 갈수록 커진다', () => {
+    const perBar = (s: typeof VILLAGE, inst: string) => s.notes.filter((n) => n.inst === inst).length / s.bars;
+    expect(perBar(MINE_SONG, 'marimba')).toBeLessThanOrEqual(3);
+    expect(perBar(VILLAGE, 'marimba')).toBe(8);
+    expect(perBar(ADVENTURE_SONG, 'marimba')).toBe(8);
+    expect(MINE_SONG.notes.filter((n) => n.inst === 'bell').every((n) => m('A5') <= n.midi)).toBe(true);
+    const marimbaVel = (bar: number) => ADVENTURE_SONG.notes.find((n) => n.inst === 'marimba' && Math.floor(n.beat / 4) === bar)!.vel;
+    expect(marimbaVel(19)).toBeGreaterThan(marimbaVel(0));
   });
 });

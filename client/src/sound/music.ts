@@ -11,8 +11,10 @@
  */
 import { DEFAULT_MUSIC_VOLUME, clampMusicVolume } from '@little-forest/shared';
 import { getSoundContext } from './soundscape';
-import { AFTERNOON, songForPhase, type Instrument, type MusicNote, type Song } from './songs';
+import { AFTERNOON, type Instrument, type MusicNote, type Song } from './songs';
 import type { DayPhase } from '../game/environment/dayNight';
+import { FileMusicPlayer, decodeMusicFile, loadMusicFile, musicFileState } from './fileMusic';
+import { MUSIC_PLAYLIST, trackFor, type MusicPlace, type MusicPlaylist } from './musicPlaylist';
 
 export type { Instrument, MusicNote, Song } from './songs';
 
@@ -330,10 +332,21 @@ export class MusicPlayer {
 // 설정(켜기·크기) → applyMusicSettings, 첫 터치·키 → startMusic, 화면을 떠날 때 → stopMusic,
 // 시간대가 바뀌면 → setMusicPhase (업데이트 7-B).
 
-let player: MusicPlayer | null = null;
+/** 합성 곡 재생기 또는 음원 파일 재생기 (업데이트 25-A) — 둘 다 같은 play/stop/setVolume/dispose */
+type AnyPlayer = MusicPlayer | FileMusicPlayer;
+const keyOf = (p: AnyPlayer) => (p instanceof FileMusicPlayer ? p.key : `synth:${p.song.id}`);
+
+let player: AnyPlayer | null = null;
 /** 곡이 바뀌어 작아지는 중인 앞 재생기들 (다 작아지면 정리) */
-const retiring = new Set<MusicPlayer>();
-let wantSong: Song = AFTERNOON;
+const retiring = new Set<AnyPlayer>();
+/** 업데이트 25-A: 원하는 곡 = 시간대 + 장소 → 곡 표(musicPlaylist.ts) */
+let wantPhase: DayPhase = 'day';
+let wantPlace: MusicPlace = 'village';
+let playlist: MusicPlaylist = MUSIC_PLAYLIST;
+/** 받아 둔 파일을 푸는 중인 주소 (같은 파일을 두 번 풀지 않게) */
+const decoding = new Set<string>();
+/** 다 푼 소리 — 다음 sync 에서 재생기가 가져간다 (재생기만 소리를 들고 있게) */
+let decoded: { url: string; ctx: AudioContext; buffer: AudioBuffer } | null = null;
 let wantOn = false;
 let wantVolume = DEFAULT_MUSIC_VOLUME;
 /** 사용자가 한 번이라도 누른 뒤인가 (브라우저 자동 재생 정책) */
@@ -346,16 +359,55 @@ function hidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
 
-function ensurePlayer(): MusicPlayer | null {
+const wantTrack = () => trackFor(wantPhase, wantPlace, playlist);
+
+/**
+ * 지금 틀어야 할 재생기 (만들 방법). null = 지금 곡을 그대로 둔다 (파일을 받거나 푸는 중).
+ * 파일은: 받는 중 → 그대로, 받았음 → 풀어서 재생기, 못 씀 → 그 장소의 합성 곡.
+ */
+function wantedPlayer(ctx: AudioContext): { key: string; make: () => AnyPlayer } | null {
+  const t = wantTrack();
+  const synth = (song: Song) => ({ key: `synth:${song.id}`, make: () => new MusicPlayer(ctx, ctx.destination, realTimers, song) });
+  if (t.kind === 'synth') return synth(t.song);
+  if (player && keyOf(player) === t.key) return { key: t.key, make: () => player! };
+  let state = musicFileState(t.url);
+  if (!state) {
+    void loadMusicFile(t.url).then(() => {
+      if (wantTrack().key === t.key) sync();
+    });
+    state = musicFileState(t.url);
+  }
+  if (state?.status === 'failed') return synth(t.fallback);
+  if (state?.status === 'ready') {
+    if (decoded && decoded.url === t.url && decoded.ctx === ctx) {
+      const buffer = decoded.buffer;
+      return { key: t.key, make: () => new FileMusicPlayer(ctx, buffer, t.key, ctx.destination, realTimers) };
+    }
+    if (!decoding.has(t.url)) {
+      decoding.add(t.url);
+      void decodeMusicFile(ctx, t.url).then((buffer) => {
+        decoding.delete(t.url);
+        // 그사이 다른 곳으로 옮겼으면 버린다 (늦게 끝난 파일이 지금 곡을 덮어쓰지 않게)
+        if (buffer && wantTrack().key === t.key) decoded = { url: t.url, ctx, buffer };
+        sync();
+      });
+    }
+  }
+  // 받는 중·푸는 중: 지금 곡을 그대로. 아직 아무 곡도 없으면 그 장소의 합성 곡부터
+  return player ? null : synth(t.fallback);
+}
+
+function ensurePlayer(): AnyPlayer | null {
   const ctx = getSoundContext();
   if (!ctx) return null;
   if (player && player.context !== ctx) {
     player.dispose();
     player = null;
   }
+  const want = wantedPlayer(ctx);
   // 곡이 바뀌었으면: 앞 재생기는 천천히 작아지게 두고 새 곡 재생기를 만든다
   let crossfade = false;
-  if (player && player.song !== wantSong) {
+  if (player && want && keyOf(player) !== want.key) {
     const old = player;
     player = null;
     if (old.isPlaying) {
@@ -367,8 +419,9 @@ function ensurePlayer(): MusicPlayer | null {
       }, CROSSFADE_SECONDS * 1000 + 300);
     } else old.dispose();
   }
-  if (!player) {
-    player = new MusicPlayer(ctx, ctx.destination, realTimers, wantSong);
+  if (!player && want) {
+    player = want.make();
+    if (player instanceof FileMusicPlayer) decoded = null; // 소리는 이제 재생기만 들고 있다
     if (crossfade) pendingCrossfade = true;
     player.setVolume(wantVolume);
     // iOS 등에서 소리 장치가 잠깐 멈췄다가(전화·잠금) 다시 돌아오면 이어서
@@ -395,10 +448,21 @@ function sync() {
 
 /** 업데이트 7-B: 시간대에 맞는 곡으로 (같은 곡이면 아무 일 없음, 다르면 크로스페이드) */
 export function setMusicPhase(phase: DayPhase): void {
-  const next = songForPhase(phase);
-  if (next === wantSong) return;
-  wantSong = next;
+  if (phase === wantPhase) return;
+  wantPhase = phase;
   sync();
+}
+
+/** 업데이트 25-A: 장소(마을·광산·모험)가 바뀌면 그곳 곡으로 (같은 장소면 아무 일 없음) */
+export function setMusicPlace(place: MusicPlace): void {
+  if (place === wantPlace) return;
+  wantPlace = place;
+  sync();
+}
+
+/** 테스트용: 곡 표 바꾸기 (없으면 기본 표) */
+export function setMusicPlaylistForTest(next: MusicPlaylist | null): void {
+  playlist = next ?? MUSIC_PLAYLIST;
 }
 
 function onVisibility() {
@@ -451,11 +515,13 @@ export function stopMusic(): void {
   for (const old of retiring) old.dispose();
   retiring.clear();
   player = null;
+  decoded = null;
+  decoding.clear();
   pendingCrossfade = false;
   unlocked = false;
 }
 
 /** 테스트·디버그용: 지금 재생 상태 */
 export function musicStatus(): { state: MusicState | 'none'; volume: number; wantOn: boolean; unlocked: boolean; song: string; retiring: number } {
-  return { state: player?.playbackState ?? 'none', volume: wantVolume, wantOn, unlocked, song: player?.song.id ?? wantSong.id, retiring: retiring.size };
+  return { state: player?.playbackState ?? 'none', volume: wantVolume, wantOn, unlocked, song: player ? keyOf(player) : wantTrack().key, retiring: retiring.size };
 }
