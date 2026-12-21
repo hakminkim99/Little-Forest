@@ -4,7 +4,7 @@
  * 재료와 등급은 DB 가 smith_recipes 표와 잠근 가방으로 확인한다 — 여기서는 칸·등급만 넘긴다.
  * userId 는 게임 서버가 인증한 사용자 id 만 넣는다.
  */
-import { toEquipmentTier, type Equipment, type EquipmentSlot, type EquipmentTier, type PlayerProgress } from '@little-forest/shared';
+import { toEquipmentTier, toWeaponPlus, type Equipment, type EquipmentSlot, type EquipmentTier, type PlayerProgress } from '@little-forest/shared';
 import type { Db } from './db';
 
 export type SmithCraftResult =
@@ -15,7 +15,23 @@ export type SmithCraftResult =
 interface RawEquipment {
   weapon?: unknown;
   armor?: unknown;
+  weaponPlus?: unknown;
 }
+interface RawEnhance {
+  ok: boolean;
+  code?: string;
+  duplicate?: boolean;
+  success?: boolean;
+  fromPlus?: number;
+  toPlus?: number;
+  equipment?: RawEquipment;
+  progress?: PlayerProgress;
+}
+
+/** 업데이트 23-D: 칼 강화 결과 */
+export type SwordEnhanceResult =
+  | { ok: true; success: boolean; fromPlus: number; toPlus: number; equipment: Equipment; progress: PlayerProgress; duplicate?: boolean }
+  | { ok: false; code: string };
 interface RawCraft {
   ok: boolean;
   code?: string;
@@ -27,7 +43,7 @@ interface RawCraft {
 }
 
 export function parseEquipment(raw: RawEquipment | null | undefined): Equipment {
-  return { weapon: toEquipmentTier(raw?.weapon), armor: toEquipmentTier(raw?.armor) };
+  return { weapon: toEquipmentTier(raw?.weapon), armor: toEquipmentTier(raw?.armor), weaponPlus: toWeaponPlus(raw?.weaponPlus) };
 }
 
 export function smithRepo(db: Db) {
@@ -40,6 +56,23 @@ export function smithRepo(db: Db) {
         ok: true,
         slot: r.slot,
         tier: toEquipmentTier(r.tier),
+        equipment: parseEquipment(r.equipment),
+        progress: r.progress,
+        ...(r.duplicate ? { duplicate: true } : {}),
+      };
+    },
+    /**
+     * 업데이트 23-D: 다이아 칼 강화 (lf_sword_enhance). fromPlus 는 서버가 아는 지금 수치, success 는 서버가 굴린 결과.
+     * 재료·등급·수치는 DB 가 잠근 뒤 다시 확인한다.
+     */
+    enhance: async (userId: string, villageId: string, requestId: string, fromPlus: number, success: boolean): Promise<SwordEnhanceResult> => {
+      const r = await db.rpc<RawEnhance>('lf_sword_enhance', { p_user: userId, p_village: villageId, p_request: requestId, p_from_plus: fromPlus, p_success: success });
+      if (!r.ok || !r.progress || typeof r.success !== 'boolean') return { ok: false, code: r.code ?? 'unknown' };
+      return {
+        ok: true,
+        success: r.success,
+        fromPlus: toWeaponPlus(r.fromPlus),
+        toPlus: toWeaponPlus(r.toPlus),
         equipment: parseEquipment(r.equipment),
         progress: r.progress,
         ...(r.duplicate ? { duplicate: true } : {}),

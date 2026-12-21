@@ -4,7 +4,8 @@ import { COLLECTIBLES, getCollectible } from './items';
 
 describe('업데이트 20-C: 특별 칭호', () => {
   it('숨바꼭질 꿈나무는 칭호 이름은 있지만 도감 보상 목록에는 없다', () => {
-    expect(SPECIAL_TITLES.map((t) => t.id)).toEqual(['hide_seek_dreamer']);
+    // 업데이트 23-C: 동굴 정복자 추가
+    expect(SPECIAL_TITLES.map((t) => t.id)).toEqual(['hide_seek_dreamer', 'cave_conqueror']);
     expect(COLLECTION_REWARDS.map((r) => r.id)).not.toContain('hide_seek_dreamer');
     expect(isCollectionRewardId('hide_seek_dreamer')).toBe(true);
     expect(isCollectableRewardId('hide_seek_dreamer')).toBe(false);

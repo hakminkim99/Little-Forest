@@ -40,6 +40,8 @@ export interface NetPlayer {
   hat?: string;
   top?: string;
   acc?: string;
+  /** 업데이트 23-A: 바지 칸 */
+  bottom?: string;
   isSelf: boolean;
 }
 

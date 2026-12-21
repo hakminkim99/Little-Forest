@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { EquipmentSlot, SmithResultEvent, SmithStateEvent } from '@little-forest/shared';
+import type { EnhanceResultEvent, EquipmentSlot, SmithResultEvent, SmithStateEvent } from '@little-forest/shared';
 
 /**
  * 업데이트 8-3C 뚝딱의 대장간 창 상태.
@@ -18,8 +18,21 @@ export interface SmithNotice {
   text: string;
 }
 
+/** 업데이트 23-D: 강화 결과 연출 (성공 반짝 / 실패 퐁) */
+export interface EnhanceFlash {
+  success: boolean;
+  magic: boolean;
+  at: number;
+}
+
 interface SmithState {
   status: 'closed' | 'opening' | 'open';
+  /** 업데이트 23-D: 보낸 강화 요청 (서버 답 + 망치질 연출이 끝날 때까지) */
+  enhancing: { requestId: string; startedAt: number } | null;
+  enhanceFlash: EnhanceFlash | null;
+  beginEnhance: (requestId: string, startedAt: number) => void;
+  /** 내 요청의 결과면 반영하고 true */
+  finishEnhance: (e: EnhanceResultEvent) => boolean;
   pending: SmithPending | null;
   notice: SmithNotice | null;
   /** 마지막으로 성공한 칸과 시각 (반짝 연출, performance.now) */
@@ -33,7 +46,7 @@ interface SmithState {
   close: () => void;
 }
 
-const initial = { status: 'closed' as const, pending: null, notice: null, sparkle: null };
+const initial = { status: 'closed' as const, pending: null, notice: null, sparkle: null, enhancing: null, enhanceFlash: null };
 
 export const useSmithStore = create<SmithState>((set, get) => ({
   ...initial,
@@ -54,6 +67,19 @@ export const useSmithStore = create<SmithState>((set, get) => ({
     if (!p || p.requestId !== e.requestId) return false;
     if (e.ok) set({ pending: null, notice: { ok: true, text: `🦫 ${e.message}` }, sparkle: { slot: e.slot, at: performance.now() } });
     else set({ pending: null, notice: { ok: false, text: e.message } });
+    return true;
+  },
+  beginEnhance: (requestId, startedAt) => set({ enhancing: { requestId, startedAt }, notice: null, enhanceFlash: null }),
+  finishEnhance: (e) => {
+    const p = get().enhancing;
+    if (!p || p.requestId !== e.requestId) return false;
+    if (e.ok) {
+      set({
+        enhancing: null,
+        notice: { ok: e.success, text: `🦫 ${e.message}` },
+        enhanceFlash: { success: e.success, magic: !!e.magicSword, at: performance.now() },
+      });
+    } else set({ enhancing: null, notice: { ok: false, text: e.message } });
     return true;
   },
   close: () => set({ ...initial }),

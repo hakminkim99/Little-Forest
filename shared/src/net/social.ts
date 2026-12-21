@@ -40,3 +40,35 @@ export function sanitizeChatText(raw: unknown): ChatCheck {
 export function chatLength(text: string): number {
   return Array.from(text).length;
 }
+
+// ───────────── 업데이트 23-B: 욕 거르기 (화면에도 필요한 것만 — 욕 단어 목록은 서버에만 있다) ─────────────
+
+/** 욕을 바꿔 보여 줄 귀여운 숲 낱말. 바꿀 곳마다 서버가 무작위로 하나 고른다 */
+export const PROFANITY_REPLACEMENTS = [
+  '도토리',
+  '버섯',
+  '말랑말랑',
+  '뽀송뽀송',
+  '몽글몽글',
+  '보들보들',
+  '살랑살랑',
+  '데굴데굴',
+  '폭신폭신',
+  '반짝반짝',
+  '솜사탕',
+  '꿀단지',
+  '민들레',
+  '클로버',
+  '나뭇잎',
+  '조약돌',
+  '무지개',
+  '구름빵',
+  '딸기우유',
+  '두근두근',
+] as const;
+
+/** 이름에 쓸 수 없는 말이 있을 때 */
+export const BAD_NAME_TEXT = '그 이름은 쓸 수 없어요. 다른 이름을 지어 주세요 🙂';
+
+/** 저장된 캐릭터 이름에 쓸 수 없는 말이 있으면 다른 사람에게 대신 보여 줄 이름 */
+export const SAFE_NAME = '숲 친구';

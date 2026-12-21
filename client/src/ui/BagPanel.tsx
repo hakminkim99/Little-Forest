@@ -11,7 +11,7 @@ import {
   checkDecorationSpot,
   getCollectible,
   getDecoration,
-  isAdventureSpace,
+  isBattleSpace,
   isBuffItemId,
   isUsableItemId,
   COLLECTION_REWARDS,
@@ -175,7 +175,7 @@ function EquipmentSection() {
 
 function BagGrid({ items }: { items: readonly { itemId: string; quantity: number }[] }) {
   // 업데이트 8-4: 모험의 숲에서는 복숭아·레몬에 "먹기" 버튼
-  const inForest = useNetworkStore((s) => isAdventureSpace(s.selfSpace));
+  const inForest = useNetworkStore((s) => isBattleSpace(s.selfSpace));
   const online = useNetworkStore((s) => s.status === 'connected');
   return (
     <ul className="bag-grid">

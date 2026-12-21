@@ -66,6 +66,8 @@ export interface SpecialTitleDef {
 }
 export const SPECIAL_TITLES: readonly SpecialTitleDef[] = [
   { id: 'hide_seek_dreamer', title: '숨바꼭질 꿈나무', emoji: '🙈', goal: '숨바꼭질을 끝까지 한 판 해 보기' },
+  // 업데이트 23-C: 수정 골렘왕을 처음 잡으면 (DB lf_boss_reward2 가 넣는다)
+  { id: 'cave_conqueror', title: '동굴 정복자', emoji: '💎', goal: '수정 동굴의 수정 골렘왕 잡기' },
 ];
 
 export type CollectionRewardId = string;

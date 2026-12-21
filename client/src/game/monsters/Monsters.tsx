@@ -1,7 +1,8 @@
-import { memo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BOSS_SPAWN, MONSTERS, MONSTER_SPAWNS, lerpAngle, type MonsterSpawn } from '@little-forest/shared';
+import { BOSS_SPAWN, CAVE_BOSS_SPAWN, CAVE_MONSTER_SPAWNS, MONSTERS, MONSTER_SPAWNS, lerpAngle, spawnSpace, type MonsterSpawn } from '@little-forest/shared';
+import { useNetworkStore } from '../../net/networkStore';
 import { palette } from '../theme/palette';
 import { MonsterModel, type MonsterAnim } from './MonsterModel';
 import { monsterShown, monsterTargets } from './monsterTargets';
@@ -13,12 +14,14 @@ const FLASH_S = 0.18;
 /**
  * 모험의 숲 몬스터들 (업데이트 8-3A). 어디로 갈지·무엇을 할지는 서버가 정해서 모두에게 똑같이 보낸다 (state.monsters).
  * 여기서는 받은 위치를 부드럽게 따라가며 그리기만 한다 (주민과 같은 방식). 위치는 React 상태에 넣지 않는다.
- * 모험의 숲 안에 있을 때만 그려진다 (GameCanvas).
+ * 모험의 숲·수정 동굴 안에 있을 때만 그려진다 (GameCanvas). 업데이트 23-C: 지금 공간의 몬스터만 그린다.
  */
 export const Monsters = memo(function Monsters() {
+  const space = useNetworkStore((s) => s.selfSpace);
+  const spawns = useMemo(() => ALL_SPAWNS.filter((s) => spawnSpace(s) === space), [space]);
   return (
     <>
-      {ALL_SPAWNS.map((s, i) => (
+      {spawns.map((s, i) => (
         <Monster key={s.id} spawn={s} seed={i} />
       ))}
     </>
@@ -26,12 +29,25 @@ export const Monsters = memo(function Monsters() {
 });
 
 /** 업데이트 17: 자리 몬스터 + 보스 (숲지기 고목왕) */
-const ALL_SPAWNS: readonly MonsterSpawn[] = [...MONSTER_SPAWNS, BOSS_SPAWN];
+const ALL_SPAWNS: readonly MonsterSpawn[] = [...MONSTER_SPAWNS, BOSS_SPAWN, ...CAVE_MONSTER_SPAWNS, CAVE_BOSS_SPAWN];
 
 const FOLLOW_RATE = 8;
 const TURN_RATE = 9;
 /** 머리 위 체력바 높이 (종류별 키) */
-const BAR_Y = { jelly: 0.95, thornbean: 1.3, shroomkin: 1.25, pebblem: 1.4, acornknight: 1.75, mossgiant: 2.35, elderoak: 3.25 } as const;
+const BAR_Y = {
+  jelly: 0.95,
+  thornbean: 1.3,
+  shroomkin: 1.25,
+  pebblem: 1.4,
+  acornknight: 1.75,
+  mossgiant: 2.35,
+  elderoak: 3.25,
+  crystalsnail: 1.4,
+  glowbat: 1.3,
+  bluegolem: 1.95,
+  crystalturtle: 1.6,
+  crystalking: 3.1,
+} as const;
 const BAR_W = 0.7;
 /** 강한 몬스터는 체력바가 더 넓고 금색 */
 const BAR_W_STRONG = 1.1;

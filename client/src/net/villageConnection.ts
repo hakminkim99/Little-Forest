@@ -13,6 +13,7 @@ import { clearCombatFx, receiveHit, receiveHurt, receiveReward, receiveSlam } fr
 import { useCombatStore } from '../game/combat/combatStore';
 import { receiveEatResult } from '../game/combat/eatResult';
 import { useSmithStore } from '../smith/smithStore';
+import { receiveEnhanceResult } from '../smith/smithActions';
 import { useCookingStore } from '../cooking/cookingStore';
 import { toastCookResult } from '../cooking/cookingActions';
 import { useCollectionStore } from '../collection/collectionStore';
@@ -95,6 +96,8 @@ import {
   type VisitHomeEvent,
   type VillageInfoEvent,
   toEquipmentTier,
+  toWeaponPlus,
+  magicSwordNotice,
   type Equipment,
   type SmithCraftMessage,
   type CookMessage,
@@ -110,6 +113,7 @@ import {
   type CollectionStateEvent,
   type OutfitBuyMessage,
   type OutfitResultEvent,
+  type OutfitState,
   type OutfitStateEvent,
   type OutfitWearMessage,
   sanitizeOutfit,
@@ -120,6 +124,8 @@ import {
   type CoinShopBuyMessage,
   type GoodsBuyMessage,
   type SmithResultEvent,
+  type EnhanceResultEvent,
+  type SwordEnhanceMessage,
   type SmithStateEvent,
   type HideStateEvent,
   type EventResultEvent,
@@ -195,12 +201,16 @@ interface PlayerView {
   /** 업데이트 8-3C: 칼·갑옷 등급 (서버만 바꾼다) */
   weaponTier?: number;
   armorTier?: number;
+  /** 업데이트 23-D: 다이아 칼 강화 수치 */
+  weaponPlus?: number;
   /** 업데이트 10: 이름표 칭호 (서버만 바꾼다) */
   title?: string;
   /** 업데이트 22-A: 입은 옷 (서버만 바꾼다, '' = 없음) */
   hat?: string;
   top?: string;
   acc?: string;
+  /** 업데이트 23-A: 바지 칸 */
+  bottom?: string;
 }
 interface VillagerStateView {
   id: string;
@@ -447,6 +457,11 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.SMITH_CRAFT, msg);
   }
 
+  /** 업데이트 23-D: 다이아 칼 강화 (요청 id 만. 수치·확률·결과는 서버가 정한다) */
+  swordEnhance(msg: SwordEnhanceMessage): boolean {
+    return this.sendIfConnected(MESSAGE.SWORD_ENHANCE, msg);
+  }
+
   /** Stage 5-4: 퀘스트 수락 (주민 id 만) */
   questStart(villagerId: string): boolean {
     return this.sendIfConnected(MESSAGE.QUEST_START, { villagerId });
@@ -661,6 +676,15 @@ export class VillageConnection {
 
   exitAdventure(): boolean {
     return this.sendIfConnected(MESSAGE.EXIT_ADVENTURE);
+  }
+
+  /** 업데이트 23-C: 숲 포탈로 수정 동굴에 들어가기 / 동굴에서 숲으로 나가기 (포탈 앞인지는 서버가 확인한다) */
+  enterCave(): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_CAVE);
+  }
+
+  exitCave(): boolean {
+    return this.sendIfConnected(MESSAGE.EXIT_CAVE);
   }
 
   /** 업데이트 20-C: 숨바꼭질 숲에 들어가기 / 나가기 (정자·두리 가까이인지, 출구 앞인지는 서버가 확인한다) */
@@ -900,6 +924,11 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.SOCIAL, (event: SocialEvent) => {
       useSocialStore.getState().receive(event, room.sessionId);
+      // 업데이트 23-D: 마검 탄생 — 마을 모두에게 알림 + 팡파르
+      if (event.kind === 'magicsword') {
+        useSocialStore.getState().toast(magicSwordNotice(event.name), 'info');
+        playSfx('magicSword');
+      }
     });
     room.onMessage(EVENT.REJECTED, (event: RejectedEvent) => {
       // 점프 거절은 알림 없이 내 화면의 점프만 거둔다 (서버 기준과 어긋난 점프가 남지 않도록)
@@ -1018,6 +1047,10 @@ export class VillageConnection {
     });
     room.onMessage(EVENT.SMITH_RESULT, (event: SmithResultEvent) => {
       useSmithStore.getState().receiveResult(event);
+    });
+    // 업데이트 23-D: 칼 강화 결과 (보낸 사람에게만). 망치질 연출이 끝난 뒤 보여 준다
+    room.onMessage(EVENT.ENHANCE_RESULT, (event: EnhanceResultEvent) => {
+      receiveEnhanceResult(event);
     });
     // 업데이트 6-1A: 내 반려동물 (나에게만)
     room.onMessage(EVENT.MY_PETS, (event: MyPetsEvent) => {
@@ -1251,8 +1284,10 @@ export class VillageConnection {
       const weapon = toEquipmentTier(p.weaponTier);
       const armor = toEquipmentTier(p.armorTier);
       if (weapon === 0 && armor === 0) return;
-      gear[sessionId] = { weapon, armor };
-      gearParts.push(`${sessionId}:${weapon}/${armor}`);
+      // 업데이트 23-D: 다이아 칼 강화 수치 (칼 빛·마검 모양·이름표 표시)
+      const weaponPlus = toWeaponPlus(p.weaponPlus ?? 0);
+      gear[sessionId] = { weapon, armor, weaponPlus };
+      gearParts.push(`${sessionId}:${weapon}/${armor}/${weaponPlus}`);
     });
     const gearKey = gearParts.join(',');
     if (gearKey !== this.gearKey) {
@@ -1472,7 +1507,7 @@ export class VillageConnection {
 
     // HUD 용 목록은 실제로 바뀌었을 때만 갱신 (매 패치마다 리렌더하지 않도록)
     list.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name, 'ko'));
-    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}|${p.hat ?? ''}|${p.top ?? ''}|${p.acc ?? ''}`).join(',');
+    const key = list.map((p) => `${p.sessionId}|${p.name}|${p.species}|${p.colorId}|${p.connected}|${p.emote}|${p.action}|${p.space}|${p.furnitureAction}|${p.furnitureId}|${p.furnitureSpot}|${p.pet}|${p.petName ?? ''}|${p.title ?? ''}|${p.hat ?? ''}|${p.top ?? ''}|${p.acc ?? ''}|${p.bottom ?? ''}`).join(',');
     if (key !== this.playersKey) {
       this.playersKey = key;
       useNetworkStore.setState({ players: list });
@@ -1522,6 +1557,6 @@ export function getVillageConnection(): VillageConnection | null {
 }
 
 /** 업데이트 22-A: 방 상태의 옷 칸 → 아는 옷만 (모르는 id 는 빈 칸) */
-function outfitOf(p: PlayerView): { hat: string; top: string; acc: string } {
-  return sanitizeOutfit({ hat: p.hat, top: p.top, acc: p.acc });
+function outfitOf(p: PlayerView): OutfitState {
+  return sanitizeOutfit({ hat: p.hat, top: p.top, acc: p.acc, bottom: p.bottom });
 }

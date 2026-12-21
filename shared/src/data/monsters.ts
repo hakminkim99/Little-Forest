@@ -3,10 +3,25 @@
  * 서버(AI·보상)와 클라(모델·이름·체력바)가 이 정의 하나를 같이 쓴다.
  * 3-A 에서는 돌아다니고 쫓아오고 공격 몸짓만 한다 (데미지·보상은 3-B).
  */
-import { ADVENTURE_ALL_MONSTER_HOMES, ADVENTURE_ORIGIN, zoneAtLocal, type AdventureZone } from '../world/adventure';
+import { ADVENTURE_ALL_MONSTER_HOMES, ADVENTURE_ORIGIN, ADVENTURE_SPACE, zoneAtLocal, type AdventureZone } from '../world/adventure';
+import { CAVE_BOSS_HOME, CAVE_MONSTER_HOMES, CAVE_ORIGIN, CAVE_SPACE, type CaveZone } from '../world/crystalCave';
 import { isCollectibleId, type CollectibleId, type Reward } from './items';
 
-export const MONSTER_KINDS = ['jelly', 'thornbean', 'shroomkin', 'pebblem', 'acornknight', 'mossgiant', 'elderoak'] as const;
+export const MONSTER_KINDS = [
+  'jelly',
+  'thornbean',
+  'shroomkin',
+  'pebblem',
+  'acornknight',
+  'mossgiant',
+  'elderoak',
+  // 업데이트 23-C: 수정 동굴 (id 는 DB 규칙 ^[a-z]{1,20}$ 에 맞게 밑줄 없이)
+  'crystalsnail',
+  'glowbat',
+  'bluegolem',
+  'crystalturtle',
+  'crystalking',
+] as const;
 export type MonsterKind = (typeof MONSTER_KINDS)[number];
 
 /** 서버가 보내는 몬스터 상태 */
@@ -27,7 +42,8 @@ export interface MonsterDef {
   emoji: string;
   /** 모습 설명 (모델을 만들 때 참고) */
   look: string;
-  zones: readonly AdventureZone[];
+  /** 사는 구역 (모험의 숲 또는 수정 동굴) */
+  zones: readonly (AdventureZone | CaveZone)[];
   hp: number;
   /** 공격력 (3-B 에서 데미지로 쓴다) */
   attack: number;
@@ -167,6 +183,88 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
     strong: true,
     boss: true,
   },
+  // ── 업데이트 23-C: 수정 동굴 — 숲보다 훨씬 단단하다 (숲 최고 이끼 거인 380). 철 장비쯤부터 상대할 만하다 ──
+  crystalsnail: {
+    id: 'crystalsnail',
+    name: '수정달팽이',
+    emoji: '🔹',
+    look: '등에 하늘색 수정 껍데기를 진 통통한 달팽이, 더듬이 끝이 반짝',
+    zones: ['entrance'],
+    hp: 260,
+    attack: 14,
+    speed: 1.3,
+    radius: 0.55,
+    coins: [4, 7],
+    drops: [
+      { itemId: 'iron_ore', quantity: 1, chance: 0.4 },
+      { itemId: 'gold_ore', quantity: 1, chance: 0.15 },
+    ],
+  },
+  glowbat: {
+    id: 'glowbat',
+    name: '반딧박쥐',
+    emoji: '🦇',
+    look: '배가 노랗게 빛나는 동글동글 작은 박쥐, 빠르게 파닥파닥',
+    zones: ['entrance', 'crystal'],
+    hp: 200,
+    attack: 18,
+    speed: 2.6,
+    radius: 0.45,
+    coins: [4, 8],
+    drops: [{ itemId: 'gold_ore', quantity: 1, chance: 0.3 }],
+  },
+  bluegolem: {
+    id: 'bluegolem',
+    name: '푸른버섯골렘',
+    emoji: '🍄',
+    look: '푸르게 빛나는 버섯 갓을 쓴 동그란 돌 골렘, 쿵쿵 걷는다',
+    zones: ['crystal', 'depths'],
+    hp: 520,
+    attack: 22,
+    speed: 1.5,
+    radius: 0.8,
+    coins: [8, 14],
+    // 다이아몬드: 문서 예시 3% → 사용자 요청으로 6%
+    drops: [
+      { itemId: 'gold_ore', quantity: 1, chance: 0.45 },
+      { itemId: 'diamond', quantity: 1, chance: 0.06 },
+    ],
+    strong: true,
+  },
+  crystalturtle: {
+    id: 'crystalturtle',
+    name: '수정거북',
+    emoji: '💎',
+    look: '등딱지가 보라·하늘 수정 덩어리인 느릿느릿 거북, 순한 눈',
+    zones: ['depths'],
+    hp: 900,
+    attack: 28,
+    speed: 1.0,
+    radius: 0.9,
+    coins: [12, 20],
+    // 다이아몬드: 문서 예시 8% → 사용자 요청으로 15%
+    drops: [
+      { itemId: 'gold_ore', quantity: 2, chance: 0.4 },
+      { itemId: 'diamond', quantity: 1, chance: 0.15 },
+    ],
+    strong: true,
+  },
+  // ── 업데이트 23-C: 동굴 보스 (data/boss.ts 의 BOSSES.crystalking) ──
+  crystalking: {
+    id: 'crystalking',
+    name: '수정 골렘왕',
+    emoji: '👑',
+    look: '커다란 수정 덩어리 몸에 수정 왕관, 둥근 돌 팔, 반짝이는 하늘색 눈',
+    zones: ['depths'],
+    hp: 4000,
+    attack: 30,
+    speed: 1.4,
+    radius: 1.3,
+    coins: [40, 60],
+    drops: [],
+    strong: true,
+    boss: true,
+  },
 };
 
 export function isMonsterKind(value: unknown): value is MonsterKind {
@@ -201,6 +299,8 @@ export const MONSTER_TICK_MS = 100;
 export interface MonsterSpawn {
   id: string;
   kind: MonsterKind;
+  /** 업데이트 23-C: 사는 공간 (없으면 모험의 숲) */
+  space?: string;
   /** 월드 좌표 (자기 자리) */
   x: number;
   z: number;
@@ -227,6 +327,41 @@ export const MONSTER_SPAWNS: readonly MonsterSpawn[] = ADVENTURE_ALL_MONSTER_HOM
   x: ADVENTURE_ORIGIN.x + h.x,
   z: ADVENTURE_ORIGIN.z + h.z,
 }));
+
+/** 업데이트 23-C: 수정 동굴에만 사는 종류 (보스 포함) */
+export const CAVE_MONSTER_KINDS: readonly MonsterKind[] = ['crystalsnail', 'glowbat', 'bluegolem', 'crystalturtle', 'crystalking'];
+/** 모험의 숲 종류 (업데이트 23-C 이전 일곱 종류) */
+export const FOREST_MONSTER_KINDS: readonly MonsterKind[] = MONSTER_KINDS.filter((k) => !CAVE_MONSTER_KINDS.includes(k));
+
+/** 업데이트 23-C: 수정 동굴 자리마다 나오는 몬스터 (CAVE_MONSTER_HOMES 순서: 입구 5 · 수정 숲 5 · 깊은 곳 4) */
+const CAVE_SPAWN_KINDS: readonly MonsterKind[] = [
+  'crystalsnail', 'crystalsnail', 'crystalsnail', 'glowbat', 'glowbat',
+  'bluegolem', 'glowbat', 'glowbat', 'bluegolem', 'bluegolem',
+  'crystalturtle', 'crystalturtle', 'crystalturtle', 'bluegolem',
+];
+
+/** 업데이트 23-C: 수정 동굴 몬스터 자리 (월드 좌표) */
+export const CAVE_MONSTER_SPAWNS: readonly MonsterSpawn[] = CAVE_MONSTER_HOMES.map((h, i) => ({
+  id: `cave-monster-${i}`,
+  kind: CAVE_SPAWN_KINDS[i]!,
+  space: CAVE_SPACE,
+  x: CAVE_ORIGIN.x + h.x,
+  z: CAVE_ORIGIN.z + h.z,
+}));
+
+/** 업데이트 23-C: 수정 골렘왕 자리 (보스 방) */
+export const CAVE_BOSS_SPAWN: MonsterSpawn = {
+  id: 'boss-crystalking',
+  kind: 'crystalking',
+  space: CAVE_SPACE,
+  x: CAVE_ORIGIN.x + CAVE_BOSS_HOME.x,
+  z: CAVE_ORIGIN.z + CAVE_BOSS_HOME.z,
+};
+
+/** 자리의 공간 (없으면 모험의 숲) */
+export function spawnSpace(spawn: { readonly space?: string }): string {
+  return spawn.space ?? ADVENTURE_SPACE;
+}
 
 /** 구역별로 나오는 몬스터 종류 (자리 목록에서 계산) */
 export function monstersInZone(zone: AdventureZone): MonsterKind[] {

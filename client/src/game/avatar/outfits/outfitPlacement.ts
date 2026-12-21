@@ -3,7 +3,7 @@
  * 좌표는 PrimitiveAnimal 의 머리 묶음(원점 = 머리 공 가운데, 반지름 약 0.46, 정면 +z) /
  * 몸통 묶음(원점 = 몸통 공 가운데, 반지름 0.34) 기준. 종마다 다른 값은 shared 의 OUTFIT_ANCHORS.
  */
-import { OUTFIT_ANCHORS, getOutfit, isSpecies, type OutfitAnchor, type OutfitSlot, type OutfitState } from '@little-forest/shared';
+import { OUTFIT_ANCHORS, OUTFIT_SLOTS, getOutfit, isSpecies, type OutfitAnchor, type OutfitSlot, type OutfitState } from '@little-forest/shared';
 
 export interface PartTransform {
   position: [number, number, number];
@@ -28,6 +28,18 @@ export function glassesTransform(species: string): PartTransform {
   return { position: [0, g.y, g.z], rotationX: 0, scale: 1 };
 }
 
+/** 업데이트 23-A: 날개 자리 (몸통 묶음 기준, 등 가운데) */
+export function backTransform(species: string): PartTransform {
+  const b = outfitAnchor(species).back;
+  return { position: [0, b.y, b.z], rotationX: 0, scale: b.scale };
+}
+
+/** 업데이트 23-A: 꼬리 옷 자리 (몸통 묶음 기준, 엉덩이 뒤 — 종마다 있는 꼬리 옆으로 비켜서) */
+export function tailOutfitPosition(species: string): [number, number, number] {
+  const t = outfitAnchor(species).tail;
+  return [t.x, t.y, t.z];
+}
+
 /** 귀걸이 두 개 자리 (왼쪽, 오른쪽) */
 export function earringPositions(species: string): [number, number, number][] {
   const e = outfitAnchor(species).earring;
@@ -37,7 +49,7 @@ export function earringPositions(species: string): [number, number, number][] {
   ];
 }
 
-/** 이 옷이 머리 묶음에 붙는가 (모자·리본·안경·귀걸이) — 아니면 몸통 묶음 (옷·목도리·나비넥타이) */
+/** 이 옷이 머리 묶음에 붙는가 (모자·리본·안경·귀걸이) — 아니면 몸통 묶음 (옷·목도리·나비넥타이·바지) */
 export function attachesToHead(id: string): boolean {
   const def = getOutfit(id);
   if (!def) return false;
@@ -51,7 +63,7 @@ export function splitOutfit(o: OutfitState | undefined): { head: { slot: OutfitS
   const head: { slot: OutfitSlot; id: string }[] = [];
   const body: { slot: OutfitSlot; id: string }[] = [];
   if (!o) return { head, body };
-  for (const slot of ['hat', 'top', 'acc'] as const) {
+  for (const slot of OUTFIT_SLOTS) {
     const id = o[slot];
     if (!id || getOutfit(id)?.slot !== slot) continue;
     (attachesToHead(id) ? head : body).push({ slot, id });

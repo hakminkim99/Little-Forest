@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ADVENTURE_NAME, ADVENTURE_SPACE, HIDE_NAME, getHouseInterior, resolveMinimapOn } from '@little-forest/shared';
+import { ADVENTURE_NAME, CAVE_NAME, HIDE_NAME, getHouseInterior, resolveMinimapOn, spawnSpace, MONSTER_SPAWNS, BOSS_SPAWN, CAVE_MONSTER_SPAWNS, CAVE_BOSS_SPAWN, type MonsterSpawn } from '@little-forest/shared';
 import { useHideSeekStore } from '../hideseek/hideSeekStore';
 import { showOtherPlayerDots } from '../hideseek/hideSeekModel';
 import { useActivityStore, villagerShown } from '../activity/activityStore';
@@ -34,12 +34,17 @@ const SMALL_SIZE_TOUCH = 100;
 /** 점을 다시 그리는 간격 (ms) — 초당 약 12번 */
 const REDRAW_MS = 80;
 
-/** 몬스터 위치 (업데이트 8-3A): 화면에 그려진 자리. 몬스터는 모두 모험의 숲에 있다 */
+/** 몬스터 id → 사는 공간 (업데이트 23-C: 모험의 숲 또는 수정 동굴) */
+const ALL_SPAWNS: readonly MonsterSpawn[] = [...MONSTER_SPAWNS, BOSS_SPAWN, ...CAVE_MONSTER_SPAWNS, CAVE_BOSS_SPAWN];
+const MONSTER_SPACE = new Map(ALL_SPAWNS.map((s) => [s.id, spawnSpace(s)]));
+
+/** 몬스터 위치 (업데이트 8-3A): 화면에 그려진 자리 */
 export function readMonsterPositions(): MinimapInput['monsters'] {
   const out: { x: number; z: number; space: string }[] = [];
   for (const [id, pos] of monsterShown) {
     const t = monsterTargets.get(id);
-    if (t && t.state !== 'dead') out.push({ x: pos.x, z: pos.z, space: ADVENTURE_SPACE });
+    const space = MONSTER_SPACE.get(id);
+    if (t && t.state !== 'dead' && space) out.push({ x: pos.x, z: pos.z, space });
   }
   return out;
 }
@@ -67,6 +72,7 @@ function frameTitle(frame: MinimapFrame): string {
   if (frame.kind === 'village') return '숲속 마을';
   if (frame.kind === 'mine') return '광산';
   if (frame.kind === 'adventure') return ADVENTURE_NAME;
+  if (frame.kind === 'cave') return CAVE_NAME;
   if (frame.kind === 'hide') return HIDE_NAME;
   return getHouseInterior(frame.space)?.building.name ?? '집 안';
 }
@@ -80,7 +86,7 @@ function drawBackground(frame: MinimapFrame, size: number, dpr: number): HTMLCan
   if (!ctx) return canvas;
   ctx.scale(dpr, dpr);
   const k = size / (frame.half * 2);
-  ctx.fillStyle = frame.kind === 'village' ? BG_COLORS.sea : frame.kind === 'mine' ? '#3a332d' : frame.kind === 'adventure' ? '#3f6b48' : frame.kind === 'hide' ? '#7fb46a' : '#d9c3a0';
+  ctx.fillStyle = frame.kind === 'village' ? BG_COLORS.sea : frame.kind === 'mine' ? '#3a332d' : frame.kind === 'adventure' ? '#3f6b48' : frame.kind === 'cave' ? '#1d2236' : frame.kind === 'hide' ? '#7fb46a' : '#d9c3a0';
   ctx.fillRect(0, 0, size, size);
   const at = (x: number, z: number) => worldToMinimap(frame, x, z, size);
   ctx.lineCap = 'round';

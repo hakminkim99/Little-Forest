@@ -36,6 +36,7 @@ import { BalconyDecoPanel } from './BalconyDecoPanel';
 import { VillageEventBanner, VillageEventPanel } from './VillageEventUi';
 import { VisitGameButton, VisitGameWindow } from '../visitGame/VisitGameUi';
 import { HideSeekBanner, HideSeekLobby, HideSeekOverlay } from './HideSeekUi';
+import { CavePortalDialog } from './CavePortalDialog';
 import { CURRENCY } from '@little-forest/shared';
 import { OutfitPanel } from './OutfitPanel';
 import { GiftPanel, ReceivedGifts } from './GiftPanel';
@@ -178,6 +179,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <ActivityUi />
       {/* 업데이트 20-C: 숨바꼭질 대기 정자 패널 · 화면 가리기 · 결과 */}
       <HideSeekLobby />
+      {/* 업데이트 23-C: 숲 포탈 앞 확인창 */}
+      <CavePortalDialog />
       <VillageEventPanel />
       <VisitGameWindow />
       <HideSeekOverlay />

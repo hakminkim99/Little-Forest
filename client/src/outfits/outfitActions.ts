@@ -22,7 +22,7 @@ export function wearOutfit(outfit: OutfitState): boolean {
   const store = useOutfitStore.getState();
   if (store.busy) return false;
   store.begin();
-  if (!getVillageConnection()?.outfitWear({ hat: outfit.hat, top: outfit.top, acc: outfit.acc })) {
+  if (!getVillageConnection()?.outfitWear({ hat: outfit.hat, top: outfit.top, acc: outfit.acc, bottom: outfit.bottom })) {
     store.abort(OFFLINE);
     return false;
   }

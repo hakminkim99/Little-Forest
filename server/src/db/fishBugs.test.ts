@@ -85,7 +85,8 @@ describe('표 일치 (shared 와 DB)', () => {
     }
     expect(await items('pond_friend')).toEqual(['crucian', 'koi', 'minnow']);
     const order = (await pg.query<{ reward_id: string }>('select reward_id from public.collection_rewards order by sort_order')).rows.map((r) => r.reward_id);
-    expect(order).toEqual([...COLLECTION_REWARDS.map((r) => r.id), 'hide_seek_dreamer']);
+    // 특별 칭호 자리 표시 행: 숨바꼭질 꿈나무(20-C) · 동굴 정복자(23-C)
+    expect(order).toEqual([...COLLECTION_REWARDS.map((r) => r.id), 'hide_seek_dreamer', 'cave_conqueror']);
     const legend = (await pg.query<{ need_count: number }>(`select need_count from public.collection_rewards where reward_id = 'forest_legend'`)).rows[0];
     expect(legend.need_count).toBe(79);
   });

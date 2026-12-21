@@ -8,6 +8,7 @@
  *   서버·DB 가 이 값으로 재료를 확인·차감하고, 클라는 대장간 창에서 보여 주기만 한다.
  */
 import type { CollectibleId } from './items';
+import { enhanceAttackBonus } from './enhance';
 
 export const EQUIPMENT_SLOTS = ['weapon', 'armor'] as const;
 export type EquipmentSlot = (typeof EQUIPMENT_SLOTS)[number];
@@ -18,6 +19,8 @@ export const MAX_EQUIPMENT_TIER = 5;
 export interface Equipment {
   weapon: EquipmentTier;
   armor: EquipmentTier;
+  /** 업데이트 23-D: 다이아 칼 강화 수치 (0~10, 없으면 0) */
+  weaponPlus?: number;
 }
 export const NO_EQUIPMENT: Equipment = { weapon: 0, armor: 0 };
 
@@ -73,11 +76,11 @@ export interface EquipmentStats {
   defense: number;
 }
 
-/** 장비 등급 → 능력치 (전투가 이것만 쓴다) */
-export function combatStats(weaponTier: number, armorTier: number): EquipmentStats {
+/** 장비 등급 → 능력치 (전투가 이것만 쓴다). 23-D: 다이아 칼 강화 수치만큼 공격력이 더해진다 (0 이면 지금과 같다) */
+export function combatStats(weaponTier: number, armorTier: number, weaponPlus = 0): EquipmentStats {
   const w = toEquipmentTier(weaponTier);
   const a = toEquipmentTier(armorTier);
-  return { attack: WEAPON_ATTACK[w], maxHp: BASE_MAX_HP + ARMOR_BONUS_HP[a], maxMp: BASE_MAX_MP, defense: ARMOR_DEFENSE[a] };
+  return { attack: WEAPON_ATTACK[w] + enhanceAttackBonus(w, weaponPlus), maxHp: BASE_MAX_HP + ARMOR_BONUS_HP[a], maxMp: BASE_MAX_MP, defense: ARMOR_DEFENSE[a] };
 }
 
 export interface RecipeCost {

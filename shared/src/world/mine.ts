@@ -201,6 +201,8 @@ export function isAtMineEntrance(x: number, z: number, range = MINE_DOOR_RANGE):
 function spacePlaceName(space: string): string {
   if (isMineSpace(space)) return '광산';
   if (isAdventureSpace(space)) return '모험의 숲';
+  // 업데이트 23-C (crystalCave.ts 와 순환 참조를 피하려고 id 를 그대로 쓴다)
+  if (space === 'cave') return '수정 동굴';
   if (isHideSeekSpace(space)) return '숨바꼭질 숲';
   return '집';
 }

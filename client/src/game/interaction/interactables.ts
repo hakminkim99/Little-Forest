@@ -36,6 +36,9 @@ import {
   adventureGatePoint,
   isAdventureSpace,
   isAtAdventureExit,
+  isAtAdventurePortal,
+  isAtCaveExit,
+  isCaveSpace,
   isAtAdventureGate,
   isAtInteriorDoor,
   nearestGardenPlot,
@@ -86,6 +89,7 @@ import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { getVillageConnection } from '../../net/villageConnection';
 import { useSocialStore } from '../../social/socialStore';
+import { useCavePortalStore } from '../cave/cavePortal';
 import { isSpaceTransitioning, runSpaceTransition } from '../space/spaceTransition';
 import { FURNITURE_PREFIX, STAND_TARGET, furnitureTarget, parseFurnitureTarget, type TakenSeat } from './furnitureTargets';
 import { isFurniturePending, markFurniturePending } from './furniturePending';
@@ -297,6 +301,14 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
   // 모험의 숲(업데이트 8-3A): 출구로 나가기 + 같은 숲 안 친구에게 인사하기 (싸우기는 3-B)
   if (isAdventureSpace(net.selfSpace)) {
     if (isAtAdventureExit(x, z)) return { id: `${DOOR_PREFIX}adventure-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    // 업데이트 23-C: 깊은 숲 포탈 → 확인창 → 수정 동굴
+    if (isAtAdventurePortal(x, z)) return { id: `${DOOR_PREFIX}cave`, actionLabel: '🔮 수정 동굴로', keyboardLabel: 'E 키를 눌러 수정 동굴로' };
+    const friend = nearestFriend(x, z, net.selfSpace, Infinity);
+    return friend?.target ?? nearestPet(x, z, net.selfSpace);
+  }
+  // 수정 동굴(업데이트 23-C): 출구 포탈로 숲에 나가기 + 같은 동굴 안 친구에게 인사하기
+  if (isCaveSpace(net.selfSpace)) {
+    if (isAtCaveExit(x, z)) return { id: `${DOOR_PREFIX}cave-exit`, actionLabel: '숲으로 나가기', keyboardLabel: 'E 키를 눌러 숲으로 나가기' };
     const friend = nearestFriend(x, z, net.selfSpace, Infinity);
     return friend?.target ?? nearestPet(x, z, net.selfSpace);
   }
@@ -638,6 +650,16 @@ function openDoor(what: string): boolean {
   }
   if (what === 'adventure-exit') {
     void runSpaceTransition(() => connection.exitAdventure());
+    return true;
+  }
+  // 업데이트 23-C: 숲 포탈은 확인창부터 (들어가기는 확인창이 보낸다)
+  if (what === 'cave') {
+    useCavePortalStore.getState().setOpen(true);
+    return true;
+  }
+  if (what === 'cave-exit') {
+    playSfx('portal');
+    void runSpaceTransition(() => connection.exitCave());
     return true;
   }
   if (what === 'home') {

@@ -1,6 +1,6 @@
 import { useOutfitStore } from '../outfits/outfitStore';
 import { Component, useEffect, type ReactNode } from 'react';
-import { EMOTES, decideSpaceAction, isAdventureSpace, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
+import { EMOTES, decideSpaceAction, isBattleSpace, resolveMusicSettings, type AvatarAppearance } from '@little-forest/shared';
 import type { MyVillage } from '../api/gameApi';
 import { focusChat } from '../ui/ChatWindow';
 import { sendEmote } from '../ui/EmotePalette';
@@ -89,7 +89,7 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
   // 업데이트 8-3B: 모험의 숲에서 J = 공격, Shift = 회오리 베기 (누르는 순간 한 번, 창이 열려 있으면 tryCombat 이 무시)
   useEffect(() => {
     setCombatKeyHandler((code, info) => {
-      const move = combatKey(code, { inAdventure: isAdventureSpace(useNetworkStore.getState().selfSpace), ...info });
+      const move = combatKey(code, { inAdventure: isBattleSpace(useNetworkStore.getState().selfSpace), ...info });
       if (!move) return false;
       tryCombat(move);
       return true;
@@ -195,7 +195,7 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           interactWithCurrentTarget();
         } else if (/^(Digit|Numpad)[1-7]$/.test(code) && !ui.menuOpen) {
           // 업데이트 8-4: 모험의 숲에서는 1 = 복숭아, 2 = 레몬. 그 밖(그리고 숲의 3~7)은 감정 표현 (😊 버튼과 같은 순서)
-          const digit = digitKeyAction(code, isAdventureSpace(useNetworkStore.getState().selfSpace));
+          const digit = digitKeyAction(code, isBattleSpace(useNetworkStore.getState().selfSpace));
           if (digit && 'eat' in digit) tryEat(digit.eat);
           else if (digit) sendEmote(EMOTES[digit.emote]);
         } else if ((code === 'Enter' || code === 'NumpadEnter') && !ui.menuOpen) {

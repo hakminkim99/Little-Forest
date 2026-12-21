@@ -77,7 +77,7 @@ describe('ConsumableSystem (업데이트 8-4)', () => {
       t.player.space = space;
       await t.sys.use(t.client, t.player, { requestId: rid(), itemId: 'peach' });
       expect(t.last()).toMatchObject({ ok: false, code: 'outside' });
-      expect(t.last().message).toContain('모험의 숲에서');
+      expect(t.last().message).toContain('모험의 숲·수정 동굴에서');
     }
     expect(t.calls).toHaveLength(0);
     expect(t.player.hp).toBe(30);

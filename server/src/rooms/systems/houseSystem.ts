@@ -50,6 +50,14 @@ import {
   HIDE_DOOR_RANGE,
   HIDE_GATE_RANGE,
   isHideSeekSpace,
+  CAVE_EXIT_RANGE,
+  CAVE_SPACE,
+  adventurePortalReturnPose,
+  caveSpawnFor,
+  isAtAdventurePortal,
+  isAtCaveExit,
+  isCaveSpace,
+  ADVENTURE_PORTAL_RANGE,
   type HouseInterior,
   type Pose,
   type Vec2,
@@ -74,6 +82,9 @@ export type HouseResult = { ok: true; space: string } | { ok: false; reason: str
 const RANGE = HOUSE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const MINE_RANGE = MINE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const ADVENTURE_RANGE = ADVENTURE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
+/** 업데이트 23-C: 수정 동굴 포탈·출구 */
+const PORTAL_RANGE = ADVENTURE_PORTAL_RANGE + HOUSE_DOOR_SERVER_SLACK;
+const CAVE_RANGE = CAVE_EXIT_RANGE + HOUSE_DOOR_SERVER_SLACK;
 /** 숨바꼭질 정자 문(업데이트 20-C): 정자 중심에서 이 거리 안이면 들어갈 수 있다 (두리 가까이에서도 — nearDuri) */
 const HIDE_GATE_SERVER_RANGE = HIDE_GATE_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const HIDE_EXIT_RANGE = HIDE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
@@ -250,6 +261,54 @@ export class HouseSystem {
   }
 
   /**
+   * 업데이트 23-C: 모험의 숲 포탈로 수정 동굴에 들어가기. 숲 안 포탈 앞에서만.
+   * 보관한 마을 위치(숲에 들어가기 전)는 그대로 두고 공간만 동굴로 바꿔 둔다 → 동굴에서 저장·기절해도 마을 위치로.
+   */
+  enterCave(body: HouseBody | null | undefined, now: number, airborne: boolean, occupied: readonly Vec2[] = []): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (isCaveSpace(body.space)) return { ok: false, reason: '이미 수정 동굴 안에 있어요.' };
+    if (!isAdventureSpace(body.space)) return { ok: false, reason: '모험의 숲 깊은 곳 포탈에서만 들어갈 수 있어요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (body.furnitureAction) return { ok: false, reason: '먼저 일어나 주세요.' };
+    if (airborne) return { ok: false, reason: '땅에 내려온 뒤에 들어갈 수 있어요.' };
+    if (!isAtAdventurePortal(body.x, body.z, PORTAL_RANGE)) return { ok: false, reason: '포탈에 조금 더 가까이 가 주세요.' };
+
+    const village = this.villagePose(body)!;
+    this.visits.set(body.userId, { space: CAVE_SPACE, pose: village });
+    this.lastSwitchAt.set(body.userId, now);
+    const spawn = caveSpawnFor(occupied);
+    body.space = CAVE_SPACE;
+    body.x = spawn.x;
+    body.z = spawn.z;
+    body.rotY = spawn.rotY;
+    body.moving = false;
+    return { ok: true, space: CAVE_SPACE };
+  }
+
+  /** 업데이트 23-C: 수정 동굴에서 모험의 숲 포탈 앞으로 나가기. 동굴 출구 포탈 앞에서만 */
+  exitCave(body: HouseBody | null | undefined, now: number): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (!isCaveSpace(body.space)) return { ok: false, reason: '수정 동굴 안에 있지 않아요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (!isAtCaveExit(body.x, body.z, CAVE_RANGE)) return { ok: false, reason: '동굴 출구 포탈 앞으로 가 주세요.' };
+
+    const village = this.villagePose(body)!;
+    this.visits.set(body.userId, { space: ADVENTURE_SPACE, pose: village });
+    this.lastSwitchAt.set(body.userId, now);
+    const pose = adventurePortalReturnPose();
+    body.space = ADVENTURE_SPACE;
+    body.x = pose.x;
+    body.z = pose.z;
+    body.rotY = pose.rotY;
+    body.moving = false;
+    return { ok: true, space: ADVENTURE_SPACE };
+  }
+
+  /**
    * 숨바꼭질 숲에 들어가기 (업데이트 20-C). 마을의 정자 문 앞 또는 두리 가까이에서만 (nearDuri: 서버가 잰 값).
    * 마을 위치를 보관하고 숲 대기 정자 안 빈자리로 옮긴다. occupied: 숲 안에 이미 있는 사람들의 위치
    */
@@ -304,7 +363,8 @@ export class HouseSystem {
    * 들어가기 전 마을 위치 보관은 지운다. 숲에 있지 않으면 아무것도 하지 않는다 (false).
    */
   reviveToVillage(body: HouseBody | null | undefined, pose: Pose, now: number): boolean {
-    if (!body || !isAdventureSpace(body.space)) return false;
+    // 업데이트 23-C: 수정 동굴에서 쓰러져도 같은 분수 옆
+    if (!body || !(isAdventureSpace(body.space) || isCaveSpace(body.space))) return false;
     this.visits.delete(body.userId);
     this.lastSwitchAt.set(body.userId, now);
     body.space = VILLAGE_SPACE;
@@ -418,6 +478,8 @@ export class HouseSystem {
     if (isMineSpace(body.space)) return mineExitPose(saved);
     // 모험의 숲 (업데이트 8-3A): 들어가기 전 마을 위치, 안전하지 않으면 아치 앞 (숲 안 좌표는 저장하지 않는다)
     if (isAdventureSpace(body.space)) return adventureExitPose(saved);
+    // 수정 동굴 (업데이트 23-C): 숲에 들어가기 전 마을 위치, 안전하지 않으면 아치 앞 (동굴 안 좌표는 저장하지 않는다)
+    if (isCaveSpace(body.space)) return adventureExitPose(saved);
     // 숨바꼭질 숲 (업데이트 20-C): 들어가기 전 마을 위치, 안전하지 않으면 정자 앞 (숲 안 좌표는 저장하지 않는다)
     if (isHideSeekSpace(body.space)) return hideExitPose(saved);
     const interior = getHouseInterior(body.space);

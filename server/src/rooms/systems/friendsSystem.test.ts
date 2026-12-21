@@ -3,10 +3,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Client } from '@colyseus/core';
-import { EVENT, GIFT_COOLDOWN_MS, type BoardPost } from '@little-forest/shared';
+import { BOARD_TEXT_MAX_LENGTH, EVENT, GIFT_COOLDOWN_MS, GIFT_NOTE_MAX_LENGTH, PROFANITY_REPLACEMENTS, SAFE_NAME, type BoardPost } from '@little-forest/shared';
 import { PlayerState } from '../schema/VillageState';
 import { FriendsSystem, sanitizeBoardText, sanitizeGiftNote } from './friendsSystem';
 import type { BoardResult, FriendsRepo, SendGiftResult } from '../../db/friendsRepo';
+import { KO_PARTS } from '../../safety/profanityWords';
 
 const progress = { currency: 0, inventory: [], collection: [], decorations: [], settings: {}, settingsVersion: 0 } as never;
 
@@ -16,7 +17,7 @@ function makePlayer(userId: string, x: number, z: number, space = ''): PlayerSta
 
 const post = (id: string, text: string): BoardPost => ({ id, userId: 'a', name: '토끼', text, color: 'yellow', createdAt: 1, hearts: [] });
 
-function setup(opts: { gift?: () => SendGiftResult; board?: () => BoardResult } = {}) {
+function setup(opts: { gift?: () => SendGiftResult; board?: () => BoardResult; list?: () => BoardPost[]; random?: () => number } = {}) {
   let now = 10_000;
   const gifts: unknown[][] = [];
   const boardCalls: string[] = [];
@@ -27,7 +28,7 @@ function setup(opts: { gift?: () => SendGiftResult; board?: () => BoardResult } 
     },
     boardList: async () => {
       boardCalls.push('list');
-      return { ok: true, posts: [post('11111111-1111-4111-8111-111111111111', '처음 쪽지')] };
+      return { ok: true, posts: opts.list?.() ?? [post('11111111-1111-4111-8111-111111111111', '처음 쪽지')] };
     },
     boardPost: async (_u: string, _v: string, _r: string, text: string) => {
       boardCalls.push(`post:${text}`);
@@ -55,6 +56,7 @@ function setup(opts: { gift?: () => SendGiftResult; board?: () => BoardResult } 
     villageId: 'v',
     repo,
     now: () => now,
+    random: opts.random,
     player: (sid) => players.get(sid),
     sendProgress: (userId) => progressTo.push(userId),
     sendToUser: (userId, type, payload) => toUser.push({ userId, type, payload }),
@@ -206,5 +208,63 @@ describe('글 다듬기', () => {
     expect(sanitizeGiftNote(undefined)).toEqual({ ok: true, text: '' });
     expect(sanitizeGiftNote('   ')).toEqual({ ok: true, text: '' });
     expect(sanitizeGiftNote('고마워')).toEqual({ ok: true, text: '고마워' });
+  });
+});
+
+// ───────────── 업데이트 23-B: 욕 거르기 ─────────────
+
+/** 거를 말 (목록에서 꺼내 쓴다 — 테스트 파일에 직접 적지 않는다) */
+const BAD = KO_PARTS[0]!;
+const FIRST = PROFANITY_REPLACEMENTS[0];
+
+describe('욕 거르기 (업데이트 23-B)', () => {
+  it('선물 쪽지: 저장하기 전에 숲 낱말로 바꾸고, 받는 사람 카드도 바뀐 글', async () => {
+    const t = setup({ random: () => 0 });
+    await t.sys.sendGift(t.client, t.a, { requestId: rid(), targetSessionId: 'sb', itemId: 'peach', quantity: 1, note: `아 ${BAD} 맛있어` });
+    expect(t.gifts[0]![6]).toBe(`아 ${FIRST} 맛있어`);
+    expect(t.toUser[0]!.payload.note).toBe(`아 ${FIRST} 맛있어`);
+  });
+
+  it('선물 쪽지: 바꾼 뒤에도 길이 제한 안', async () => {
+    const t = setup({ random: () => 0.999 });
+    const note = `${'가'.repeat(GIFT_NOTE_MAX_LENGTH - 1 - Array.from(BAD).length)} ${BAD}`;
+    await t.sys.sendGift(t.client, t.a, { requestId: rid(), targetSessionId: 'sb', itemId: 'peach', quantity: 1, note });
+    expect(Array.from(t.gifts[0]![6] as string).length).toBeLessThanOrEqual(GIFT_NOTE_MAX_LENGTH);
+    expect(t.gifts[0]![6]).not.toContain(BAD);
+  });
+
+  it('게시판: 저장하기 전에 바꾸고, 평범한 글은 그대로', async () => {
+    const t = setup({ random: () => 0 });
+    await t.sys.post(t.client, t.a, { requestId: rid(), text: `${BAD} 오늘 날씨 좋다`, color: 'yellow' });
+    expect(t.boardCalls).toContain(`post:${FIRST} 오늘 날씨 좋다`);
+    t.tick(10_000);
+    await t.sys.post(t.client, t.a, { requestId: rid(), text: '오늘 날씨 좋다', color: 'yellow' });
+    expect(t.boardCalls).toContain('post:오늘 날씨 좋다');
+  });
+
+  it('이미 저장된 예전 글·글쓴이 이름도 보낼 때 거르고, 다시 보내도 같은 글', async () => {
+    let r = 0;
+    const old = [{ ...post('33333333-3333-4333-8333-333333333333', `예전 ${BAD} 글`), name: `${BAD}왕` }, post('44444444-4444-4444-8444-444444444444', '평범한 글')];
+    const t = setup({
+      random: () => (r++ % PROFANITY_REPLACEMENTS.length) / PROFANITY_REPLACEMENTS.length,
+      list: () => old,
+      board: () => ({ ok: true, posts: old }),
+    });
+    const c1 = { sessionId: 'sa', sent: [] as any[], send(type: string, p: unknown) { this.sent.push({ type, p }); } };
+    const c2 = { sessionId: 'sb', sent: [] as any[], send(type: string, p: unknown) { this.sent.push({ type, p }); } };
+    await t.sys.sendState(c1 as unknown as Client, 'a');
+    await t.sys.sendState(c2 as unknown as Client, 'b');
+    const p1 = c1.sent[0].p.posts as BoardPost[];
+    const p2 = c2.sent[0].p.posts as BoardPost[];
+    expect(p1[0]!.text).not.toContain(BAD);
+    expect(PROFANITY_REPLACEMENTS.some((w) => p1[0]!.text === `예전 ${w} 글`)).toBe(true);
+    expect(p1[0]!.name).toBe(SAFE_NAME);
+    expect(p1[1]!.text).toBe('평범한 글');
+    expect(p2).toEqual(p1);
+    expect(Array.from(p1[0]!.text).length).toBeLessThanOrEqual(BOARD_TEXT_MAX_LENGTH);
+    // DB 에서 같은 목록이 다시 와도 (쓰기 뒤) 예전 글은 같은 낱말 그대로
+    await t.sys.post(t.client, t.a, { requestId: rid(), text: '새 글', color: 'yellow' });
+    const again = t.broadcasts.filter((b) => b.type === EVENT.BOARD_STATE).at(-1)!.payload.posts as BoardPost[];
+    expect(again[0]!.text).toBe(p1[0]!.text);
   });
 });

@@ -62,7 +62,7 @@ export const EAT_COOLDOWN_MS = 1000;
 /** 먹는 동작(PlayerState.action = 'eat')이 보이는 시간 */
 export const EAT_ACTION_MS = 900;
 
-export const EAT_OUTSIDE_MESSAGE = '과일과 요리는 모험의 숲에서 먹을 수 있어요.';
+export const EAT_OUTSIDE_MESSAGE = '과일과 요리는 모험의 숲·수정 동굴에서 먹을 수 있어요.';
 export const EAT_FAINTED_MESSAGE = '어질어질… 깨어난 뒤에 먹어요. 💫';
 export const EAT_SEATED_MESSAGE = '앉거나 누운 채로는 먹을 수 없어요.';
 export const EAT_COOLDOWN_MESSAGE = '천천히 꼭꼭 씹어 먹어요. 😋';

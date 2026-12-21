@@ -24,6 +24,7 @@ import { isCircleBlocked, type Collider } from './colliders';
 import { BUILDINGS, doorstep, type Building } from './layout';
 import { MINE, isMineSpace } from './mine';
 import { ADVENTURE, isAdventureSpace } from './adventure';
+import { CAVE, isCaveSpace } from './crystalCave';
 import { HIDE_FIELD_DEF, isHideSeekSpace } from './hideSeek';
 import { BALCONY, balconyBounds } from './balcony';
 
@@ -437,6 +438,8 @@ export function movementOptionsFor(space: string): MovementOptions {
   if (isMineSpace(space)) return { colliders: MINE.colliders, bounds: MINE.bounds };
   // 업데이트 8-3A: 모험의 숲 (울타리 + 나무·바위 + 숲 범위)
   if (isAdventureSpace(space)) return { colliders: ADVENTURE.colliders, bounds: ADVENTURE.bounds };
+  // 업데이트 23-C: 수정 동굴 (바위벽 + 수정 기둥·바위 + 동굴 범위)
+  if (isCaveSpace(space)) return { colliders: CAVE.colliders, bounds: CAVE.bounds };
   // 업데이트 20-C: 숨바꼭질 숲 (울타리 + 나무·숨는 자리 + 숲 범위)
   if (isHideSeekSpace(space)) return { colliders: HIDE_FIELD_DEF.colliders, bounds: HIDE_FIELD_DEF.bounds };
   const interior = getHouseInterior(space);

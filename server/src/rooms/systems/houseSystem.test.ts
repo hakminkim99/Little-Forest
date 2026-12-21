@@ -13,6 +13,10 @@ import {
   isCircleBlocked,
   isVillagePosition,
   localToWorld,
+  adventureDoorstep,
+  adventurePortalPoint,
+  adventurePortalReturnPose,
+  CAVE,
 } from '@little-forest/shared';
 import { HouseSystem, freeVillagePose, type HouseBody } from './houseSystem';
 
@@ -270,6 +274,48 @@ describe('개인 집 손님 (4-7단계)', () => {
       expect(plain).toMatchObject({ x: P.x, z: P.z, space: '' });
     } finally {
       releaseDynamicInterior(h.id, 'test');
+    }
+  });
+});
+
+describe('업데이트 23-C: 수정 동굴 드나들기 (HouseSystem)', () => {
+  it('숲 포탈 → 동굴 → 숲 포탈 앞. 그동안 저장할 위치는 늘 숲에 들어가기 전 마을 자리, 동굴에서 쓰러져도 분수로 보낼 수 있다', () => {
+    const houses = new HouseSystem(0);
+    const gate = adventureDoorstep(0.6);
+    const body: HouseBody = { userId: 'u1', connected: true, space: '', action: '', x: gate.x, z: gate.z, rotY: 0.3, moving: false };
+    expect(houses.enterAdventure(body, T0, false).ok).toBe(true);
+    // 숲 입구에서는 동굴로 못 간다
+    expect(houses.enterCave(body, T0 + 1, false)).toMatchObject({ ok: false });
+    const p = adventurePortalPoint();
+    body.x = p.x;
+    body.z = p.z;
+    expect(houses.enterCave(body, T0 + 2, true)).toMatchObject({ ok: false }); // 점프 중
+    expect(houses.enterCave(body, T0 + 3, false)).toEqual({ ok: true, space: 'cave' });
+    expect(body).toMatchObject({ space: 'cave', x: CAVE.spawn.x, z: CAVE.spawn.z });
+    expect(houses.villagePose(body)).toEqual({ x: gate.x, z: gate.z, rotY: 0.3 });
+    // 동굴 출구가 아니면 못 나간다
+    expect(houses.exitCave(body, T0 + 4)).toMatchObject({ ok: false });
+    body.x = CAVE.exit.x;
+    body.z = CAVE.exit.z;
+    expect(houses.exitCave(body, T0 + 5)).toEqual({ ok: true, space: 'adventure' });
+    const back = adventurePortalReturnPose();
+    expect(body).toMatchObject({ space: 'adventure', x: back.x, z: back.z });
+    expect(houses.villagePose(body)).toEqual({ x: gate.x, z: gate.z, rotY: 0.3 });
+    // 다시 동굴 → 쓰러짐 → 마을로
+    body.x = p.x;
+    body.z = p.z;
+    expect(houses.enterCave(body, T0 + 6, false).ok).toBe(true);
+    expect(houses.reviveToVillage(body, { x: 1, z: 2, rotY: 0 }, T0 + 7)).toBe(true);
+    expect(body).toMatchObject({ space: '', x: 1, z: 2 });
+  });
+
+  it('마을·광산에서는 동굴에 들어갈 수 없다', () => {
+    const houses = new HouseSystem(0);
+    const p = adventurePortalPoint();
+    for (const space of ['', 'mine']) {
+      const body: HouseBody = { userId: 'u2', connected: true, space, action: '', x: p.x, z: p.z, rotY: 0, moving: false };
+      expect(houses.enterCave(body, T0, false)).toMatchObject({ ok: false });
+      expect(body.space).toBe(space);
     }
   });
 });

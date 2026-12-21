@@ -10,6 +10,9 @@
  * 마을 게시판
  *  - 쪽지 목록은 방 메모리에 들고 있다가 (처음 한 번 DB 에서 읽음) 바뀌면 마을 모두에게 다시 보낸다.
  *  - 붙이기·떼기·하트는 DB 함수가 구성원·주인·하루 개수를 확인한다. 글은 서버가 먼저 다듬는다.
+ *
+ * 업데이트 23-B: 선물 쪽지·게시판 글은 저장하기 전에 욕을 숲 낱말로 바꾼다. 이미 저장된 예전 글·글쓴이 이름도
+ * 보낼 때 한 번 더 거른다 (DB 는 고치지 않는다. 같은 글은 늘 같은 결과가 되게 방 메모리에 기억한다).
  */
 import type { Client } from '@colyseus/core';
 import {
@@ -35,12 +38,15 @@ import {
   type PlayerProgress,
 } from '@little-forest/shared';
 import type { BoardResult, FriendsRepo } from '../../db/friendsRepo';
+import { filterProfanity, safeCharacterName } from '../../safety/profanity';
 import type { PlayerState } from '../schema/VillageState';
 
 export interface FriendsHost {
   villageId: string;
   repo: FriendsRepo;
   now(): number;
+  /** 욕을 바꿀 숲 낱말 고르기 (테스트용, 기본 Math.random) */
+  random?: () => number;
   player(sessionId: string): PlayerState | undefined;
   sendProgress(userId: string, progress: PlayerProgress): void;
   sendToUser(userId: string, type: string, payload: unknown): void;
@@ -114,6 +120,8 @@ export class FriendsSystem {
   /** 방 메모리의 쪽지 목록 (null = 아직 읽지 않음) */
   private posts: BoardPost[] | null = null;
   private loading: Promise<BoardPost[] | null> | null = null;
+  /** 23-B: 쪽지 id → 거른 글 (원문이 같으면 다시 거르지 않아 읽을 때마다 바뀌지 않는다) */
+  private cleaned = new Map<string, { raw: string; text: string }>();
 
   constructor(private host: FriendsHost) {}
 
@@ -128,8 +136,9 @@ export class FriendsSystem {
     if (!Number.isInteger(msg.quantity) || msg.quantity < 1 || msg.quantity > GIFT_MAX_QUANTITY) {
       return fail('bad_quantity', `한 번에 1~${GIFT_MAX_QUANTITY}개까지 줄 수 있어요.`);
     }
-    const note = sanitizeGiftNote(msg.note);
-    if (!note.ok) return fail('bad_note', note.reason);
+    const checked = sanitizeGiftNote(msg.note);
+    if (!checked.ok) return fail('bad_note', checked.reason);
+    const note = { text: this.filter(checked.text, GIFT_NOTE_MAX_LENGTH) };
 
     const to = host.player(msg.targetSessionId);
     if (!to || msg.targetSessionId === client.sessionId || !to.connected || to.space !== from.space) {
@@ -189,8 +198,8 @@ export class FriendsSystem {
     this.loading ??= this.host.repo
       .boardList(userId, this.host.villageId)
       .then((r) => {
-        if (r.ok) this.posts = r.posts;
-        return r.ok ? r.posts : null;
+        if (r.ok) this.posts = this.clean(r.posts);
+        return r.ok ? this.posts : null;
       })
       .catch((e) => {
         console.error(`[village ${this.host.villageId}] 게시판 불러오기 실패:`, e);
@@ -208,9 +217,28 @@ export class FriendsSystem {
     if (posts) client.send(EVENT.BOARD_STATE, { posts } satisfies BoardStateEvent);
   }
 
-  private publish(posts: BoardPost[]) {
+  private publish(raw: BoardPost[]) {
+    const posts = this.clean(raw);
     this.posts = posts;
     this.host.broadcast(EVENT.BOARD_STATE, { posts } satisfies BoardStateEvent);
+  }
+
+  /** 23-B: 사람이 쓴 글의 욕을 숲 낱말로 (바꾼 뒤에도 길이 제한 안) */
+  private filter(text: string, max: number): string {
+    return filterProfanity(text, { random: this.host.random, maxLength: max }).text;
+  }
+
+  /** 23-B: 보내기 전에 예전 글·글쓴이 이름을 거른다 */
+  private clean(posts: BoardPost[]): BoardPost[] {
+    const keep = new Map<string, { raw: string; text: string }>();
+    const out = posts.map((p) => {
+      const memo = this.cleaned.get(p.id);
+      const text = memo && memo.raw === p.text ? memo.text : this.filter(p.text, BOARD_TEXT_MAX_LENGTH);
+      keep.set(p.id, { raw: p.text, text });
+      return { ...p, text, name: safeCharacterName(p.name) };
+    });
+    this.cleaned = keep;
+    return out;
   }
 
   /** 쓰기 공통: 한 사람씩, 너무 빠른 연타는 거절 */
@@ -252,10 +280,11 @@ export class FriendsSystem {
   async post(client: Client, player: PlayerState, msg: { requestId: string; text: string; color: string }): Promise<void> {
     const fail = (code: string, message: string) =>
       client.send(EVENT.BOARD_RESULT, { ok: false, action: 'post', requestId: msg.requestId, code, message } satisfies BoardResultEvent);
-    const text = sanitizeBoardText(msg.text);
-    if (!text.ok) return fail('bad_text', text.reason);
+    const checked = sanitizeBoardText(msg.text);
+    if (!checked.ok) return fail('bad_text', checked.reason);
     if (!isBoardColor(msg.color)) return fail('bad_color', '쪽지 색을 골라 주세요.');
-    await this.write(client, player, 'post', msg.requestId, () => this.host.repo.boardPost(player.userId, this.host.villageId, msg.requestId, text.text, msg.color), () => '📌 게시판에 쪽지를 붙였어요!');
+    const text = this.filter(checked.text, BOARD_TEXT_MAX_LENGTH);
+    await this.write(client, player, 'post', msg.requestId, () => this.host.repo.boardPost(player.userId, this.host.villageId, msg.requestId, text, msg.color), () => '📌 게시판에 쪽지를 붙였어요!');
   }
 
   async remove(client: Client, player: PlayerState, postId: string): Promise<void> {

@@ -6,7 +6,8 @@ import { openDailyPanel } from '../quest/questActions';
 import { useNetworkStore } from '../net/networkStore';
 import { useProgressStore } from '../progress/progressStore';
 import { useGear } from '../game/combat/combatStore';
-import { craftEquipment } from '../smith/smithActions';
+import { craftEquipment, enhanceSword } from '../smith/smithActions';
+import { enhanceCard } from '../smith/enhanceModel';
 import { smithyCard } from '../smith/smithModel';
 import { useSmithStore } from '../smith/smithStore';
 
@@ -36,7 +37,11 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
   const have = (id: string) => inventory?.find((i) => i.itemId === id)?.quantity ?? 0;
   const tier = tab === 'weapon' ? gear.weapon : gear.armor;
   const card = smithyCard(tab, tier, have);
-  const disabled = !online || !!pending || inventory === null;
+  const enhancing = useSmithStore((s) => s.enhancing);
+  const flash = useSmithStore((s) => s.enhanceFlash);
+  const disabled = !online || !!pending || !!enhancing || inventory === null;
+  // 업데이트 23-D: 다이아 칼이면 칼 탭에 "✨ 강화" 구역
+  const enhance = tab === 'weapon' ? enhanceCard(gear, have) : null;
 
   return (
     <div className="menu-backdrop" onClick={onClose}>
@@ -83,11 +88,56 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
           </span>
           <div className="bag-row-main">
             <span className="smithy-label">지금</span>
-            <span className="bag-name">{card.name}</span>
-            <span className="bag-qty">{card.statsText}</span>
+            <span className="bag-name">{enhance ? enhance.name : card.name}</span>
+            <span className="bag-qty">{enhance ? `공격력 ${enhance.attack}` : card.statsText}</span>
           </div>
           {sparkle?.slot === tab && <Sparkles />}
         </div>
+
+        {enhance && (
+          <div className={`smithy-next smithy-enhance${flash ? (flash.success ? ' win' : ' lose') : ''}${enhancing ? ' busy' : ''}`} key={flash?.at ?? 'enhance'}>
+            <div className="smithy-next-head">
+              <span className="smithy-icon small enhance-icon" aria-hidden>
+                ✨
+              </span>
+              <span className="bag-name">강화 · 지금 +{enhance.plus}</span>
+            </div>
+            {enhance.next ? (
+              <>
+                <ul className="smithy-stats">
+                  <li>
+                    {enhance.next.name} · 공격력 {enhance.attack} → <b>{enhance.next.attack}</b>
+                  </li>
+                </ul>
+                <ul className="smithy-costs" aria-label="강화에 필요한 것">
+                  {enhance.next.costs.map((c) => (
+                    <li key={c.itemId} className={`smithy-cost${c.enough ? ' ok' : ' short'}`}>
+                      <span aria-hidden>{c.emoji}</span> {c.name}
+                      <span className="smithy-cost-count">
+                        {inventory === null ? '?' : c.have} / {c.quantity}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="smithy-odds" role="note">
+                  성공 확률 <b>{enhance.next.successPct}%</b> · {enhance.next.warning}
+                </p>
+                <button
+                  type="button"
+                  className="small-button shop-action smithy-action enhance-action"
+                  disabled={disabled || !enhance.next.canEnhance}
+                  onClick={() => enhanceSword()}
+                >
+                  {enhancing ? '땅… 땅… 땅…' : enhance.next.canEnhance ? `✨ +${enhance.next.toPlus} 강화하기` : '🔒 강화하기'}
+                </button>
+                {!enhance.next.canEnhance && <p className="smithy-short">{SMITH_SHORT_MESSAGE}</p>}
+              </>
+            ) : (
+              <p className="smithy-max">✨ 마검이 되었어요! 더 강해질 수 없어요.</p>
+            )}
+            {flash?.success && <Sparkles />}
+          </div>
+        )}
 
         {card.next ? (
           <div className="smithy-next">
@@ -129,12 +179,12 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
             </button>
             {!card.next.canCraft && <p className="smithy-short">{SMITH_SHORT_MESSAGE}</p>}
           </div>
-        ) : (
+        ) : enhance ? null : (
           <div className="smithy-next smithy-max">{SMITH_MAX_MESSAGE}</div>
         )}
 
         <p className={`shop-notice${notice ? (notice.ok ? ' ok' : ' error') : ''}`} aria-live="polite">
-          {pending ? '뚝딱이 망치질하는 중이에요… 🔨' : (notice?.text ?? HINT)}
+          {pending || enhancing ? '뚝딱이 망치질하는 중이에요… 🔨' : (notice?.text ?? HINT)}
         </p>
       </div>
     </div>

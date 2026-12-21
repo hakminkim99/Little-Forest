@@ -8,7 +8,7 @@
  */
 import { POND, RIVER } from '@little-forest/shared';
 
-export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare' | 'bugCatch';
+export type Sfx = 'pickup' | 'splash' | 'bite' | 'water' | 'talk' | 'plant' | 'cast' | 'chop' | 'treeFall' | 'coinToss' | 'coinPlop' | 'pickHit' | 'rockBreak' | 'munch' | 'levelUp' | 'dig' | 'treasure' | 'ball' | 'hideTick' | 'hideDing' | 'hideFanfare' | 'bugCatch' | 'portal' | 'enhanceHammer' | 'enhanceSuccess' | 'enhanceFail' | 'magicSword';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -271,6 +271,32 @@ export function playSfx(kind: Sfx): void {
       tone(659, 665, t + 0.12, 0.14, 0.07, 'triangle');
       tone(784, 790, t + 0.24, 0.14, 0.07, 'triangle');
       tone(1047, 1060, t + 0.36, 0.4, 0.08, 'triangle');
+      break;
+    // 업데이트 23-C: 포탈로 슝 (위로 올라가는 반짝 소리)
+    case 'portal':
+      tone(440, 1320, t, 0.45, 0.06, 'sine');
+      tone(660, 1760, t + 0.08, 0.4, 0.04, 'triangle');
+      break;
+    // 업데이트 23-D: 칼 강화
+    case 'enhanceHammer': // 땅! (망치가 모루에)
+      tone(1900, 1300, t, 0.1, 0.07, 'triangle');
+      burst(t, 0.06, 3600, 0.09);
+      break;
+    case 'enhanceSuccess': // 띠링~
+      tone(988, 1000, t, 0.12, 0.07, 'triangle');
+      tone(1319, 1330, t + 0.1, 0.14, 0.07, 'triangle');
+      tone(1976, 2000, t + 0.22, 0.35, 0.05, 'sine');
+      break;
+    case 'enhanceFail': // 퐁… (가볍게, 무섭지 않게)
+      tone(520, 300, t, 0.22, 0.07, 'sine');
+      break;
+    case 'magicSword': // 마검 탄생 팡파르 + 반짝
+      tone(523, 530, t, 0.14, 0.07, 'triangle');
+      tone(659, 665, t + 0.12, 0.14, 0.07, 'triangle');
+      tone(784, 790, t + 0.24, 0.14, 0.07, 'triangle');
+      tone(1047, 1060, t + 0.36, 0.5, 0.08, 'triangle');
+      tone(2093, 2140, t + 0.5, 0.5, 0.04, 'sine');
+      tone(2637, 2700, t + 0.62, 0.45, 0.03, 'sine');
       break;
     case 'talk': // 뾰로롱
       tone(660 + Math.random() * 120, 760, t, 0.07, 0.05, 'sine');

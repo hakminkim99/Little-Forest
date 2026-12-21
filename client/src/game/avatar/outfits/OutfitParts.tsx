@@ -1,8 +1,9 @@
 import { getOutfit, type OutfitState } from '@little-forest/shared';
 import { BodyAccessory, HeadAccessory } from './Accessories';
+import { Bottom } from './Bottoms';
 import { Hat } from './Hats';
 import { Top } from './Tops';
-import { hatTransform, splitOutfit } from './outfitPlacement';
+import { hatTransform, splitOutfit, tailOutfitPosition } from './outfitPlacement';
 
 /**
  * 업데이트 22-A: 옷을 캐릭터 묶음 안에 붙인다 (머리 묶음 / 몸통 묶음).
@@ -29,14 +30,22 @@ export function HeadOutfit({ outfit, species }: { outfit?: OutfitState; species:
   );
 }
 
-export function BodyOutfit({ outfit }: { outfit?: OutfitState }) {
+export function BodyOutfit({ outfit, species = 'rabbit' }: { outfit?: OutfitState; species?: string }) {
   const parts = splitOutfit(outfit).body;
   if (parts.length === 0) return null;
   return (
     <group>
       {parts.map(({ slot, id }) => {
         const def = getOutfit(id)!;
-        return slot === 'top' ? <Top key={slot} def={def} /> : <BodyAccessory key={slot} def={def} />;
+        if (slot === 'top') return <Top key={slot} def={def} species={species} />;
+        if (slot === 'bottom') {
+          return (
+            <group key={slot} position={tailOutfitPosition(species)}>
+              <Bottom def={def} />
+            </group>
+          );
+        }
+        return <BodyAccessory key={slot} def={def} />;
       })}
     </group>
   );

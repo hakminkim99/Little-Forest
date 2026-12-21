@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useProgressStore } from '../progress/progressStore';
-import { CHAT_MAX_LENGTH, CHAT_MIN_INTERVAL_MS, SPECIES_INFO, chatLength, giftLabel, isSpecies, withJosa, sanitizeChatText, type SocialEvent } from '@little-forest/shared';
+import { CHAT_MAX_LENGTH, CHAT_MIN_INTERVAL_MS, SPECIES_INFO, chatLength, giftLabel, isSpecies, magicSwordNotice, withJosa, sanitizeChatText, type SocialEvent } from '@little-forest/shared';
 import { useNetworkStore } from '../net/networkStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { isVisibleLine, useSocialStore } from '../social/socialStore';
@@ -223,6 +223,9 @@ function ChatLine({ event }: { event: SocialEvent }) {
     const to = event.targetSessionId === selfSessionId ? '나' : `${event.targetName ?? '친구'} 님`;
     const what = event.itemId ? withJosa(giftLabel(event.itemId, event.quantity ?? 1), '을/를') : '선물을';
     text = `🎁 ${mine ? '내가' : `${event.name} 님이`} ${to}에게 ${what} 선물했어요`;
+  } else if (event.kind === 'magicsword') {
+    // 업데이트 23-D: 마검 탄생
+    text = magicSwordNotice(event.name);
   }
   return <li className="chat-line system">{text}</li>;
 }

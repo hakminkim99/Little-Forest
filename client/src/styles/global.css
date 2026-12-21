@@ -4104,6 +4104,55 @@ div.quest-tracker {
   color: #c08a1e;
   border-style: solid;
 }
+/* 업데이트 23-D: 다이아 칼 강화 구역 */
+.smithy-enhance {
+  position: relative;
+  border-color: #b9a6ff;
+  background: linear-gradient(180deg, #f6f2ff 0%, #fffaf3 100%);
+}
+.smithy-enhance .enhance-icon {
+  background: linear-gradient(135deg, #8fdcf2, #b49bff);
+}
+.smithy-enhance.busy .enhance-icon {
+  animation: enhance-hammer 0.45s ease-in-out infinite;
+}
+.smithy-enhance.win {
+  animation: smithy-pop 0.6s ease-out;
+}
+.smithy-enhance.lose {
+  animation: enhance-wobble 0.5s ease-out;
+}
+.smithy-odds {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fff3d6;
+  color: #8a5a12;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+}
+.smithy-odds b {
+  color: #c0392b;
+  font-size: 1rem;
+}
+.enhance-action {
+  background: linear-gradient(135deg, #8f7bff, #5fb8ff);
+  color: #fff;
+}
+@keyframes enhance-hammer {
+  50% {
+    transform: rotate(-18deg) scale(1.1);
+  }
+}
+@keyframes enhance-wobble {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
 .smithy-sparkles {
   position: absolute;
   right: 14px;
@@ -5659,6 +5708,22 @@ div.quest-tracker {
 .outfit-owned {
   color: var(--brown-soft);
 }
+/* 업데이트 23-A: 크리스마스 같은 기간 한정 옷 */
+.outfit-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fde3e1;
+  color: #b8323a;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.outfit-row.off-sale {
+  opacity: 0.6;
+}
+.outfit-off-sale {
+  font-size: 0.8rem;
+}
 .outfit-notice {
   margin: 8px 0 0;
   font-size: 0.9rem;
@@ -5682,4 +5747,34 @@ div.quest-tracker {
 .bag-outfit-button {
   align-self: flex-start;
   margin: 4px 0;
+}
+
+/* 업데이트 23-C: 수정 동굴 포탈 확인창 */
+.cave-portal {
+  position: fixed;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  width: min(92vw, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 31;
+  border-color: #c8b8ff;
+}
+.cave-portal-title {
+  font-weight: 700;
+}
+.cave-portal-warning,
+.cave-portal-advice {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.cave-portal-advice {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+.cave-portal-actions {
+  display: flex;
+  gap: 8px;
 }

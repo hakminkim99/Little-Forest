@@ -12,7 +12,7 @@ import {
   eatBlockedReason,
   isBuffItemId,
   getCollectible,
-  isAdventureSpace,
+  isBattleSpace,
   withJosa,
   type CombatMove,
   type UsableItemId,
@@ -36,7 +36,7 @@ export const COOLDOWN_MS: Record<CombatMove, number> = { attack: BASIC_ATTACK.co
 /** 지금 싸울 수 있는 상황인지 (모험의 숲 안, 창·대화가 닫혀 있음, 기절 아님) */
 export function canFightNow(): boolean {
   const net = useNetworkStore.getState();
-  if (!isAdventureSpace(net.selfSpace) || net.status === 'replaced') return false;
+  if (!isBattleSpace(net.selfSpace) || net.status === 'replaced') return false;
   const ui = useUiStore.getState();
   if (ui.menuOpen || ui.adminOpen || ui.bagOpen || ui.shopOpen || ui.smithOpen || ui.cookOpen || ui.questJournalOpen || ui.minimapOpen || ui.guestPanelOpen) return false;
   if (useActivityStore.getState().dialogue || useQuestStore.getState().panel) return false;
@@ -96,7 +96,7 @@ function eatToast(text: string, now: number) {
  */
 export function tryEat(itemId: UsableItemId, { fromBag = false, now = performance.now() }: { fromBag?: boolean; now?: number } = {}): boolean {
   const net = useNetworkStore.getState();
-  if (!isAdventureSpace(net.selfSpace)) {
+  if (!isBattleSpace(net.selfSpace)) {
     eatToast(EAT_OUTSIDE_MESSAGE, now);
     return false;
   }

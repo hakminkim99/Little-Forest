@@ -5,6 +5,7 @@ import { useOutfitStore } from '../outfits/outfitStore';
 import { buyOutfit } from '../outfits/outfitActions';
 import { outfitShopRows, previewOutfit } from '../outfits/outfitModel';
 import { OutfitPreview } from './OutfitPreview';
+import { serverNow } from '../game/environment/gameClock';
 
 /**
  * 업데이트 22-A: 포근이 상점 "👒 옷" 탭.
@@ -19,7 +20,8 @@ export function OutfitShopTab({ disabled }: { disabled: boolean }) {
   const owned = useOutfitStore((s) => s.owned);
   const busy = useOutfitStore((s) => s.busy);
   const notice = useOutfitStore((s) => s.notice);
-  const rows = outfitShopRows(slot, owned, currency);
+  // 판매 기간은 서버 시각(한국 날짜)으로 보여 준다. 실제 확인은 서버·DB 가 다시 한다
+  const rows = outfitShopRows(slot, owned, currency, serverNow());
 
   return (
     <div className="outfit-shop">
@@ -33,18 +35,21 @@ export function OutfitShopTab({ disabled }: { disabled: boolean }) {
       </div>
       <ul className="shop-rows">
         {rows.map(({ def, status, label }) => (
-          <li key={def.id} className={`bag-row shop-row outfit-row${tryId === def.id ? ' trying' : ''}`}>
+          <li key={def.id} className={`bag-row shop-row outfit-row${tryId === def.id ? ' trying' : ''}${status === 'offSale' ? ' off-sale' : ''}`}>
             <button type="button" className="outfit-try" onClick={() => setTryId(tryId === def.id ? null : def.id)} aria-pressed={tryId === def.id}>
               <span className="bag-emoji" aria-hidden>
                 {def.emoji}
               </span>
               <span className="bag-row-main">
-                <span className="bag-name">{def.name}</span>
+                <span className="bag-name">
+                  {def.name}
+                  {def.group && status !== 'offSale' && <span className="outfit-badge">🎄 {def.group}</span>}
+                </span>
                 <span className="bag-qty">{tryId === def.id ? '입혀 보는 중' : '눌러서 입혀 보기'}</span>
               </span>
             </button>
-            {status === 'free' || status === 'owned' ? (
-              <span className="shop-price outfit-owned">{label}</span>
+            {status === 'free' || status === 'owned' || status === 'offSale' ? (
+              <span className={`shop-price outfit-owned${status === 'offSale' ? ' outfit-off-sale' : ''}`}>{label}</span>
             ) : (
               <>
                 <span className="shop-price">

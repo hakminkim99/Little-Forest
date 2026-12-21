@@ -32,5 +32,8 @@ describe('대장간 카드 (업데이트 8-3C)', () => {
   it('가방 장비 구역: 칼·갑옷 이름과 합친 능력치', () => {
     expect(equipmentSummary({ weapon: 3, armor: 1 })).toEqual({ weapon: '철 칼', armor: '나무 갑옷', attack: 14, maxHp: 120, defense: 1 });
     expect(equipmentSummary({ weapon: 0, armor: 0 })).toEqual({ weapon: '맨손', armor: '갑옷 없음', attack: 2, maxHp: 100, defense: 0 });
+    // 업데이트 23-D: 강화 수치
+    expect(equipmentSummary({ weapon: 5, armor: 0, weaponPlus: 7 })).toMatchObject({ weapon: '다이아몬드 칼 +7', attack: 42 });
+    expect(equipmentSummary({ weapon: 5, armor: 0, weaponPlus: 10 })).toMatchObject({ weapon: '마검 별가름', attack: 54 });
   });
 });

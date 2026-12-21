@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { palette } from '../theme/palette';
-import { POPUP_SECONDS, SLAM_FADE_MS, popups, removeExpiredPopups, removeExpiredSlams, slams, type Popup, type PopupKind } from './combatFx';
+import { POPUP_SECONDS, SLAM_FADE_MS, SLAM_MAX, popups, removeExpiredPopups, removeExpiredSlams, slams, type Popup, type PopupKind } from './combatFx';
 
 /**
  * 업데이트 8-3B: 전투 숫자 팝업 (몬스터에게 준 데미지, 내가 받은 데미지, 🪙 +n, "퐁!" 연기).
@@ -125,7 +125,8 @@ function draw(kind: PopupKind, text: string): THREE.CanvasTexture {
   return texture;
 }
 
-const SLAM_POOL = 2;
+/** 업데이트 23-C: 수정 비(원 여러 개)도 보이게 (combatFx 의 SLAM_MAX 와 같게) */
+const SLAM_POOL = SLAM_MAX;
 
 /**
  * 업데이트 17: 보스 땅 쿵 경고 — 바닥에 빨간 원이 windup 동안 안에서부터 차오르고, 쿵! 순간 번쩍 사라진다.

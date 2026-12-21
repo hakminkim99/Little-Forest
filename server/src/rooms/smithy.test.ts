@@ -12,6 +12,8 @@ import {
   ROOM_NAME,
   SMITH_ID,
   type SmithResultEvent,
+  type EnhanceResultEvent,
+  type SocialEvent,
   type SmithStateEvent,
   type ActivityResultEvent,
   type CombatHitEvent,
@@ -155,7 +157,7 @@ describe('뚝딱의 대장간 (업데이트 8-3C)', () => {
     placeBySmith(a);
     a.room.send(MESSAGE.SMITH_OPEN, {});
     await until(() => a.smithState.length > 1);
-    expect(a.smithState[1]).toEqual({ ok: true, equipment: { weapon: 0, armor: 0 } });
+    expect(a.smithState[1]).toEqual({ ok: true, equipment: { weapon: 0, armor: 0, weaponPlus: 0 } });
     await a.room.leave();
   });
 
@@ -207,6 +209,72 @@ describe('뚝딱의 대장간 (업데이트 8-3C)', () => {
     serverPlayer(a).space = 'adventure';
     expect(await craft(a, 'weapon', 1)).toMatchObject({ ok: false, code: 'not_allowed' });
     serverPlayer(a).space = '';
+    await a.room.leave();
+  });
+});
+
+describe('다이아 칼 강화 (업데이트 23-D)', () => {
+  it('서버가 굴려 강화하고, 다른 사람 화면에도 수치가 보이고, +10 이 되면 마을에 한 번 알린다', async () => {
+    const ma = await newMember('강화왕');
+    await give(ma.userId, 'diamond', 30);
+    await give(ma.userId, 'silver_coin', 500);
+    await pg.query('insert into public.player_equipment (user_id, weapon_tier, armor_tier, weapon_plus) values ($1, 5, 0, 0)', [ma.userId]);
+    const a = await join(ma);
+    const b = await join(await newMember('구경꾼'));
+    const results: EnhanceResultEvent[] = [];
+    const social: SocialEvent[] = [];
+    a.room.onMessage(EVENT.ENHANCE_RESULT, (e: EnhanceResultEvent) => results.push(e));
+    b.room.onMessage(EVENT.SOCIAL, (e: SocialEvent) => social.push(e));
+    const host = (serverRoom(a) as unknown as { smith: { host: { random: () => number } } }).smith.host;
+    const enhance = async (extra: Record<string, unknown> = {}) => {
+      const n = results.length;
+      a.room.send(MESSAGE.SWORD_ENHANCE, { requestId: crypto.randomUUID(), ...extra });
+      await until(() => results.length > n);
+      return results[results.length - 1];
+    };
+
+    // 멀면 거절
+    expect(await enhance()).toMatchObject({ ok: false, code: 'not_allowed' });
+    placeBySmith(a);
+    // 클라가 결과·수치를 보내도 무시 — 서버 굴림(성공)대로
+    host.random = () => 0;
+    expect(await enhance({ success: false, fromPlus: 9, toPlus: 10 })).toMatchObject({ ok: true, success: true, fromPlus: 0, toPlus: 1 });
+    await until(() => seen(b, a)?.weaponPlus === 1);
+    // 연타는 쿨다운
+    expect(await enhance()).toMatchObject({ ok: false, code: 'cooldown' });
+    await sleep(1600);
+    // 실패 (+1 에서는 그대로)
+    host.random = () => 0.99;
+    expect(await enhance()).toMatchObject({ ok: true, success: false, fromPlus: 1, toPlus: 1 });
+
+    // +9 에서 성공 → 마검, 마을 알림 한 번
+    await pg.query('update public.player_equipment set weapon_plus = 9 where user_id = $1', [ma.userId]);
+    serverPlayer(a).weaponPlus = 9;
+    await sleep(1600);
+    host.random = () => 0;
+    expect(await enhance()).toMatchObject({ ok: true, success: true, toPlus: 10, magicSword: true });
+    await until(() => social.some((e) => e.kind === 'magicsword'));
+    await until(() => seen(b, a)?.weaponPlus === 10);
+    await sleep(1600);
+    expect(await enhance()).toMatchObject({ ok: false, code: 'max_plus' });
+    expect(social.filter((e) => e.kind === 'magicsword')).toHaveLength(1);
+    // 재료: 💎 30 - 1 - 2 - 10 = 17
+    const left = await pg.query<{ q: number }>("select quantity as q from public.inventory_items where user_id = $1 and item_id = 'diamond'", [ma.userId]);
+    expect(left.rows[0].q).toBe(17);
+    await a.room.leave();
+    await b.room.leave();
+  });
+
+  it('다이아 칼이 아니면 강화할 수 없다', async () => {
+    const m = await newMember('금칼');
+    await pg.query('insert into public.player_equipment (user_id, weapon_tier, armor_tier) values ($1, 4, 0)', [m.userId]);
+    const a = await join(m);
+    const results: EnhanceResultEvent[] = [];
+    a.room.onMessage(EVENT.ENHANCE_RESULT, (e: EnhanceResultEvent) => results.push(e));
+    placeBySmith(a);
+    a.room.send(MESSAGE.SWORD_ENHANCE, { requestId: crypto.randomUUID() });
+    await until(() => results.length > 0);
+    expect(results[0]).toMatchObject({ ok: false, code: 'not_diamond' });
     await a.room.leave();
   });
 });

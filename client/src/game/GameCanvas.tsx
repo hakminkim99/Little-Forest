@@ -6,6 +6,7 @@ import { Clouds, Moon, SkyDome, Stars } from './environment/Sky';
 import { DayNightDriver } from './environment/DayNightDriver';
 import { HOUSE_STYLES, World } from './world/World';
 import { HouseInterior, INTERIOR_BACKDROP } from './world/interior/HouseInterior';
+import { roomMaskFor, showsBalconyView } from './world/interior/balconyViewModel';
 import { HomeEditPreview } from './homeEdit/HomeEditPreview';
 import { useHiddenFurnitureId } from './homeEdit/homeEditStore';
 import { PlacedDecorations } from './world/props/PlacedDecorations';
@@ -28,6 +29,7 @@ import { HomeGate } from './world/places/HomeGate';
 import { MineCave } from './world/mine/MineCave';
 import { MineEntrance } from './world/mine/MineEntrance';
 import { AdventureForest } from './world/adventure/AdventureForest';
+import { CrystalCave } from './world/cave/CrystalCave';
 import { AdventureGate } from './world/adventure/AdventureGate';
 import { HidePavilion } from './world/places/HidePavilion';
 import { HideSeekForest } from './world/hideseek/HideSeekForest';
@@ -51,7 +53,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const showColliders = useUiStore((s) => s.showColliders);
   // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
-  const { interior, indoors, mine, adventure, hide } = useCurrentInterior();
+  const { interior, indoors, mine, adventure, hide, cave } = useCurrentInterior();
+  const scenic = showsBalconyView(interior);
   const editingId = useHiddenFurnitureId();
   // 업데이트 16: 빛 번짐은 화질 효과 세기가 가장 높을 때만
   const fx = useQualityStore((s) => s.fx);
@@ -71,17 +74,21 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       gl={{ antialias: start.antialias, toneMapping: THREE.NeutralToneMapping }}
       onCreated={({ gl }) => gl.setClearColor(palette.skyHorizon)}
     >
-      {indoors ? (
-        <color attach="background" args={[mine ? palette.mineHole : adventure ? palette.advSky : hide ? palette.hide.sky : INTERIOR_BACKDROP]} />
+      {/* 업데이트 23-A: 발코니 집은 바깥처럼 하늘색 배경(DayNightDriver 의 clearColor) + 안개 */}
+      {indoors && !scenic ? (
+        <color attach="background" args={[mine ? palette.mineHole : adventure ? palette.advSky : cave ? palette.cave.sky : hide ? palette.hide.sky : INTERIOR_BACKDROP]} />
       ) : (
         <fog attach="fog" args={[palette.fog, 70, 170]} />
       )}
-      <group visible={!indoors}>
+      {/* 하늘 (반지름 300 의 공이라 집 안 자리에서도 그대로 둘러싼다) — 마을과 발코니 집에서 */}
+      <group visible={!indoors || scenic}>
         <SkyDome />
         {/* 업데이트 7-A: 밤하늘 (낮에는 숨어 있음) */}
         <Stars />
         <Moon />
         <Clouds />
+      </group>
+      <group visible={!indoors}>
         <World />
         <HomeGate />
         <MineEntrance />
@@ -97,7 +104,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
         <EventDecor />
       </group>
       {/* 업데이트 10: 비·눈 (마을·모험의 숲에서만, 숲의 시계로 정한 날씨) */}
-      <Weather />
+      <Weather roomMask={scenic && interior ? roomMaskFor(interior.origin) : null} />
       {/* 업데이트 7-A: 아침·낮·밤 (조명·하늘·안개·밤 불빛을 시간대에 맞춤) */}
       <DayNightDriver />
       {!indoors && <Lighting />}
@@ -118,11 +125,13 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       {/* 업데이트 20-C: 숨바꼭질 숲 (숲 안에 있을 때만) + 두리가 술래일 때의 두리 */}
       {hide && <HideSeekForest />}
       {hide && <ForestDuri />}
-      {adventure && <Monsters />}
+      {/* 업데이트 23-C: 수정 동굴 (동굴 안에 있을 때만) */}
+      {cave && <CrystalCave />}
+      {(adventure || cave) && <Monsters />}
       {/* 업데이트 22-C: 마을 곤충 (마을에 있을 때만 — 서버도 마을 공간 사람에게만 보낸다) */}
       {!indoors && <Bugs />}
       {/* 업데이트 8-3B: 데미지 숫자·🪙·"퐁!" 팝업 */}
-      {adventure && <CombatEffects />}
+      {(adventure || cave) && <CombatEffects />}
       {/* 개인 집 4-4단계: 꾸미기 미리 보기 (내 집 안에서 편집 중일 때만) */}
       {interior && isHomeSpace(interior.id) && <HomeEditPreview interior={interior} />}
       {/* 순서 중요: 캐릭터가 먼저 움직이고 카메라가 같은 프레임에 따라간다 */}

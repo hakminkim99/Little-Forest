@@ -8,6 +8,7 @@ import {
   type Equipment,
   type EquipmentSlot,
   type EquipmentTier,
+  weaponPlusName,
 } from '@little-forest/shared';
 
 /**
@@ -86,6 +87,8 @@ export function smithyCard(slot: EquipmentSlot, tier: EquipmentTier, have: (item
 
 /** 가방 '장비' 구역: 지금 칼·갑옷과 합친 능력치 */
 export function equipmentSummary(gear: Equipment): { weapon: string; armor: string; attack: number; maxHp: number; defense: number } {
-  const s = combatStats(gear.weapon, gear.armor);
-  return { weapon: equipmentName('weapon', gear.weapon), armor: equipmentName('armor', gear.armor), attack: s.attack, maxHp: s.maxHp, defense: s.defense };
+  // 업데이트 23-D: 강화 수치 (다이아 칼 +7, 마검)
+  const plus = gear.weaponPlus ?? 0;
+  const s = combatStats(gear.weapon, gear.armor, plus);
+  return { weapon: weaponPlusName(equipmentName('weapon', gear.weapon), gear.weapon, plus), armor: equipmentName('armor', gear.armor), attack: s.attack, maxHp: s.maxHp, defense: s.defense };
 }

@@ -51,7 +51,7 @@ describe('SmithSystem (업데이트 8-3C)', () => {
     const { smith, client, player, sent } = setup();
     player.weaponTier = 2;
     smith.open(client, player);
-    expect(sent.at(-1)).toEqual({ type: EVENT.SMITH_STATE, payload: { ok: true, equipment: { weapon: 2, armor: 0 } } });
+    expect(sent.at(-1)).toEqual({ type: EVENT.SMITH_STATE, payload: { ok: true, equipment: { weapon: 2, armor: 0, weaponPlus: 0 } } });
     player.x += 5;
     smith.open(client, player);
     expect(sent.at(-1)!.payload).toMatchObject({ ok: false });
@@ -99,5 +99,88 @@ describe('SmithSystem (업데이트 8-3C)', () => {
     release();
     await first;
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('SmithSystem 칼 강화 (업데이트 23-D)', () => {
+  function enhanceSetup(random: number, dbResult?: (from: number, success: boolean) => unknown) {
+    const calls: { from: number; success: boolean }[] = [];
+    let t = 10_000;
+    const announced: string[] = [];
+    const applied: Equipment[] = [];
+    const repo = {
+      enhance: async (_u: string, _v: string, _r: string, from: number, success: boolean) => {
+        calls.push({ from, success });
+        if (dbResult) return dbResult(from, success);
+        const to = success ? from + 1 : from <= 1 ? from : from - 1;
+        return { ok: true, success, fromPlus: from, toPlus: to, equipment: { weapon: 5, armor: 0, weaponPlus: to }, progress: { currency: 0, inventory: [] } };
+      },
+    } as unknown as SmithRepo;
+    const smith = new SmithSystem({
+      villageId: 'v',
+      repo,
+      villagerPosition: (id) => (id === SMITH_ID ? SMITH_AT : null),
+      sendProgress: () => undefined,
+      applyEquipment: (_u, eq) => applied.push(eq),
+      random: () => random,
+      now: () => t,
+      announceMagicSword: (sid) => announced.push(sid),
+    });
+    const sent: { type: string; payload: any }[] = [];
+    const client = { sessionId: 's', send: (type: string, payload: unknown) => sent.push({ type, payload }) } as unknown as Client;
+    const player = new PlayerState({ userId: 'u', name: 'x', species: 'rabbit', colorId: 'snow', x: SMITH_AT.x + 1, z: SMITH_AT.z, rotY: 0, moving: false, emote: '', lastInputSeq: 0, connected: true, action: '', jumpSeq: 0, space: '' });
+    player.weaponTier = 5;
+    const last = () => sent.filter((s) => s.type === EVENT.ENHANCE_RESULT).at(-1)!.payload;
+    return { smith, client, player, calls, announced, applied, last, tick: (ms: number) => (t += ms) };
+  }
+
+  it('서버가 지금 수치로 굴린다: 성공 → +1, 실패 → 한 단계 아래', async () => {
+    const s = enhanceSetup(0);
+    s.player.weaponPlus = 4;
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    expect(s.calls).toEqual([{ from: 4, success: true }]);
+    expect(s.last()).toMatchObject({ ok: true, success: true, toPlus: 5 });
+    const f = enhanceSetup(0.99);
+    f.player.weaponPlus = 4;
+    await f.smith.enhance(f.client, f.player, { requestId: rid() });
+    expect(f.last()).toMatchObject({ ok: true, success: false, toPlus: 3 });
+    expect(f.last().message).toContain('흠… 다음엔 될 거다.');
+  });
+
+  it('다이아 칼이 아니거나 +10 이면 DB 에 가지 않는다, 연타는 쿨다운', async () => {
+    const s = enhanceSetup(0);
+    s.player.weaponTier = 4;
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    expect(s.last()).toMatchObject({ ok: false, code: 'not_diamond' });
+    s.player.weaponTier = 5;
+    s.player.weaponPlus = 10;
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    expect(s.last()).toMatchObject({ ok: false, code: 'max_plus' });
+    s.player.weaponPlus = 0;
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    expect(s.last()).toMatchObject({ ok: false, code: 'cooldown' });
+    s.tick(1500);
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    expect(s.calls).toHaveLength(2);
+  });
+
+  it('+10 이 되면 한 번만 알리고, 같은 요청 되풀이(duplicate)는 알리지 않는다', async () => {
+    const s = enhanceSetup(0);
+    s.player.weaponPlus = 9;
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    expect(s.last()).toMatchObject({ ok: true, magicSword: true });
+    expect(s.announced).toEqual(['s']);
+    const d = enhanceSetup(0, () => ({ ok: true, duplicate: true, success: true, fromPlus: 9, toPlus: 10, equipment: { weapon: 5, armor: 0, weaponPlus: 10 }, progress: { currency: 0, inventory: [] } }));
+    d.player.weaponPlus = 9;
+    await d.smith.enhance(d.client, d.player, { requestId: rid() });
+    expect(d.announced).toEqual([]);
+  });
+
+  it('재료가 모자라면 DB 답대로 거절하고 장비는 그대로', async () => {
+    const s = enhanceSetup(0, () => ({ ok: false, code: 'not_enough_items' }));
+    await s.smith.enhance(s.client, s.player, { requestId: rid() });
+    expect(s.last()).toMatchObject({ ok: false, code: 'not_enough_items' });
+    expect(s.applied).toEqual([]);
   });
 });
