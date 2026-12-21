@@ -51,10 +51,10 @@ export const CrystalCave = memo(function CrystalCave() {
   );
 });
 
-/** 어두운 푸른 안개 + 약한 빛 (수정은 스스로 빛나는 재질이라 빛이 적어도 보인다) */
+/** 어두운 푸른 안개 + 약한 빛 (사용자 요청으로 살짝 밝게: 빛 약 30% ↑, 안개 조금 옅게) (수정은 스스로 빛나는 재질이라 빛이 적어도 보인다) */
 function CaveLighting() {
   const scene = useThree((s) => s.scene);
-  const fog = useMemo(() => new THREE.FogExp2(palette.cave.fog, 0.028), []);
+  const fog = useMemo(() => new THREE.FogExp2(palette.cave.fog, 0.022), []);
   useLayoutEffect(() => {
     scene.fog = fog;
     return () => {
@@ -63,9 +63,9 @@ function CaveLighting() {
   }, [scene, fog]);
   return (
     <>
-      <hemisphereLight args={['#9fb8ff', '#2a2440', 0.9]} />
-      <directionalLight position={[6, 20, 10]} intensity={0.55} color="#b9c8ff" />
-      <ambientLight intensity={0.35} color="#8090c0" />
+      <hemisphereLight args={['#9fb8ff', '#2a2440', 1.15]} />
+      <directionalLight position={[6, 20, 10]} intensity={0.75} color="#b9c8ff" />
+      <ambientLight intensity={0.5} color="#8090c0" />
     </>
   );
 }

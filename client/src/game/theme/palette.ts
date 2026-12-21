@@ -71,8 +71,8 @@ export const palette = {
   hide: { ground: '#b4e08f', ground2: '#a3d482', path: '#e2cf9f', sky: '#dff2e4', fog: '#eaf6df', roof: '#e59a7c', hay: '#e9c96d', hayDark: '#c9a64d', crate: '#c99d74', rock: '#b8b0a6', log: '#b78860', hollow: '#8d6a4c', lobbyFloor: '#e7d6aa' },
   // 업데이트 23-C: 수정 동굴 (어둡지만 수정이 빛난다) · 포탈
   cave: {
-    sky: '#141a2e',
-    fog: '#1d2540',
+    sky: '#1b2340',
+    fog: '#273050',
     floor: '#2f3550',
     floorDeep: '#262b45',
     path: '#454b6a',
