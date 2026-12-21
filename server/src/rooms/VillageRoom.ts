@@ -43,6 +43,7 @@ import {
   type Equipment,
   type EquipmentTier,
   type SmithResultEvent,
+  type EnhanceResultEvent,
   type UseItemResultEvent,
   type SmithStateEvent,
   type CookResultEvent,
@@ -279,6 +280,7 @@ const HideStartSchema = z.object({ solo: z.boolean().optional() });
 const HideSpotSchema = z.object({ spotId: z.string().min(1).max(60) });
 const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
 // 업데이트 8-3C: 장비 만들기 (지금 등급 + 1 인지·재료는 시스템·DB 가 확인)
+const SwordEnhanceSchema = z.object({ requestId: z.string().uuid() });
 const SmithCraftSchema = z.object({ requestId: z.string().uuid(), slot: z.enum(['weapon', 'armor']), toTier: z.number().int().min(1).max(5) });
 /** 내 개인 집 요청 사이 최소 간격 (같은 사용자) */
 const HOME_REQUEST_COOLDOWN_MS = 2000;
@@ -608,6 +610,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.SMITH_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 장비를 만들 수 없어요.' } satisfies SmithResultEvent);
       }
       void this.smith.craft(client, player, { requestId: msg.requestId, slot: msg.slot, toTier: msg.toTier as EquipmentTier }).catch((e) => console.error('[smithCraft]', e));
+    }),
+    // ── 업데이트 23-D: 다이아 칼 강화 (요청 id 만 읽는다 — 수치·결과·확률은 서버가 정한다) ──
+    [MESSAGE.SWORD_ENHANCE]: validate(SwordEnhanceSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.smith) {
+        return client.send(EVENT.ENHANCE_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 강화할 수 없어요.' } satisfies EnhanceResultEvent);
+      }
+      void this.smith.enhance(client, player, { requestId: msg.requestId }).catch((e) => console.error('[swordEnhance]', e));
     }),
     // ── 업데이트 8-4: 포근이 잡화점 (은색 동전) · 복숭아·레몬 먹기 ──
     [MESSAGE.COIN_SHOP_BUY]: validate(CoinShopBuySchema, (client: Client, msg) => {
@@ -1139,9 +1150,12 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         repo: VillageRoom.smithRepo,
         villagerPosition: (id) => this.villagers.position(id),
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        random: () => Math.random(),
+        // 업데이트 23-D: 마검 탄생 — 같은 마을 모두에게 (이름표 이름은 입장 때 거른 값)
+        announceMagicSword: (sessionId, player) => this.publish({ kind: 'magicsword', ...this.who(sessionId, player) }),
         applyEquipment: (userId, eq) => {
           this.state.players.forEach((p) => {
-            if (p.userId === userId) this.combat.applyEquipment(p, eq.weapon, eq.armor);
+            if (p.userId === userId) this.combat.applyEquipment(p, eq.weapon, eq.armor, eq.weaponPlus ?? 0);
           });
         },
       });
@@ -1410,6 +1424,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     });
     player.weaponTier = equipment.weapon;
     player.armorTier = equipment.armor;
+    player.weaponPlus = equipment.weapon === 5 ? (equipment.weaponPlus ?? 0) : 0;
     // 넘겨받았으면 그 캐릭터가 입던 옷이 최신일 수 있지만, DB 가 기준이라 같은 값이다
     player.hat = dress.outfit.hat;
     player.top = dress.outfit.top;

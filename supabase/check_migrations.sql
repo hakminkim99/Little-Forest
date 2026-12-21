@@ -108,6 +108,8 @@ from (values
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_outfit_wear4')),
     (37, '20270113000000_crystal_cave.sql', '함수 lf_boss_reward2 · lf_monster_reward2 (수정 동굴 보상·동굴 정복자 칭호)',
      exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_boss_reward2')
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_monster_reward2'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_monster_reward2')),
+    (38, '20270114000000_sword_enhance.sql', '함수 lf_sword_enhance (다이아 칼 강화 · 마검)',
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_sword_enhance'))
 ) as t(n, migration, what, ok)
 order by t.n;

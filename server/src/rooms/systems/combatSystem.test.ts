@@ -263,6 +263,18 @@ describe('장비가 전투에 반영된다 (업데이트 8-3C)', () => {
     expect(map.get(jelly.id)!.hp).toBe(MONSTERS.jelly.hp - 9);
   });
 
+  it('업데이트 23-D: 다이아 칼 강화 수치만큼 데미지가 오르고, 다이아 칼이 아니면 수치는 0', () => {
+    const { add, combat, sent } = setup();
+    const a = add('a', ...facing(jelly.x, jelly.z));
+    combat.applyEquipment(a.p, 5, 0, 7);
+    expect(a.p.weaponPlus).toBe(7);
+    combat.use(a.client, a.p, 'attack');
+    const hit = sent.find((s) => s.type === EVENT.COMBAT_HIT)?.payload as { targets: { damage: number }[] } | undefined;
+    expect(hit?.targets[0].damage).toBe(28 + 14);
+    combat.applyEquipment(a.p, 4, 0, 7);
+    expect(a.p.weaponPlus).toBe(0);
+  });
+
   it('갑옷 방어력만큼 받는 데미지가 줄고(최소 1), 최대 HP 가 늘어난다', () => {
     const { add, combat } = setup();
     const a = add('a', ...facing(jelly.x, jelly.z));

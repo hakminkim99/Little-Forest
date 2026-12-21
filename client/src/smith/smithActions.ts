@@ -1,4 +1,5 @@
-import { SMITH_ID, type EquipmentSlot, type EquipmentTier } from '@little-forest/shared';
+import { SMITH_ID, type EnhanceResultEvent, type EquipmentSlot, type EquipmentTier } from '@little-forest/shared';
+import { playSfx } from '../sound/soundscape';
 import { getVillageConnection } from '../net/villageConnection';
 import { useUiStore } from '../store/uiStore';
 import { newRequestId } from '../shop/shopActions';
@@ -48,4 +49,43 @@ export function craftEquipment(slot: EquipmentSlot, toTier: EquipmentTier): bool
     return false;
   }
   return true;
+}
+
+/** 업데이트 23-D: 망치질 연출 (땅·땅·땅) 시간. 서버 답이 먼저 와도 이만큼은 두근두근 기다린다 */
+export const ENHANCE_SUSPENSE_MS = 1500;
+const HAMMER_BEATS = [0, 450, 900];
+let hammerTimers: ReturnType<typeof setTimeout>[] = [];
+
+/** 다이아 칼 강화 보내기 (요청 id 만). 앞 요청이 끝나기 전에는 보내지 않는다 */
+export function enhanceSword(): boolean {
+  const smith = useSmithStore.getState();
+  if (smith.status !== 'open' || smith.pending || smith.enhancing) return false;
+  const requestId = newRequestId();
+  smith.beginEnhance(requestId, performance.now());
+  if (!getVillageConnection()?.swordEnhance({ requestId })) {
+    useSmithStore.setState({ enhancing: null, notice: { ok: false, text: '마을 서버에 연결되어 있지 않아요. 다시 연결되면 시도해 주세요.' } });
+    return false;
+  }
+  hammerTimers.forEach(clearTimeout);
+  hammerTimers = HAMMER_BEATS.map((ms) => setTimeout(() => playSfx('enhanceHammer'), ms));
+  return true;
+}
+
+/** 서버 답: 망치질이 끝난 뒤 결과를 보여 준다 (실패 답은 바로) */
+export function receiveEnhanceResult(e: EnhanceResultEvent): void {
+  const p = useSmithStore.getState().enhancing;
+  if (!p || p.requestId !== e.requestId) return;
+  const show = () => {
+    if (!useSmithStore.getState().finishEnhance(e)) return;
+    if (e.ok) playSfx(e.magicSword ? 'magicSword' : e.success ? 'enhanceSuccess' : 'enhanceFail');
+  };
+  if (!e.ok) {
+    hammerTimers.forEach(clearTimeout);
+    hammerTimers = [];
+    show();
+    return;
+  }
+  const wait = Math.max(0, ENHANCE_SUSPENSE_MS - (performance.now() - p.startedAt));
+  if (wait === 0) show();
+  else setTimeout(show, wait);
 }

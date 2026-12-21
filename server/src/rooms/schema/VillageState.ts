@@ -71,6 +71,11 @@ export const PlayerState = schema(
     weaponTier: t.uint8().default(0),
     armorTier: t.uint8().default(0),
     /**
+     * 업데이트 23-D: 다이아 칼 강화 수치 (0~10, 10 = 마검). 서버만 바꾼다 (입장할 때 DB, 강화할 때).
+     * 다른 사람 화면에도 칼 빛·마검 모양이 보인다. 공격력은 combatStatsFor(weaponTier, armorTier, weaponPlus).
+     */
+    weaponPlus: t.uint8().default(0),
+    /**
      * 업데이트 10: 이름표 위의 칭호 (도감 보상 id, '' = 없음). 서버만 바꾼다
      * (입장할 때 DB 의 player_progress.active_title, 보상을 받거나 칭호를 바꿀 때). 모두에게 보인다.
      */

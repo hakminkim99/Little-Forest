@@ -7,6 +7,7 @@ import { PLAYER_RADIUS } from '../constants';
 import { isCircleBlocked } from '../world/colliders';
 import { FOUNTAIN, WISH } from './wish';
 import { combatStats } from './equipment';
+import { MAGIC_SWORD_WHIRL_SCALE, isMagicSword } from './enhance';
 
 /** 플레이어 기본 능력치 (맨손·갑옷 없음). 3-C 부터 장비 능력치는 equipment.ts 의 combatStats */
 export const PLAYER_BASE = { maxHp: 100, maxMp: 40, attack: 2, defense: 0 } as const;
@@ -19,8 +20,8 @@ export interface CombatStats {
 }
 
 /** 지금 능력치 = 장비 등급으로 계산 (업데이트 8-3C). 등급 0·0 이면 PLAYER_BASE 와 같다 */
-export function combatStatsFor(weaponTier = 0, armorTier = 0): CombatStats {
-  return combatStats(weaponTier, armorTier);
+export function combatStatsFor(weaponTier = 0, armorTier = 0, weaponPlus = 0): CombatStats {
+  return combatStats(weaponTier, armorTier, weaponPlus);
 }
 
 /** 기본 공격: 앞쪽 부채꼴 안 가장 가까운 몬스터 하나 */
@@ -29,6 +30,11 @@ export const BASIC_ATTACK = { arcDeg: 100, range: 1.9, cooldownMs: 600 } as cons
 /** 기술 "회오리 베기": 내 둘레 몬스터 모두 */
 export const WHIRL = { id: 'whirl', name: '회오리 베기', mpCost: 10, radius: 2.6, multiplier: 1.8, cooldownMs: 3000 } as const;
 export const SKILL_IDS = ['whirl'] as const;
+
+/** 23-D: 회오리 베기 범위 — 마검(+10)이면 조금 넓다. 그 밖에는 WHIRL.radius 그대로 */
+export function whirlRadiusFor(weaponTier = 0, weaponPlus = 0): number {
+  return isMagicSword(weaponTier, weaponPlus) ? WHIRL.radius * MAGIC_SWORD_WHIRL_SCALE : WHIRL.radius;
+}
 export type SkillId = (typeof SKILL_IDS)[number];
 export type CombatMove = 'attack' | SkillId;
 
@@ -69,12 +75,12 @@ export interface CombatTarget {
  * - whirl: 몸 가장자리까지 거리 ≤ radius 인 몬스터 모두.
  * hp 가 0 인(사라진) 몬스터는 맞지 않는다.
  */
-export function attackTargets(pose: CombatPose, monsters: readonly CombatTarget[], move: CombatMove): string[] {
+export function attackTargets(pose: CombatPose, monsters: readonly CombatTarget[], move: CombatMove, whirlRadius: number = WHIRL.radius): string[] {
   const live = monsters
     .filter((m) => m.hp > 0)
     .map((m) => ({ m, d: Math.hypot(m.x - pose.x, m.z - pose.z) }))
     .sort((a, b) => a.d - b.d);
-  if (move === 'whirl') return live.filter(({ m, d }) => d - m.radius <= WHIRL.radius).map(({ m }) => m.id);
+  if (move === 'whirl') return live.filter(({ m, d }) => d - m.radius <= whirlRadius).map(({ m }) => m.id);
   const fx = Math.sin(pose.rotY);
   const fz = Math.cos(pose.rotY);
   const halfArc = ((BASIC_ATTACK.arcDeg / 2) * Math.PI) / 180;

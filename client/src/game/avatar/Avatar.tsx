@@ -5,6 +5,14 @@ import { CHOP_SWINGS, JUMP_DURATION_MS, JUMP_HEIGHT, JUMP_LAND_SQUASH_MS, bobber
 import { AVATAR_MODELS, AVATAR_TAG_HEIGHT } from './avatarRegistry';
 import type { AvatarMotionRef, FurniturePose, ModelAppearance } from './types';
 import { NameTag } from './NameTag';
+import { plusBadge } from './swordLook';
+import type { AvatarGear } from './types';
+
+/** 업데이트 23-D: 이름표 옆 칼 강화 표시 ("구름 +7", 마검 "구름 ✨+10") */
+function withPlus(name: string, gear: AvatarGear | undefined): string {
+  const badge = gear ? plusBadge(gear.weapon, gear.plus ?? 0) : '';
+  return badge ? `${name} ${badge}` : name;
+}
 import { EmoteBubble } from './EmoteBubble';
 import { ChatBubble } from './ChatBubble';
 import { useNamesVisible } from '../../photo/photoStore';
@@ -134,7 +142,7 @@ export function Avatar({ appearance, motionRef, showName = true, isLocal = false
         {action === 'throwCoin' && <CoinToss isLocal={isLocal} />}
         {/* 이름표·말풍선: 앉으면 같이 올라가고, 누우면 얼굴 위로 내려온다 (눕지는 않음) */}
         <group ref={tags}>
-          {showName && namesVisible && <NameTag name={appearance.name} height={tagHeight} highlight={isLocal} away={away} title={title} />}
+          {showName && namesVisible && <NameTag name={withPlus(appearance.name, appearance.gear)} height={tagHeight} highlight={isLocal} away={away} title={title} />}
           {chat && <ChatBubble key={chat.id} text={chat.text} until={chat.until} height={tagHeight} />}
           {/* 채팅 말풍선이 떠 있으면 감정 말풍선은 옆으로 비켜 선다 */}
           {emote && <EmoteBubble emote={emote} height={tagHeight} beside={Boolean(chat)} />}

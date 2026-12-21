@@ -73,7 +73,7 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
             </mesh>
             {/* 오른손에 드는 도구 (활동할 때만 보임: 낚싯대·물뿌리개) */}
             {side > 0 && <HeldTools rig={rig} />}
-            {side > 0 && gear?.inHand && <SwordInHand tier={gear.weapon} />}
+            {side > 0 && gear?.inHand && <SwordInHand tier={gear.weapon} plus={gear.plus ?? 0} />}
           </group>
         ))}
         <group ref={(g) => void (rig.tail = g)} position={[0, -0.1, -0.3]}>
@@ -84,7 +84,7 @@ export function PrimitiveAnimal({ appearance, motionRef }: AvatarModelProps) {
         {/* 업데이트 22-A: 옷·목 소품 (갑옷보다 안쪽) */}
         <BodyOutfit outfit={appearance.outfit} species={appearance.species} />
         {gear && <Armor tier={gear.armor} />}
-        {gear && !gear.inHand && <SwordOnBack tier={gear.weapon} />}
+        {gear && !gear.inHand && <SwordOnBack tier={gear.weapon} plus={gear.plus ?? 0} />}
       </group>
 
       {/* 머리 */}

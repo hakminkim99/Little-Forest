@@ -46,6 +46,7 @@ import {
   REGEN,
   WHIRL,
   attackTargets,
+  whirlRadiusFor,
   combatStatsFor,
   damageRoll,
   incomingDamage,
@@ -117,7 +118,7 @@ export class CombatSystem {
 
   /** 새로 들어온 캐릭터: 가득 찬 HP·MP (장비 등급은 이미 넣어 둔 값) */
   initPlayer(player: PlayerState): void {
-    const s = combatStatsFor(player.weaponTier, player.armorTier);
+    const s = combatStatsFor(player.weaponTier, player.armorTier, player.weaponPlus);
     player.maxHp = s.maxHp;
     player.hp = s.maxHp;
     player.maxMp = s.maxMp;
@@ -128,10 +129,12 @@ export class CombatSystem {
    * 업데이트 8-3C: 장비가 바뀜 → 최대 HP 다시 계산. 늘어난 만큼 지금 HP 도 더한다 (기절 중이면 0 그대로).
    * 줄어드는 일은 없지만(업그레이드만 있음) 혹시 줄면 최대치에 맞춘다.
    */
-  applyEquipment(player: PlayerState, weaponTier: number, armorTier: number): void {
+  applyEquipment(player: PlayerState, weaponTier: number, armorTier: number, weaponPlus = 0): void {
     player.weaponTier = weaponTier;
     player.armorTier = armorTier;
-    const s = combatStatsFor(weaponTier, armorTier);
+    // 업데이트 23-D: 강화 수치 (다이아 칼일 때만 의미가 있다)
+    player.weaponPlus = weaponTier === 5 ? Math.max(0, Math.min(10, Math.floor(weaponPlus))) : 0;
+    const s = combatStatsFor(weaponTier, armorTier, player.weaponPlus);
     const gained = s.maxHp - player.maxHp;
     player.maxHp = s.maxHp;
     player.maxMp = s.maxMp;
@@ -170,10 +173,10 @@ export class CombatSystem {
     used[move] = now;
     this.lastUse.set(sessionId, used);
 
-    const stats = combatStatsFor(player.weaponTier, player.armorTier);
+    const stats = combatStatsFor(player.weaponTier, player.armorTier, player.weaponPlus);
     // 업데이트 23-C: 같은 공간의 몬스터만 (숲 몬스터와 동굴 몬스터는 좌표가 멀지만 그래도 확실히)
     const space = player.space;
-    const ids = attackTargets({ x: player.x, z: player.z, rotY: player.rotY }, host.monsters.targets(), move).filter(
+    const ids = attackTargets({ x: player.x, z: player.z, rotY: player.rotY }, host.monsters.targets(), move, whirlRadiusFor(player.weaponTier, player.weaponPlus)).filter(
       (id) => host.monsters.spaceOf(id) === space,
     );
     const multiplier = (move === 'whirl' ? WHIRL.multiplier : 1) * (host.attackMultiplier?.(sessionId) ?? 1);

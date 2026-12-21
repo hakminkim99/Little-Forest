@@ -363,6 +363,12 @@ export const MESSAGE = {
    */
   SMITH_CRAFT: 'smithCraft',
   /**
+   * 업데이트 23-D: 다이아 칼 강화 (SwordEnhanceMessage — 요청 id 만 읽는다).
+   * 지금 수치·비용·확률·성공 여부는 서버가 정하고 굴린다. 결과는 보낸 사람에게만 ENHANCE_RESULT,
+   * 바뀐 가방은 PLAYER_DATA, 수치는 PlayerState.weaponPlus. +10 이 되면 마을 모두에게 SOCIAL 'magicsword'.
+   */
+  SWORD_ENHANCE: 'swordEnhance',
+  /**
    * 업데이트 8-4: 복숭아·레몬 먹기 (UseItemMessage). 모험의 숲 안에서만.
    * 회복량·쿨다운·가득 찼는지는 서버가 확인하고, 1개 차감은 DB(lf_use_consumable)가 요청 id 로 한 번만.
    * 결과는 보낸 사람에게만 USE_ITEM_RESULT, 바뀐 가방은 PLAYER_DATA, HP·MP 는 PlayerState.
@@ -915,6 +921,8 @@ export const EVENT = {
   SMITH_STATE: 'smithState',
   /** 업데이트 8-3C: 만들기 결과 (SmithResultEvent) — 보낸 사람에게만 */
   SMITH_RESULT: 'smithResult',
+  /** 업데이트 23-D: 칼 강화 결과 (EnhanceResultEvent) — 보낸 사람에게만 */
+  ENHANCE_RESULT: 'enhanceResult',
   /** 업데이트 8-4: 먹기 결과 (UseItemResultEvent) — 보낸 사람에게만 */
   USE_ITEM_RESULT: 'useItemResult',
   /** 업데이트 19-A: 간식 주기·이름 짓기 결과 (PetCareResultEvent) — 요청한 사람에게만 */
@@ -1214,8 +1222,8 @@ export type ShopResultEvent =
 export interface SocialEvent {
   /** 서버가 매기는 일련번호 */
   id: number;
-  /** gift: 업데이트 18 — 누가 누구에게 선물했는지 (쪽지 내용은 넣지 않는다) */
-  kind: 'chat' | 'greet' | 'join' | 'leave' | 'gift';
+  /** gift: 업데이트 18 — 누가 누구에게 선물했는지 (쪽지 내용은 넣지 않는다). magicsword: 업데이트 23-D — 이 사람의 칼이 마검이 되었다 */
+  kind: 'chat' | 'greet' | 'join' | 'leave' | 'gift' | 'magicsword';
   /** 보낸 사람 (join/leave 는 그 사람) */
   userId: string;
   sessionId: string;
@@ -1275,6 +1283,16 @@ export interface SmithCraftMessage {
   /** 만들려는 등급 (지금 등급 + 1 이어야 함) */
   toTier: EquipmentTier;
 }
+
+/** 업데이트 23-D: 칼 강화 요청. 수치·결과·확률을 보내도 읽지 않는다 */
+export interface SwordEnhanceMessage {
+  /** 요청 id (uuid). 같은 id 는 DB 가 한 번만 처리한다 */
+  requestId: string;
+}
+
+export type EnhanceResultEvent =
+  | { ok: true; requestId: string; success: boolean; fromPlus: number; toPlus: number; equipment: Equipment; message: string; magicSword?: boolean }
+  | { ok: false; requestId: string; code: string; message: string };
 
 export type SmithStateEvent = { ok: true; equipment: Equipment } | { ok: false; reason: string };
 

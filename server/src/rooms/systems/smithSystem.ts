@@ -6,11 +6,25 @@
  *   앉거나 낚시 중이 아닌지, 칸·등급 형식, 지금 등급 + 1 인지. 재료는 DB 가 가방을 잠근 뒤 확인·차감한다.
  * - 같은 사용자의 만들기는 한 번에 하나씩. 같은 요청 id 는 DB 가 한 번만 처리한다.
  * - 성공하면 PlayerState 의 등급·최대 HP 를 바로 바꾼다 → 다른 사람 화면에도 새 칼·갑옷이 보인다.
+ *
+ * 업데이트 23-D: 다이아 칼 강화.
+ * - 메시지는 요청 id 만 읽는다. 지금 수치(PlayerState.weaponPlus)·비용·확률은 서버가 정하고 host.random 으로 굴린다.
+ * - 같은 확인(뚝딱 거리·마을·앉기·낚시) + 다이아 칼 + +10 아님 + 쿨다운(연타 방지). 재료 확인·차감은 DB 가 잠근 뒤에.
+ * - +10 이 되는 순간 마을 모두에게 알린다 (+10 에서는 더 강화할 수 없으니 저절로 한 번).
  */
 import type { Client } from '@colyseus/core';
 import {
+  ENHANCE_COOLDOWN_MS,
   EVENT,
+  MAX_PLUS,
   SMITH_ID,
+  canEnhance,
+  enhanceFailMessage,
+  enhanceSuccessMessage,
+  rollEnhance,
+  toWeaponPlus,
+  type EnhanceResultEvent,
+  type SwordEnhanceMessage,
   SMITH_RANGE,
   SMITH_THANKS,
   equipmentName,
@@ -34,6 +48,11 @@ export interface SmithHost {
   sendProgress: (userId: string, progress: PlayerProgress) => void;
   /** 이 사용자의 캐릭터(들)에 새 장비 반영 (등급·최대 HP) */
   applyEquipment: (userId: string, equipment: Equipment) => void;
+  /** 업데이트 23-D: 강화 굴림 (테스트는 고정값) */
+  random?: () => number;
+  /** 업데이트 23-D: 마검이 되었을 때 마을 모두에게 알림 */
+  announceMagicSword?: (sessionId: string, player: PlayerState) => void;
+  now?: () => number;
 }
 
 const ERRORS: Record<string, string> = {
@@ -44,10 +63,16 @@ const ERRORS: Record<string, string> = {
   not_member: '이 마을 구성원만 장비를 만들 수 있어요.',
   no_progress: '캐릭터 정보를 불러오지 못했어요.',
   bad_request: '요청이 올바르지 않아요.',
+  not_diamond: '다이아몬드 칼만 강화할 수 있어요.',
+  max_plus: '이미 마검이에요! 더 강해질 수 없어요 ✨',
+  plus_mismatch: '칼 상태가 바뀌었어요. 다시 열어 주세요.',
 };
+const ENHANCE_ITEMS_SHORT = '다이아몬드나 은색 동전이 조금 모자라요.';
 
 export class SmithSystem {
   private pending = new Set<string>();
+  /** userId → 마지막 강화 시각 (연타 방지) */
+  private lastEnhance = new Map<string, number>();
 
   constructor(private host: SmithHost) {}
 
@@ -67,7 +92,7 @@ export class SmithSystem {
       client.send(EVENT.SMITH_STATE, { ok: false, reason: why } satisfies SmithStateEvent);
       return;
     }
-    const equipment: Equipment = { weapon: toTier(player.weaponTier), armor: toTier(player.armorTier) };
+    const equipment: Equipment = { weapon: toTier(player.weaponTier), armor: toTier(player.armorTier), weaponPlus: toWeaponPlus(player.weaponPlus) };
     client.send(EVENT.SMITH_STATE, { ok: true, equipment } satisfies SmithStateEvent);
   }
 
@@ -106,6 +131,53 @@ export class SmithSystem {
       equipment: r.equipment,
       message: `${SMITH_THANKS} (${equipmentName(r.slot, r.tier)})`,
     } satisfies SmithResultEvent);
+  }
+  /** 업데이트 23-D: 다이아 칼 강화 한 번 */
+  async enhance(client: Client, player: PlayerState, msg: SwordEnhanceMessage): Promise<void> {
+    const fail = (code: string, message: string) =>
+      client.send(EVENT.ENHANCE_RESULT, { ok: false, requestId: msg.requestId, code, message } satisfies EnhanceResultEvent);
+
+    const why = this.blocked(player);
+    if (why) return fail('not_allowed', why);
+    if (player.weaponTier !== 5) return fail('not_diamond', ERRORS.not_diamond);
+    const fromPlus = toWeaponPlus(player.weaponPlus);
+    if (fromPlus >= MAX_PLUS) return fail('max_plus', ERRORS.max_plus);
+    if (!canEnhance(player.weaponTier, fromPlus)) return fail('bad_request', ERRORS.bad_request);
+
+    const userId = player.userId;
+    const now = (this.host.now ?? Date.now)();
+    const last = this.lastEnhance.get(userId);
+    if (last !== undefined && now - last < ENHANCE_COOLDOWN_MS) return fail('cooldown', '망치를 식히는 중이에요. 조금만 기다려 주세요.');
+    if (this.pending.has(userId)) return fail('busy', '앞의 요청을 처리하는 중이에요.');
+    // 굴림은 서버가 지금 수치로 (클라가 보낸 결과·확률은 없다)
+    const success = rollEnhance(fromPlus, this.host.random ?? Math.random);
+    this.pending.add(userId);
+    this.lastEnhance.set(userId, now);
+    let r;
+    try {
+      r = await this.host.repo.enhance(userId, this.host.villageId, msg.requestId, fromPlus, success);
+    } catch (e) {
+      console.error(`[village ${this.host.villageId}] 칼 강화 저장 실패:`, e);
+      return fail('save_failed', '저장하지 못했어요. 재료와 칼은 그대로예요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.pending.delete(userId);
+    }
+    if (!r.ok) return fail(r.code, r.code === 'not_enough_items' ? ENHANCE_ITEMS_SHORT : (ERRORS[r.code] ?? '강화하지 못했어요.'));
+
+    this.host.applyEquipment(userId, r.equipment);
+    this.host.sendProgress(userId, r.progress);
+    const magicSword = r.success && r.toPlus >= MAX_PLUS && !r.duplicate;
+    client.send(EVENT.ENHANCE_RESULT, {
+      ok: true,
+      requestId: msg.requestId,
+      success: r.success,
+      fromPlus: r.fromPlus,
+      toPlus: r.toPlus,
+      equipment: r.equipment,
+      message: r.success ? enhanceSuccessMessage(r.toPlus) : enhanceFailMessage(r.fromPlus, r.toPlus),
+      ...(magicSword ? { magicSword: true } : {}),
+    } satisfies EnhanceResultEvent);
+    if (magicSword) this.host.announceMagicSword?.(client.sessionId, player);
   }
 }
 

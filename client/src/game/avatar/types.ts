@@ -9,6 +9,8 @@ export interface AvatarGear {
   weapon: EquipmentTier;
   armor: EquipmentTier;
   inHand: boolean;
+  /** 업데이트 23-D: 다이아 칼 강화 수치 (없으면 0) */
+  plus?: number;
 }
 
 /**
