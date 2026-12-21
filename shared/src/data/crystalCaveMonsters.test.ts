@@ -48,8 +48,11 @@ describe('업데이트 23-C: 수정 동굴 몬스터', () => {
     expect(pick('bluegolem')).toEqual(['푸른버섯골렘', 520, 22, [8, 14]]);
     expect(pick('crystalturtle')).toEqual(['수정거북', 900, 28, [12, 20]]);
     expect(pick('crystalking')).toEqual(['수정 골렘왕', 4000, 30, [40, 60]]);
-    expect(MONSTERS.bluegolem.drops.find((d) => d.itemId === 'diamond')?.chance).toBe(0.06);
-    expect(MONSTERS.crystalturtle.drops.find((d) => d.itemId === 'diamond')?.chance).toBe(0.15);
+    // 업데이트 24-A: 사용자 요청으로 다이아 확률 박쥐 5% · 골렘 15% · 거북 30%
+    expect(MONSTERS.glowbat.drops.find((d) => d.itemId === 'diamond')?.chance).toBe(0.05);
+    expect(MONSTERS.bluegolem.drops.find((d) => d.itemId === 'diamond')?.chance).toBe(0.15);
+    expect(MONSTERS.crystalturtle.drops.find((d) => d.itemId === 'diamond')?.chance).toBe(0.3);
+    expect(MONSTERS.crystalsnail.drops.some((d) => d.itemId === 'diamond')).toBe(false);
     expect(MONSTERS.glowbat.speed).toBeGreaterThan(MONSTERS.crystalsnail.speed);
     expect(MONSTERS.crystalturtle.speed).toBeLessThan(MONSTERS.bluegolem.speed);
   });
@@ -157,19 +160,36 @@ describe('업데이트 23-C: 보스 여러 마리', () => {
 
 describe('업데이트 23-C: 다이아몬드 기대량 (23-D 강화 비용과 맞추기)', () => {
   it('한 마리 기대값 = 확률 × 개수', () => {
-    expect(expectedDiamondsPerKill('bluegolem')).toBeCloseTo(0.06);
-    expect(expectedDiamondsPerKill('crystalturtle')).toBeCloseTo(0.15);
+    expect(expectedDiamondsPerKill('glowbat')).toBeCloseTo(0.05);
+    expect(expectedDiamondsPerKill('bluegolem')).toBeCloseTo(0.15);
+    expect(expectedDiamondsPerKill('crystalturtle')).toBeCloseTo(0.3);
     expect(expectedDiamondsPerKill('crystalsnail')).toBe(0);
   });
 
-  it('동굴 한 시간 약 7개 (골렘 40 · 거북 30 마리 가정), 하루 1~2시간 + 보스면 10~20개', () => {
+  it('업데이트 24-A: 동굴 한 시간 약 16개 (박쥐 25 · 골렘 40 · 거북 30 마리 가정), 하루 1~2시간 + 보스면 약 19~37개', () => {
+    expect(CAVE_KILLS_PER_HOUR.glowbat).toBe(25);
     expect(CAVE_KILLS_PER_HOUR.bluegolem).toBe(40);
     expect(CAVE_KILLS_PER_HOUR.crystalturtle).toBe(30);
     const perHour = expectedCaveDiamondsPerHour();
-    expect(perHour).toBeCloseTo(40 * 0.06 + 30 * 0.15);
-    expect(perHour).toBeGreaterThan(6);
-    expect(perHour).toBeLessThan(8);
-    expect(expectedDiamondsPerDay(1)).toBeGreaterThanOrEqual(9);
-    expect(expectedDiamondsPerDay(2, true)).toBeLessThanOrEqual(20);
+    expect(perHour).toBeCloseTo(25 * 0.05 + 40 * 0.15 + 30 * 0.3);
+    expect(perHour).toBeGreaterThan(15);
+    expect(perHour).toBeLessThan(17);
+    expect(expectedDiamondsPerDay(1)).toBeGreaterThanOrEqual(18);
+    expect(expectedDiamondsPerDay(1)).toBeLessThanOrEqual(20);
+    expect(expectedDiamondsPerDay(2, true)).toBeGreaterThanOrEqual(36);
+    expect(expectedDiamondsPerDay(2, true)).toBeLessThanOrEqual(38);
+  });
+
+  it('업데이트 24-A: 다이아 굴림이 확률 바로 아래면 나오고, 확률과 같으면 안 나온다', () => {
+    // 굴림 순서: 동전 → 드롭 표 순서 (금, 다이아). 금은 1 로 빗나가게 한다
+    const roll = (kind: 'glowbat' | 'bluegolem' | 'crystalturtle', diamondRoll: number) => {
+      const seq = [0, 1, diamondRoll];
+      let i = 0;
+      return monsterReward(kind, () => seq[i++] ?? 1).items.some((it) => it.itemId === 'diamond');
+    };
+    for (const [kind, p] of [['glowbat', 0.05], ['bluegolem', 0.15], ['crystalturtle', 0.3]] as const) {
+      expect(roll(kind, p - 0.0001), kind).toBe(true);
+      expect(roll(kind, p), kind).toBe(false);
+    }
   });
 });

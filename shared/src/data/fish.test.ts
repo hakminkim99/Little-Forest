@@ -123,3 +123,10 @@ describe('업데이트 22-C: 물가 (fishingWaterAt)', () => {
     expect(40 + bobberDistanceFor('sea', 0, -40)).toBeGreaterThan(WORLD.BEACH_RADIUS);
   });
 });
+
+describe('업데이트 24-A: 쏘가리 이모지', () => {
+  it('쏘가리는 물고기 이모지 🐟 이고, 표범 🐆 인 아이템은 없다', () => {
+    expect(COLLECTIBLES.find((c) => c.id === 'mandarin_fish')?.emoji).toBe('🐟');
+    expect(COLLECTIBLES.some((c) => (c.emoji as string) === '🐆')).toBe(false);
+  });
+});
