@@ -73,7 +73,7 @@ export function GameMenu({ onClose, onEditCharacter, onLogout, onExit, onOpenAdm
           카메라 시점 초기화
         </button>
         <button type="button" className="menu-item" onClick={() => setShowSound((v) => !v)} aria-expanded={showSound}>
-          🔊 소리·시간대 {showSound ? '▲' : '▼'}
+          🔊 소리·시간대·화질 {showSound ? '▲' : '▼'}
         </button>
         {showSound && (
           <div className="menu-sound">

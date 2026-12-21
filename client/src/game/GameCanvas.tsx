@@ -20,7 +20,8 @@ import { Villagers } from './villagers/Villagers';
 import { ColliderDebug } from './debug/ColliderDebug';
 import { PerfProbe } from './debug/PerfProbe';
 import { AdaptiveQuality } from './quality/AdaptiveQuality';
-import { buildQualityLevels, loadSavedQuality, useQualityStore } from './quality/qualityLevels';
+import { buildQualityLevels, loadSavedQuality, smoothLevel, startAntialias, startLevelFor, useQualityStore } from './quality/qualityLevels';
+import { loadQualityMode } from './quality/qualityModeStore';
 import { Bloom } from './environment/Bloom';
 import { SceneReady } from './SceneReady';
 import { useUiStore } from '../store/uiStore';
@@ -62,10 +63,16 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const fx = useQualityStore((s) => s.fx);
   const hiddenFurnitureId = interior && isHomeSpace(interior.id) ? editingId : null;
   // 업데이트 11: 지난번 접속에서 저장한 화질로 시작 (안티에일리어싱은 캔버스를 만들 때 한 번만 정할 수 있다)
+  // 업데이트 25-D: 휴대폰은 휴대폰 단계표, 저장한 단계보다 한 단계 위에서, 화질 설정(선명하게·부드럽게)을 따라
   const [start] = useState(() => {
     const saved = loadSavedQuality();
-    const levels = buildQualityLevels(window.devicePixelRatio || 1);
-    return { dpr: levels[Math.min(saved.level, levels.length - 1)].dpr, antialias: saved.antialias };
+    const now = Date.now();
+    const mode = loadQualityMode();
+    const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const levels = buildQualityLevels(window.devicePixelRatio || 1, { touch });
+    const auto = startLevelFor(saved, now, levels.length);
+    const level = mode === 'sharp' ? 0 : mode === 'smooth' ? Math.max(auto, smoothLevel(levels)) : auto;
+    return { levels, level, dpr: levels[level].dpr, antialias: startAntialias(saved, mode, now) };
   });
 
   return (
@@ -153,7 +160,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       <Villagers space={space} />
       <CameraRig />
       {showColliders && <ColliderDebug />}
-      <AdaptiveQuality antialias={start.antialias} />
+      <AdaptiveQuality levels={start.levels} startLevel={start.level} antialias={start.antialias} />
       {fx >= 2 && <Bloom antialias={start.antialias} />}
       <SceneReady />
       {/* 업데이트 18: 사진 찍기 모드가 화면을 복사할 수 있게 */}

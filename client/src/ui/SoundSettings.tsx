@@ -4,6 +4,7 @@ import { previewMusicVolume } from '../sound/music';
 import { useProgressStore } from '../progress/progressStore';
 import { useTimeModeStore } from '../settings/timeModeStore';
 import { PHASE_INFO, TIME_MODES } from '../game/environment/dayNight';
+import { QualitySettings } from './QualitySettings';
 
 /**
  * 소리·시간대 설정 (업데이트 7+: 가방 → Esc 메뉴로 옮김).
@@ -23,6 +24,8 @@ export function SoundTimeSettings() {
       </label>
       <MusicSettings />
       <TimeSettings />
+      {/* 업데이트 25-D: 화질 (이 기기에만 저장) */}
+      <QualitySettings />
       <p className="admin-hint" aria-live="polite">
         {saving ? '💾 저장하는 중…' : pending ? '⚠️ 아직 서버에 저장하지 못했어요. 다시 연결되면 저장해요.' : '✅ 소리 설정은 계정에 저장돼요 (다른 기기에서도 같아요).'}
       </p>
