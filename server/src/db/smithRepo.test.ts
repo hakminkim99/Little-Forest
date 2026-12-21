@@ -71,7 +71,7 @@ describe('대장간 만드는 법 (smith_recipes)', () => {
 describe('장비 만들기 (lf_smith_craft)', () => {
   it('처음엔 장비 없음 (0/0)', async () => {
     const u = await newPlayer();
-    expect(await smith.equipment(u)).toEqual({ weapon: 0, armor: 0, weaponPlus: 0 });
+    expect(await smith.equipment(u)).toEqual({ weapon: 0, armor: 0, weaponPlus: 0, tools: [] });
   });
 
   it('나무 칼: 나뭇가지 10 + 🪙 5 가 줄고 칼이 1 등급이 된다', async () => {
@@ -84,7 +84,7 @@ describe('장비 만들기 (lf_smith_craft)', () => {
     }
     expect(await qty(u, 'branch')).toBe(3);
     expect(await qty(u, 'silver_coin')).toBe(0);
-    expect(await smith.equipment(u)).toEqual({ weapon: 1, armor: 0, weaponPlus: 0 });
+    expect(await smith.equipment(u)).toEqual({ weapon: 1, armor: 0, weaponPlus: 0, tools: [] });
   });
 
   it('업그레이드: 아래 등급 장비가 사라지고 위 등급이 된다 (구리 갑옷)', async () => {
@@ -105,7 +105,7 @@ describe('장비 만들기 (lf_smith_craft)', () => {
     expect(await qty(u, 'branch')).toBe(99);
     expect(await qty(u, 'copper_ore')).toBe(r2.ore!.quantity - 1);
     expect(await qty(u, 'silver_coin')).toBe(999);
-    expect(await smith.equipment(u)).toEqual({ weapon: 1, armor: 0, weaponPlus: 0 });
+    expect(await smith.equipment(u)).toEqual({ weapon: 1, armor: 0, weaponPlus: 0, tools: [] });
     expect(await trades(u)).toBe(0);
   });
 
@@ -128,7 +128,7 @@ describe('장비 만들기 (lf_smith_craft)', () => {
     expect(await smith.craft(u, villageId, randomUUID(), 'weapon', 3)).toEqual({ ok: false, code: 'wrong_tier' });
     expect(await smith.craft(u, villageId, randomUUID(), 'weapon', 1)).toEqual({ ok: false, code: 'wrong_tier' });
     expect(await smith.craft(u, villageId, randomUUID(), 'armor', 5)).toEqual({ ok: false, code: 'max_tier' });
-    expect(await smith.equipment(u)).toEqual({ weapon: 1, armor: 5, weaponPlus: 0 });
+    expect(await smith.equipment(u)).toEqual({ weapon: 1, armor: 5, weaponPlus: 0, tools: [] });
     expect(await qty(u, 'silver_coin')).toBe(9999);
   });
 

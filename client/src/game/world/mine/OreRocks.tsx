@@ -1,7 +1,8 @@
 import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GATHER_SPOTS, MINE_ACTION_MS, gatherSpotSpace, isOreRockKind, MINE_SPACE, type GatherSpot, type OreRockKind } from '@little-forest/shared';
+import { GATHER_SPOTS, MINE_ACTION_MS, gatherSpotSpace, isOreRockKind, MINE_SPACE, mineActionMsFor, toolsToMask, type GatherSpot, type OreRockKind } from '@little-forest/shared';
+import { useCombatStore } from '../../combat/combatStore';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { useActivityStore } from '../../../activity/activityStore';
@@ -68,7 +69,10 @@ function OreRock({ spot, seed }: { spot: GatherSpot; seed: number }) {
       if (elapsed > MINE_ACTION_MS + 1500 || (elapsed > 500 && self && self.action !== 'mine')) {
         stopLocalMining();
       } else {
-        ({ stage, jolt } = mineCrackState(elapsed));
+        // 업데이트 25-B: 철 곡괭이가 있으면 더 빨리 금이 간다 (방 상태의 내 도구)
+        const selfId = useNetworkStore.getState().selfSessionId;
+        const tools = selfId ? toolsToMask(useCombatStore.getState().gear[selfId]?.tools ?? []) : 0;
+        ({ stage, jolt } = mineCrackState(elapsed, mineActionMsFor(MINE_ACTION_MS, tools)));
       }
     }
     if (shake.current) {

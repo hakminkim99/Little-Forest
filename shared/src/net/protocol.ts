@@ -9,6 +9,7 @@
  */
 import type { GardenPlot } from '../data/activities';
 import type { Reward } from '../data/items';
+import type { OreCraftId } from '../data/oreCrafts';
 import type { PlayerProgress, VillageSettings } from '../data/progress';
 import type { VillagerId } from '../data/villagers';
 import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/homeFurniture';
@@ -371,6 +372,12 @@ export const MESSAGE = {
    * 바뀐 가방은 PLAYER_DATA, 수치는 PlayerState.weaponPlus. +10 이 되면 마을 모두에게 SOCIAL 'magicsword'.
    */
   SWORD_ENHANCE: 'swordEnhance',
+  /**
+   * 업데이트 25-B: 구리·철 도구·장식물 만들기 (SmithMakeMessage — 요청 id·물건 id 만 읽는다).
+   * 재료 확인·차감·도구 기록은 DB(lf_smith_make)가 한 트랜잭션으로. 결과는 보낸 사람에게만 SMITH_MAKE_RESULT,
+   * 바뀐 가방·장식물은 PLAYER_DATA, 가진 도구는 PlayerState.tools.
+   */
+  SMITH_MAKE: 'smithMake',
   /**
    * 업데이트 8-4: 복숭아·레몬 먹기 (UseItemMessage). 모험의 숲 안에서만.
    * 회복량·쿨다운·가득 찼는지는 서버가 확인하고, 1개 차감은 DB(lf_use_consumable)가 요청 id 로 한 번만.
@@ -926,6 +933,8 @@ export const EVENT = {
   SMITH_RESULT: 'smithResult',
   /** 업데이트 23-D: 칼 강화 결과 (EnhanceResultEvent) — 보낸 사람에게만 */
   ENHANCE_RESULT: 'enhanceResult',
+  /** 업데이트 25-B: 도구·장식물 만들기 결과 (SmithMakeResultEvent) — 보낸 사람에게만 */
+  SMITH_MAKE_RESULT: 'smithMakeResult',
   /** 업데이트 8-4: 먹기 결과 (UseItemResultEvent) — 보낸 사람에게만 */
   USE_ITEM_RESULT: 'useItemResult',
   /** 업데이트 19-A: 간식 주기·이름 짓기 결과 (PetCareResultEvent) — 요청한 사람에게만 */
@@ -1295,6 +1304,17 @@ export interface SwordEnhanceMessage {
 
 export type EnhanceResultEvent =
   | { ok: true; requestId: string; success: boolean; fromPlus: number; toPlus: number; equipment: Equipment; message: string; magicSword?: boolean }
+  | { ok: false; requestId: string; code: string; message: string };
+
+/** 업데이트 25-B: 구리·철 도구·장식물 만들기. 재료·가격을 보내도 읽지 않는다 */
+export interface SmithMakeMessage {
+  /** 요청 id (uuid). 같은 id 는 DB 가 한 번만 처리한다 */
+  requestId: string;
+  itemId: OreCraftId;
+}
+
+export type SmithMakeResultEvent =
+  | { ok: true; requestId: string; itemId: OreCraftId; equipment: Equipment; message: string }
   | { ok: false; requestId: string; code: string; message: string };
 
 export type SmithStateEvent = { ok: true; equipment: Equipment } | { ok: false; reason: string };

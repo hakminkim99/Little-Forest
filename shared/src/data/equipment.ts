@@ -9,6 +9,7 @@
  */
 import type { CollectibleId } from './items';
 import { enhanceAttackBonus } from './enhance';
+import type { ToolId } from './oreCrafts';
 
 export const EQUIPMENT_SLOTS = ['weapon', 'armor'] as const;
 export type EquipmentSlot = (typeof EQUIPMENT_SLOTS)[number];
@@ -21,6 +22,8 @@ export interface Equipment {
   armor: EquipmentTier;
   /** 업데이트 23-D: 다이아 칼 강화 수치 (0~10, 없으면 0) */
   weaponPlus?: number;
+  /** 업데이트 25-B: 가진 생활 도구 (없으면 []) */
+  tools?: ToolId[];
 }
 export const NO_EQUIPMENT: Equipment = { weapon: 0, armor: 0 };
 

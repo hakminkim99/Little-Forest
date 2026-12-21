@@ -17,6 +17,12 @@ describe('광석 캐기 화면 표시 (업데이트 3-B)', () => {
     expect(mineCrackState(Number.NaN)).toEqual({ stage: 0, jolt: 0 });
   });
 
+  it('업데이트 25-B: 철 곡괭이로 캐는 시간이 짧으면 그 시간 안에 금 3개가 다 간다', () => {
+    const short = MINE_ACTION_MS * 0.8;
+    expect(mineCrackState(short - 1, short).stage).toBe(3);
+    expect(mineCrackState(short - 1).stage).toBeLessThan(3);
+  });
+
   it('같은 바위를 다시 눌러도 시작 시각은 그대로, 다른 바위면 새로 시작한다', () => {
     startLocalMining('ore-1', 100);
     startLocalMining('ore-1', 900);

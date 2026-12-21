@@ -11,6 +11,10 @@
  * - 메시지는 요청 id 만 읽는다. 지금 수치(PlayerState.weaponPlus)·비용·확률은 서버가 정하고 host.random 으로 굴린다.
  * - 같은 확인(뚝딱 거리·마을·앉기·낚시) + 다이아 칼 + +10 아님 + 쿨다운(연타 방지). 재료 확인·차감은 DB 가 잠근 뒤에.
  * - +10 이 되는 순간 마을 모두에게 알린다 (+10 에서는 더 강화할 수 없으니 저절로 한 번).
+ *
+ * 업데이트 25-B: 구리·철 도구·장식물 만들기.
+ * - 메시지는 요청 id·물건 id 만 읽는다. 같은 확인(뚝딱 거리·마을·앉기·낚시) + 아는 물건 + (도구면) 아직 없는지.
+ * - 재료 확인·차감, 도구 기록·장식물 지급은 DB(lf_smith_make)가 한 트랜잭션으로. 성공하면 PlayerState.tools 를 바로 바꾼다.
  */
 import type { Client } from '@colyseus/core';
 import {
@@ -36,6 +40,14 @@ import {
   type SmithCraftMessage,
   type SmithResultEvent,
   type SmithStateEvent,
+  ORE_CRAFT_THANKS,
+  getOreCraft,
+  hasTool,
+  isToolId,
+  maskToTools,
+  withJosa,
+  type SmithMakeMessage,
+  type SmithMakeResultEvent,
 } from '@little-forest/shared';
 import type { SmithRepo } from '../../db/smithRepo';
 import type { PlayerState } from '../schema/VillageState';
@@ -66,7 +78,11 @@ const ERRORS: Record<string, string> = {
   not_diamond: '다이아몬드 칼만 강화할 수 있어요.',
   max_plus: '이미 마검이에요! 더 강해질 수 없어요 ✨',
   plus_mismatch: '칼 상태가 바뀌었어요. 다시 열어 주세요.',
+  unknown_item: '뚝딱이 만들 수 없는 물건이에요.',
+  already_have: '이미 가지고 있는 도구예요. 하나면 충분해요!',
+  too_many: '장식물을 더 가질 수 없어요. 마을에 놓거나 치워 주세요.',
 };
+const MAKE_ITEMS_SHORT = '재료가 조금 모자라요.';
 const ENHANCE_ITEMS_SHORT = '다이아몬드나 은색 동전이 조금 모자라요.';
 
 export class SmithSystem {
@@ -92,7 +108,12 @@ export class SmithSystem {
       client.send(EVENT.SMITH_STATE, { ok: false, reason: why } satisfies SmithStateEvent);
       return;
     }
-    const equipment: Equipment = { weapon: toTier(player.weaponTier), armor: toTier(player.armorTier), weaponPlus: toWeaponPlus(player.weaponPlus) };
+    const equipment: Equipment = {
+      weapon: toTier(player.weaponTier),
+      armor: toTier(player.armorTier),
+      weaponPlus: toWeaponPlus(player.weaponPlus),
+      tools: maskToTools(player.tools),
+    };
     client.send(EVENT.SMITH_STATE, { ok: true, equipment } satisfies SmithStateEvent);
   }
 
@@ -132,6 +153,43 @@ export class SmithSystem {
       message: `${SMITH_THANKS} (${equipmentName(r.slot, r.tier)})`,
     } satisfies SmithResultEvent);
   }
+  /** 업데이트 25-B: 구리·철 도구·장식물 하나 만들기 */
+  async make(client: Client, player: PlayerState, msg: SmithMakeMessage): Promise<void> {
+    const fail = (code: string, message: string) =>
+      client.send(EVENT.SMITH_MAKE_RESULT, { ok: false, requestId: msg.requestId, code, message } satisfies SmithMakeResultEvent);
+
+    const why = this.blocked(player);
+    if (why) return fail('not_allowed', why);
+    const def = getOreCraft(msg.itemId);
+    if (!def) return fail('unknown_item', ERRORS.unknown_item);
+    if (isToolId(def.id) && hasTool(player.tools, def.id)) return fail('already_have', ERRORS.already_have);
+
+    const userId = player.userId;
+    if (this.pending.has(userId)) return fail('busy', '앞의 요청을 처리하는 중이에요.');
+    this.pending.add(userId);
+    let r;
+    try {
+      r = await this.host.repo.make(userId, this.host.villageId, msg.requestId, def.id);
+    } catch (e) {
+      console.error(`[village ${this.host.villageId}] 도구 만들기 저장 실패:`, e);
+      return fail('save_failed', '저장하지 못했어요. 재료는 그대로예요. 잠시 후 다시 해 주세요.');
+    } finally {
+      this.pending.delete(userId);
+    }
+    if (!r.ok) return fail(r.code, r.code === 'not_enough_items' ? MAKE_ITEMS_SHORT : (ERRORS[r.code] ?? '만들지 못했어요.'));
+
+    this.host.applyEquipment(userId, r.equipment);
+    this.host.sendProgress(userId, r.progress);
+    const where = def.kind === 'decoration' ? ' 가방의 장식물에서 마을에 놓아 보세요.' : ' 가지고만 있으면 효과가 나요.';
+    client.send(EVENT.SMITH_MAKE_RESULT, {
+      ok: true,
+      requestId: msg.requestId,
+      itemId: def.id,
+      equipment: r.equipment,
+      message: `${ORE_CRAFT_THANKS} (${def.emoji} ${withJosa(def.name, '을/를')} 만들었어요!${where})`,
+    } satisfies SmithMakeResultEvent);
+  }
+
   /** 업데이트 23-D: 다이아 칼 강화 한 번 */
   async enhance(client: Client, player: PlayerState, msg: SwordEnhanceMessage): Promise<void> {
     const fail = (code: string, message: string) =>

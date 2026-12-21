@@ -25,6 +25,8 @@ export const DECORATION_COLLIDER_RADIUS: Readonly<Record<string, number>> = {
   wood_crate: 0.45,
   fishing_flag: 0.2,
   flower_arch: 0.4,
+  copper_lantern: 0.25,
+  iron_weathervane: 0.25,
 };
 /** 모르는 장식물일 때 (DB 에 예전 종류가 남아 있는 경우 등) */
 const DEFAULT_DECORATION_RADIUS = 0.35;

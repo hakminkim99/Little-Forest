@@ -10,10 +10,14 @@ import { craftEquipment, enhanceSword } from '../smith/smithActions';
 import { enhanceCard } from '../smith/enhanceModel';
 import { smithyCard } from '../smith/smithModel';
 import { useSmithStore } from '../smith/smithStore';
+import { SmithyToolsTab } from './SmithyToolsTab';
 
-const TABS: readonly [EquipmentSlot, string][] = [
+/** 업데이트 25-B: '🧰 도구' 탭 (구리·철 생활 도구·장식물) */
+type SmithyTab = EquipmentSlot | 'tools';
+const TABS: readonly [SmithyTab, string][] = [
   ['weapon', '칼 🗡️'],
   ['armor', '갑옷 🛡️'],
+  ['tools', '도구 🧰'],
 ];
 
 const HINT = '…필요한 걸 가져오면 만들어 주지. 아래 단계 장비는 녹여서 다시 쓴다. 흠.';
@@ -23,11 +27,13 @@ const HINT = '…필요한 걸 가져오면 만들어 주지. 아래 단계 장�
  * 지금 장비는 방 상태(서버 값), 재료 가진 수는 가방(서버 값). 버튼을 누르면 서버 답이 올 때까지 잠긴다.
  */
 export function SmithyPanel({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<EquipmentSlot>('weapon');
+  const [tab, setTab] = useState<SmithyTab>('weapon');
   const online = useNetworkStore((s) => s.status === 'connected');
   const selfId = useNetworkStore((s) => s.selfSessionId);
   const gear = useGear(selfId);
   const inventory = useProgressStore((s) => s.progress?.inventory ?? null);
+  const ownedDecorations = useProgressStore((s) => s.progress?.decorations ?? null);
+  const making = useSmithStore((s) => s.making);
   const pending = useSmithStore((s) => s.pending);
   const notice = useSmithStore((s) => s.notice);
   const sparkle = useSmithStore((s) => s.sparkle);
@@ -35,11 +41,12 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
   const dailyState = useQuestStore((s) => s.daily);
   const daily = dailyInteraction(dailyState, SMITH_ID, inventory);
   const have = (id: string) => inventory?.find((i) => i.itemId === id)?.quantity ?? 0;
-  const tier = tab === 'weapon' ? gear.weapon : gear.armor;
-  const card = smithyCard(tab, tier, have);
+  const slot: EquipmentSlot = tab === 'armor' ? 'armor' : 'weapon';
+  const tier = slot === 'weapon' ? gear.weapon : gear.armor;
+  const card = smithyCard(slot, tier, have);
   const enhancing = useSmithStore((s) => s.enhancing);
   const flash = useSmithStore((s) => s.enhanceFlash);
-  const disabled = !online || !!pending || !!enhancing || inventory === null;
+  const disabled = !online || !!pending || !!enhancing || !!making || inventory === null;
   // 업데이트 23-D: 다이아 칼이면 칼 탭에 "✨ 강화" 구역
   const enhance = tab === 'weapon' ? enhanceCard(gear, have) : null;
 
@@ -82,9 +89,19 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
+        {tab === 'tools' ? (
+          <SmithyToolsTab
+            gear={gear}
+            have={have}
+            decorationCount={(id) => ownedDecorations?.find((d) => d.itemId === id)?.quantity ?? 0}
+            known={inventory !== null}
+            disabled={disabled}
+          />
+        ) : (
+          <>
         <div className={`smithy-current${sparkle?.slot === tab ? ' sparkle' : ''}`} key={sparkle?.slot === tab ? sparkle.at : 'still'}>
           <span className="smithy-icon" style={{ background: EQUIPMENT_TIERS[tier].color }} aria-hidden>
-            {SLOT_EMOJI[tab]}
+            {SLOT_EMOJI[slot]}
           </span>
           <div className="bag-row-main">
             <span className="smithy-label">지금</span>
@@ -143,7 +160,7 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
           <div className="smithy-next">
             <div className="smithy-next-head">
               <span className="smithy-icon small" style={{ background: EQUIPMENT_TIERS[card.next.toTier].color }} aria-hidden>
-                {SLOT_EMOJI[tab]}
+                {SLOT_EMOJI[slot]}
               </span>
               <span className="bag-name">다음 단계 · {card.next.name}</span>
             </div>
@@ -157,7 +174,7 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
             <ul className="smithy-costs" aria-label="필요한 것">
               {card.next.consumes && (
                 <li className="smithy-cost ok">
-                  <span aria-hidden>{SLOT_EMOJI[tab]}</span> {card.next.consumes} <span className="smithy-cost-note">(재료로 써요)</span>
+                  <span aria-hidden>{SLOT_EMOJI[slot]}</span> {card.next.consumes} <span className="smithy-cost-note">(재료로 써요)</span>
                 </li>
               )}
               {card.next.costs.map((c) => (
@@ -173,7 +190,7 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
               type="button"
               className="small-button shop-action smithy-action"
               disabled={disabled || !card.next.canCraft}
-              onClick={() => craftEquipment(tab, card.next!.toTier)}
+              onClick={() => craftEquipment(slot, card.next!.toTier)}
             >
               {pending?.slot === tab ? '뚝딱뚝딱…' : card.next.canCraft ? `🔨 ${card.next.action}` : `🔒 ${card.next.action}`}
             </button>
@@ -182,9 +199,11 @@ export function SmithyPanel({ onClose }: { onClose: () => void }) {
         ) : enhance ? null : (
           <div className="smithy-next smithy-max">{SMITH_MAX_MESSAGE}</div>
         )}
+          </>
+        )}
 
         <p className={`shop-notice${notice ? (notice.ok ? ' ok' : ' error') : ''}`} aria-live="polite">
-          {pending || enhancing ? '뚝딱이 망치질하는 중이에요… 🔨' : (notice?.text ?? HINT)}
+          {pending || enhancing || making ? '뚝딱이 망치질하는 중이에요… 🔨' : (notice?.text ?? HINT)}
         </p>
       </div>
     </div>

@@ -30,6 +30,8 @@ const DecorationModel = memo(function DecorationModel({ decoration: d }: { decor
       {d.itemId === 'wood_crate' && <WoodCrate />}
       {d.itemId === 'fishing_flag' && <FishingFlag />}
       {d.itemId === 'flower_arch' && <FlowerArch />}
+      {d.itemId === 'copper_lantern' && <CopperLantern />}
+      {d.itemId === 'iron_weathervane' && <IronWeathervane />}
     </group>
   );
 });
@@ -73,6 +75,105 @@ function mushroomHaloMaterial(): THREE.SpriteMaterial {
     0.7,
   );
   return mushroomHalo;
+}
+
+// ───────────── 업데이트 25-B: 구리·철 장식 ─────────────
+
+let lanternHalo: THREE.SpriteMaterial | null = null;
+function lanternHaloMaterial(): THREE.SpriteMaterial {
+  lanternHalo ??= registerNightFade(
+    new THREE.SpriteMaterial({ map: radialGlowTexture(), color: '#ffc46b', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    0.8,
+  );
+  return lanternHalo;
+}
+
+/** 🏮 구리 등불: 구리 기둥 위 작은 등. 밤이 되면 은은하게 켜진다 */
+function CopperLantern() {
+  const copper = '#c9773f';
+  return (
+    <group>
+      <mesh position={[0, 0.04, 0]} receiveShadow>
+        <cylinderGeometry args={[0.14, 0.17, 0.08, 12]} />
+        <meshStandardMaterial color={copper} metalness={0.5} roughness={0.45} />
+      </mesh>
+      <mesh position={[0, 0.36, 0]} castShadow>
+        <cylinderGeometry args={[0.03, 0.035, 0.6, 8]} />
+        <meshStandardMaterial color={copper} metalness={0.5} roughness={0.45} />
+      </mesh>
+      {/* 등 몸통 (따뜻한 빛 유리) */}
+      <mesh position={[0, 0.78, 0]} castShadow>
+        <boxGeometry args={[0.2, 0.22, 0.2]} />
+        <meshStandardMaterial color="#ffe2a0" emissive="#ffb347" emissiveIntensity={0.45} roughness={0.4} transparent opacity={0.92} />
+      </mesh>
+      {[-1, 1].flatMap((sx) =>
+        [-1, 1].map((sz) => (
+          <mesh key={`${sx}${sz}`} position={[sx * 0.1, 0.78, sz * 0.1]}>
+            <boxGeometry args={[0.025, 0.24, 0.025]} />
+            <meshStandardMaterial color={copper} metalness={0.5} roughness={0.45} />
+          </mesh>
+        )),
+      )}
+      {/* 뾰족 지붕 + 고리 */}
+      <mesh position={[0, 0.95, 0]} castShadow>
+        <coneGeometry args={[0.17, 0.14, 4]} />
+        <meshStandardMaterial color={copper} metalness={0.55} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 1.04, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.035, 0.01, 6, 12]} />
+        <meshStandardMaterial color={copper} metalness={0.55} roughness={0.4} />
+      </mesh>
+      <sprite position={[0, 0.78, 0]} scale={[1.4, 1.4, 1]} material={lanternHaloMaterial()} renderOrder={5} />
+    </group>
+  );
+}
+
+/** 🌀 철 풍향계: 철 기둥 위에서 화살표가 바람에 천천히 돈다 */
+function IronWeathervane() {
+  const vane = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    // 천천히 돌다가 이따금 방향을 바꾸는 느낌 (바람)
+    if (vane.current) vane.current.rotation.y = clock.elapsedTime * 0.35 + Math.sin(clock.elapsedTime * 0.7) * 0.6;
+  });
+  const iron = '#7d8590';
+  return (
+    <group>
+      <mesh position={[0, 0.05, 0]} receiveShadow>
+        <cylinderGeometry args={[0.15, 0.18, 0.1, 12]} />
+        <meshStandardMaterial color="#5f6670" metalness={0.6} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.55, 0]} castShadow>
+        <cylinderGeometry args={[0.025, 0.03, 1, 8]} />
+        <meshStandardMaterial color={iron} metalness={0.6} roughness={0.45} />
+      </mesh>
+      {/* 방위 십자 (고정) */}
+      {[0, Math.PI / 2].map((r) => (
+        <mesh key={r} position={[0, 0.9, 0]} rotation={[0, r, 0]}>
+          <boxGeometry args={[0.36, 0.02, 0.02]} />
+          <meshStandardMaterial color={iron} metalness={0.6} roughness={0.45} />
+        </mesh>
+      ))}
+      {/* 도는 화살표 + 꼬리 깃 + 꼭대기 공 */}
+      <group ref={vane} position={[0, 1.08, 0]}>
+        <mesh>
+          <boxGeometry args={[0.5, 0.025, 0.025]} />
+          <meshStandardMaterial color={iron} metalness={0.6} roughness={0.45} />
+        </mesh>
+        <mesh position={[0.28, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
+          <coneGeometry args={[0.05, 0.1, 4]} />
+          <meshStandardMaterial color="#c9773f" metalness={0.5} roughness={0.45} />
+        </mesh>
+        <mesh position={[-0.24, 0.02, 0]}>
+          <boxGeometry args={[0.12, 0.12, 0.015]} />
+          <meshStandardMaterial color="#c9773f" metalness={0.5} roughness={0.45} />
+        </mesh>
+      </group>
+      <mesh position={[0, 1.13, 0]}>
+        <sphereGeometry args={[0.035, 8, 6]} />
+        <meshStandardMaterial color="#c9773f" metalness={0.5} roughness={0.45} />
+      </mesh>
+    </group>
+  );
 }
 
 function MushroomLamp() {

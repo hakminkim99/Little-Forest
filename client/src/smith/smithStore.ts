@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { EnhanceResultEvent, EquipmentSlot, SmithResultEvent, SmithStateEvent } from '@little-forest/shared';
+import type { EnhanceResultEvent, EquipmentSlot, OreCraftId, SmithMakeResultEvent, SmithResultEvent, SmithStateEvent } from '@little-forest/shared';
 
 /**
  * 업데이트 8-3C 뚝딱의 대장간 창 상태.
@@ -27,6 +27,14 @@ export interface EnhanceFlash {
 
 interface SmithState {
   status: 'closed' | 'opening' | 'open';
+  /** 업데이트 25-B: 보낸 도구·장식물 만들기 요청 (서버 답이 올 때까지) */
+  making: { requestId: string; itemId: OreCraftId } | null;
+  /** 업데이트 25-B: 마지막으로 만든 물건과 시각 (반짝 연출) */
+  madeFlash: { itemId: OreCraftId; at: number } | null;
+  beginMake: (requestId: string, itemId: OreCraftId) => void;
+  abortMake: (text: string) => void;
+  /** 내 요청의 결과면 반영하고 true */
+  receiveMakeResult: (e: SmithMakeResultEvent) => boolean;
   /** 업데이트 23-D: 보낸 강화 요청 (서버 답 + 망치질 연출이 끝날 때까지) */
   enhancing: { requestId: string; startedAt: number } | null;
   enhanceFlash: EnhanceFlash | null;
@@ -46,7 +54,7 @@ interface SmithState {
   close: () => void;
 }
 
-const initial = { status: 'closed' as const, pending: null, notice: null, sparkle: null, enhancing: null, enhanceFlash: null };
+const initial = { status: 'closed' as const, pending: null, notice: null, sparkle: null, enhancing: null, enhanceFlash: null, making: null, madeFlash: null };
 
 export const useSmithStore = create<SmithState>((set, get) => ({
   ...initial,
@@ -80,6 +88,15 @@ export const useSmithStore = create<SmithState>((set, get) => ({
         enhanceFlash: { success: e.success, magic: !!e.magicSword, at: performance.now() },
       });
     } else set({ enhancing: null, notice: { ok: false, text: e.message } });
+    return true;
+  },
+  beginMake: (requestId, itemId) => set({ making: { requestId, itemId }, notice: null }),
+  abortMake: (text) => set({ making: null, notice: { ok: false, text } }),
+  receiveMakeResult: (e) => {
+    const p = get().making;
+    if (!p || p.requestId !== e.requestId) return false;
+    if (e.ok) set({ making: null, notice: { ok: true, text: `🦫 ${e.message}` }, madeFlash: { itemId: e.itemId, at: performance.now() } });
+    else set({ making: null, notice: { ok: false, text: e.message } });
     return true;
   },
   close: () => set({ ...initial }),

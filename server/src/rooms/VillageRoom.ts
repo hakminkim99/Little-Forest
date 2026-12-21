@@ -43,6 +43,9 @@ import {
   type Equipment,
   type EquipmentTier,
   type SmithResultEvent,
+  type SmithMakeResultEvent,
+  type SmithMakeMessage,
+  toolsToMask,
   type EnhanceResultEvent,
   type UseItemResultEvent,
   type SmithStateEvent,
@@ -283,6 +286,8 @@ const HideSpotSchema = z.object({ spotId: z.string().min(1).max(60) });
 const SkillSchema = z.object({ skillId: z.enum(SKILL_IDS) });
 // 업데이트 8-3C: 장비 만들기 (지금 등급 + 1 인지·재료는 시스템·DB 가 확인)
 const SwordEnhanceSchema = z.object({ requestId: z.string().uuid() });
+// 업데이트 25-B: 구리·철 도구·장식물 만들기 (물건 id 만 — 재료·가격은 DB 가 정한다)
+const SmithMakeSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
 const SmithCraftSchema = z.object({ requestId: z.string().uuid(), slot: z.enum(['weapon', 'armor']), toTier: z.number().int().min(1).max(5) });
 /** 내 개인 집 요청 사이 최소 간격 (같은 사용자) */
 const HOME_REQUEST_COOLDOWN_MS = 2000;
@@ -621,6 +626,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         return client.send(EVENT.ENHANCE_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 강화할 수 없어요.' } satisfies EnhanceResultEvent);
       }
       void this.smith.enhance(client, player, { requestId: msg.requestId }).catch((e) => console.error('[swordEnhance]', e));
+    }),
+    // ── 업데이트 25-B: 구리·철 도구·장식물 만들기 ──
+    [MESSAGE.SMITH_MAKE]: validate(SmithMakeSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.smith) {
+        return client.send(EVENT.SMITH_MAKE_RESULT, { ok: false, requestId: msg.requestId, code: 'unavailable', message: '지금은 만들 수 없어요.' } satisfies SmithMakeResultEvent);
+      }
+      void this.smith.make(client, player, { requestId: msg.requestId, itemId: msg.itemId as SmithMakeMessage['itemId'] }).catch((e) => console.error('[smithMake]', e));
     }),
     // ── 업데이트 8-4: 포근이 잡화점 (은색 동전) · 복숭아·레몬 먹기 ──
     [MESSAGE.COIN_SHOP_BUY]: validate(CoinShopBuySchema, (client: Client, msg) => {
@@ -1164,7 +1178,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         announceMagicSword: (sessionId, player) => this.publish({ kind: 'magicsword', ...this.who(sessionId, player) }),
         applyEquipment: (userId, eq) => {
           this.state.players.forEach((p) => {
-            if (p.userId === userId) this.combat.applyEquipment(p, eq.weapon, eq.armor, eq.weaponPlus ?? 0);
+            if (p.userId === userId) {
+              this.combat.applyEquipment(p, eq.weapon, eq.armor, eq.weaponPlus ?? 0);
+              p.tools = toolsToMask(eq.tools ?? []);
+            }
           });
         },
       });
@@ -1434,6 +1451,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     player.weaponTier = equipment.weapon;
     player.armorTier = equipment.armor;
     player.weaponPlus = equipment.weapon === 5 ? (equipment.weaponPlus ?? 0) : 0;
+    player.tools = toolsToMask(equipment.tools ?? []);
     // 넘겨받았으면 그 캐릭터가 입던 옷이 최신일 수 있지만, DB 가 기준이라 같은 값이다
     player.hat = dress.outfit.hat;
     player.top = dress.outfit.top;

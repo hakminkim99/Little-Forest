@@ -19,8 +19,6 @@ export function stopLocalMining(): void {
   localMining.startedAt = 0;
 }
 
-/** 곡괭이질 한 번의 길이 (ms) — 캐기 시간 동안 세 번 */
-const SWING_MS = MINE_ACTION_MS / 3;
 /** 내리치는 순간 (한 번 휘두르는 시간 중 비율 — 곡괭이 자세의 내려치는 구간과 맞춘다) */
 const HIT_AT = 0.72;
 /** 내리친 뒤 바위가 흔들리는 시간 (ms) */
@@ -29,9 +27,11 @@ const JOLT_MS = 160;
 /**
  * 캐기 시작 후 elapsed(ms) 에 바위에 보일 금 개수(0~3)와 흔들림 세기(0~1).
  * 내리칠 때마다 금이 하나씩 늘고, 내리친 직후 잠깐 흔들린다.
+ * actionMs: 캐는 시간 (업데이트 25-B: 철 곡괭이가 있으면 짧다 — 그 시간 동안 세 번)
  */
-export function mineCrackState(elapsed: number): { stage: number; jolt: number } {
+export function mineCrackState(elapsed: number, actionMs: number = MINE_ACTION_MS): { stage: number; jolt: number } {
   if (!(elapsed >= 0)) return { stage: 0, jolt: 0 };
+  const SWING_MS = actionMs / 3;
   const hits = Math.floor((elapsed - SWING_MS * HIT_AT) / SWING_MS) + 1; // 지금까지 내리친 횟수
   const stage = Math.max(0, Math.min(3, hits));
   if (hits < 1 || hits > 3) return { stage, jolt: 0 };
