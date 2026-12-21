@@ -128,8 +128,8 @@ export interface MinimapInput {
   me: { x: number; z: number; rotY: number };
   /** 다른 플레이어 (어느 공간에 있는지 함께) */
   players: readonly { x: number; z: number; space: string }[];
-  /** 주민 (마을에만 있다) */
-  villagers: readonly { x: number; z: number }[];
+  /** 주민 (space 없으면 마을 — 업데이트 25-C: 포근이는 상점 안) */
+  villagers: readonly { x: number; z: number; space?: string }[];
   /** 몬스터 (업데이트 8-3A: 방 상태의 monsters, 모두 모험의 숲에 있다) */
   monsters: readonly { x: number; z: number; space: string }[];
 }
@@ -139,11 +139,11 @@ export function minimapMarkers(input: MinimapInput): MinimapMarker[] {
   const frame = minimapFrameFor(input.space);
   if (!frame) return [];
   const out: MinimapMarker[] = minimapPois(frame).map((p) => ({ kind: 'poi', x: p.x, z: p.z, icon: p.icon }));
-  if (frame.kind === 'village') {
-    for (const v of input.villagers) {
-      const c = clampToFrame(frame, v.x, v.z);
-      if (!c.edge) out.push({ kind: 'villager', x: v.x, z: v.z });
-    }
+  // 같은 공간의 주민만 (마을 주민은 마을 지도, 포근이는 상점 안 지도)
+  for (const v of input.villagers) {
+    if ((v.space ?? '') !== input.space) continue;
+    const c = clampToFrame(frame, v.x, v.z);
+    if (!c.edge) out.push({ kind: 'villager', x: v.x, z: v.z });
   }
   for (const m of input.monsters) {
     if (m.space !== input.space) continue;

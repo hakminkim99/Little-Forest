@@ -1,4 +1,4 @@
-import { QUESTS, findPlaceAt, getQuest, getVillager, type PlayerQuest, type QuestDef, type QuestState } from '@little-forest/shared';
+import { QUESTS, findPlaceAt, getHouseInterior, getQuest, getVillager, type PlayerQuest, type QuestDef, type QuestState } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
 import { useHomeEditStore } from '../game/homeEdit/homeEditStore';
 import { useUiStore } from '../store/uiStore';
@@ -50,6 +50,8 @@ export function defaultJournalTab(journal: QuestJournal): JournalTab {
 export function giverPlaceName(villagerId: string): string {
   const v = getVillager(villagerId);
   if (!v) return '마을 어딘가';
+  // 업데이트 25-C: 다른 공간에 사는 주민 (포근이 = 작은 상점 안 "포근이네 상점")
+  if (v.space) return getHouseInterior(v.space)?.building.name ?? '마을 어딘가';
   return findPlaceAt(v.home.x, v.home.z, 4)?.name ?? '마을 어딘가';
 }
 

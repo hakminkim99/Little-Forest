@@ -28,10 +28,10 @@ function walk(start: { x: number; z: number }, dx: number, dz: number, n: number
 }
 
 describe('들어갈 수 있는 집', () => {
-  it('kind === house 인 하늘색·복숭아색 지붕 집만 실내가 있다 (주민의 집·상점은 없음)', () => {
+  it('kind === house 인 하늘색·복숭아색 지붕 집만 집 실내가 있다 (주민의 집은 없음, 상점은 25-C 의 포근이네 상점)', () => {
     expect(HOUSE_INTERIORS.map((h) => h.id).sort()).toEqual(['house-peach', 'house-sky']);
     expect(getHouseInterior('villager-house')).toBeNull();
-    expect(getHouseInterior('shop')).toBeNull();
+    expect(getHouseInterior('shop')?.building.name).toBe('포근이네 상점');
     expect(getHouseInterior('')).toBeNull();
     expect(getHouseInterior('house-nope')).toBeNull();
   });

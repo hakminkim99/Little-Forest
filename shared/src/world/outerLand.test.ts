@@ -54,7 +54,8 @@ describe('섬 크기 (업데이트 12)', () => {
 
   it('입장 자리·주민 산책 자리는 그대로 막히지 않는다', () => {
     for (const s of SPAWN_POINTS) expect(isCircleBlocked(s.x, s.z)).toBe(false);
-    for (const v of VILLAGERS) expect(isCircleBlocked(v.home.x, v.home.z, 0.4), v.id).toBe(false);
+    // 업데이트 25-C: 마을 주민만 (포근이는 상점 안 — shopInterior.test.ts)
+    for (const v of VILLAGERS.filter((v) => !v.space)) expect(isCircleBlocked(v.home.x, v.home.z, 0.4), v.id).toBe(false);
   });
 });
 

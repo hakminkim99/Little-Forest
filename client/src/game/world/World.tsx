@@ -23,6 +23,8 @@ export const HOUSE_STYLES: Record<string, HouseStyle> = {
   'house-peach': { wall: '#fff0e4', roof: '#ffab92', door: '#9fc98a', trim: '#ffffff', window: '#fff1c4', flowerBox: '#c99d74' },
   'villager-house': { wall: '#f6ecff', roof: '#b9a3ec', door: '#e7a574', trim: '#fffaf2', window: '#fff1c4', flowerBox: '#a57b57' },
   // 개인 집 'cozy-basic' 템플릿 (개인 집 시스템 3단계): 연두빛 벽 · 꿀빛 원목 문 — 공용 두 집과 다른 색
+  // 업데이트 25-C: 포근이네 상점 안 (따뜻한 노랑 벽 · 초록 문)
+  shop: { wall: '#fff3d4', roof: '#9fd38c', door: '#7fb46e', trim: '#fffaf0', window: '#fff1c4', flowerBox: '#c99d74' },
   'home-cozy-basic': { wall: '#f3f6e4', roof: '#a8cf8e', door: '#b9875c', trim: '#fffdf4', window: '#fff1c4', flowerBox: '#b98d62' },
 };
 

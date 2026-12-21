@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_SPACE, adventureDoorstep, GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep, MINE2, MINE2_SPACE, minePortalPoint, minePortalReturnPose } from '@little-forest/shared';
+import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_SPACE, adventureDoorstep, GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep, MINE2, MINE2_SPACE, minePortalPoint, minePortalReturnPose, SHOP_INTERIOR, SHOP_SPACE, SHOP_KEEPER_ID, houseDoorPoint } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
@@ -195,6 +195,28 @@ describe('깊은 광산 포탈 (업데이트 24-B)', () => {
     // 1층에서는 깊은 광산 바위가 안 잡힌다
     useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
     expect(findInteractable(rock.x + 1.1, rock.z)?.id ?? '').not.toBe('gather:ore2-9');
+    useNetworkStore.setState({ selfSpace: '' } as never);
+  });
+});
+
+describe('포근이네 상점 (업데이트 25-C)', () => {
+  it('작은 상점 문 앞에서 "🛒 상점에 들어가기", 상점 안 계산대 앞에서 포근이와 이야기, 현관 앞에서 마을로 나가기', () => {
+    const b = SHOP_INTERIOR.building;
+    const door = houseDoorPoint(b);
+    useNetworkStore.setState({ selfSpace: '' } as never);
+    expect(findInteractable(door.x + Math.sin(b.rotY) * 0.5, door.z + Math.cos(b.rotY) * 0.5)).toMatchObject({ id: `door:enter:${SHOP_SPACE}`, actionLabel: '🛒 상점에 들어가기' });
+
+    // 포근이는 상점 안 계산대 뒤 (서버가 보낸 위치)
+    const keeper = VILLAGERS.find((v) => v.id === SHOP_KEEPER_ID)!.home;
+    villagerShown.set(SHOP_KEEPER_ID, { x: keeper.x, z: keeper.z, rotY: 0 } as never);
+    // 마을의 같은 좌표·예전 자리에서는 포근이 버튼이 없다
+    expect(findInteractable(keeper.x, keeper.z + 1.9)?.id ?? '').not.toBe(`villager:${SHOP_KEEPER_ID}`);
+    expect(findInteractable(10, 9.3)?.id ?? '').not.toBe(`villager:${SHOP_KEEPER_ID}`);
+
+    useNetworkStore.setState({ selfSpace: SHOP_SPACE } as never);
+    expect(findInteractable(keeper.x, keeper.z + 1.9)).toMatchObject({ id: `villager:${SHOP_KEEPER_ID}`, actionLabel: '🦝 포근이와 이야기하기' });
+    expect(findInteractable(SHOP_INTERIOR.door.x, SHOP_INTERIOR.door.z - 0.5)).toMatchObject({ id: 'door:exit', actionLabel: '마을로 나가기' });
+    villagerShown.delete(SHOP_KEEPER_ID);
     useNetworkStore.setState({ selfSpace: '' } as never);
   });
 });

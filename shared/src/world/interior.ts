@@ -20,7 +20,7 @@
 import { WORLD } from '../constants';
 import { localToWorld, worldToLocal, type Vec2 } from '../math';
 import type { MovementBounds, MovementOptions } from '../movement/stepMovement';
-import { isCircleBlocked, type Collider } from './colliders';
+import { circleOverlapsCollider, isCircleBlocked, type Collider } from './colliders';
 import { BUILDINGS, doorstep, type Building } from './layout';
 import { MINE, isMineSpace } from './mine';
 import { ADVENTURE, isAdventureSpace } from './adventure';
@@ -28,6 +28,7 @@ import { CAVE, isCaveSpace } from './crystalCave';
 import { MINE2, isDeepMineSpace } from './deepMine';
 import { HIDE_FIELD_DEF, isHideSeekSpace } from './hideSeek';
 import { BALCONY, balconyBounds } from './balcony';
+import { SHOP_COUNTER, SHOP_INTERIOR_NAME, SHOP_ORIGIN, SHOP_SPACE } from './shopInterior';
 
 /** 마을 공간 id */
 export const VILLAGE_SPACE = '';
@@ -256,9 +257,33 @@ export const HOUSE_FURNITURE: Readonly<Record<string, readonly FurniturePlacemen
   ],
 };
 
+
+/**
+ * 업데이트 25-C: 포근이네 상점 가구 — 가운데 계산대(가구가 아니라 SHOP_COUNTER 충돌체), 양옆 벽에 선반, 오른쪽 앞 옷걸이(옷 탭).
+ * 들어온 자리(z≈2.1, x -2.2~2.2)와 현관~계산대 앞 길은 비워 둔다. 공용 집 배치(HOUSE_FURNITURE)와는 따로 둔다.
+ */
+export const SHOP_FURNITURE: readonly FurniturePlacement[] = [
+  // 왼쪽 벽: 과일·씨앗 선반 (옆 창문 z≈-0.6 을 가리지 않게 뒤쪽)
+  { kind: 'kitchenShelf', x: -4.75, z: -2.9, rotY: QUARTER },
+  { kind: 'floorLamp', x: -4.6, z: 0.9 },
+  // 오른쪽 벽: 가구 미니어처 책장 두 칸
+  { kind: 'bookshelf', x: 4.8, z: -3.35, rotY: -QUARTER },
+  { kind: 'bookshelf', x: 4.8, z: -2.45, rotY: -QUARTER },
+  // 오른쪽 앞: 옷걸이 (옷 탭)
+  { kind: 'wardrobe', x: 4.7, z: 0.95, rotY: -QUARTER },
+  // 손님 자리 러그 · 벽시계 · 현관 양쪽 화분
+  { kind: 'rug', x: 0, z: -0.2, width: 2.6, depth: 1.4 },
+  { kind: 'wallClock', x: 0, z: -4, y: 2.05 },
+  { kind: 'plant', x: -4.45, z: 3.45 },
+  { kind: 'plant', x: 4.45, z: 3.45 },
+];
+
 /** 배치 데이터 → 크기까지 정해진 가구 목록 */
 export function furnitureFor(houseId: string): FurniturePiece[] {
-  const placements = HOUSE_FURNITURE[houseId] ?? [];
+  return piecesFor(houseId, HOUSE_FURNITURE[houseId] ?? []);
+}
+
+function piecesFor(houseId: string, placements: readonly FurniturePlacement[]): FurniturePiece[] {
   const count = new Map<string, number>();
   return placements.map((p) => {
     const n = (count.get(p.kind) ?? 0) + 1;
@@ -362,6 +387,21 @@ function buildInterior(building: Building, index: number): HouseInterior {
 /** 들어갈 수 있는 집 (kind === 'house') 의 실내 */
 export const HOUSE_INTERIORS: readonly HouseInterior[] = BUILDINGS.filter((b) => b.kind === 'house').map(buildInterior);
 
+/**
+ * 업데이트 25-C: 포근이네 상점 실내 (마을 "작은 상점" 건물 문으로 드나든다).
+ * 집 목록(HOUSE_INTERIORS)에는 넣지 않는다 — 집 개수·집 문 목록은 그대로, getHouseInterior('shop') 로만 찾는다.
+ * 이름은 실내에서 보이는 "포근이네 상점" (문 위치·방향은 마을 건물 그대로).
+ */
+function buildShopInterior(): HouseInterior {
+  const building = BUILDINGS.find((b) => b.id === SHOP_SPACE);
+  if (!building) throw new Error('작은 상점 건물이 없어요.');
+  const base = makeInterior(SHOP_SPACE, { ...building, name: SHOP_INTERIOR_NAME }, SHOP_ORIGIN, piecesFor(SHOP_SPACE, SHOP_FURNITURE));
+  const counter: Collider = { type: 'box', x: SHOP_ORIGIN.x + SHOP_COUNTER.x, z: SHOP_ORIGIN.z + SHOP_COUNTER.z, hw: SHOP_COUNTER.hw, hd: SHOP_COUNTER.hd, rotY: 0, tag: 'furniture' };
+  return { ...base, colliders: [...base.colliders, counter] };
+}
+
+export const SHOP_INTERIOR: HouseInterior = buildShopInterior();
+
 /* ───────── 개인 집 실내 등록 (개인 집 시스템 3단계) ─────────
  * 개인 집은 DB 배치로 실내가 정해져서 공용 집처럼 고정 목록에 둘 수 없다.
  * 검증을 마친 실내를 여기에 등록하면 getHouseInterior(space) 가 찾아 주고,
@@ -402,6 +442,7 @@ export function dynamicInteriorCount(): number {
 export function getHouseInterior(space: string): HouseInterior | null {
   if (!space) return null;
   if (space.startsWith(DYNAMIC_PREFIX)) return dynamicInteriors.get(space)?.interior ?? null;
+  if (space === SHOP_SPACE) return SHOP_INTERIOR;
   return HOUSE_INTERIORS.find((h) => h.id === space) ?? null;
 }
 
@@ -448,6 +489,17 @@ export function movementOptionsFor(space: string): MovementOptions {
   const interior = getHouseInterior(space);
   // 마을은 옵션 없이 = 기존 이동 규칙 그대로
   return interior ? { colliders: interior.colliders, bounds: interior.bounds } : {};
+}
+
+/**
+ * 업데이트 25-C: 이 공간에서 (x, z) 반지름 r 원이 막혔는지 (마을 = isCircleBlocked 그대로).
+ * 다른 공간은 그 공간의 이동 범위(사각형) 밖이거나 충돌체와 겹치면 막힘. 공간에 사는 주민(포근이)의 산책 자리 검사에 쓴다.
+ */
+export function isCircleBlockedIn(space: string, x: number, z: number, r: number): boolean {
+  if (!space) return isCircleBlocked(x, z, r);
+  const { colliders = [], bounds } = movementOptionsFor(space);
+  if (bounds && bounds.type === 'rect' && (x - r < bounds.minX || x + r > bounds.maxX || z - r < bounds.minZ || z + r > bounds.maxZ)) return true;
+  return colliders.some((c) => circleOverlapsCollider(x, z, r, c));
 }
 
 /** 바깥 현관문 위치 (건물 정면 벽 가운데). 건물 위치·방향이 바뀌면 같이 바뀐다 */

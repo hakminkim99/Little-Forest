@@ -26,6 +26,8 @@ import {
   SEED_REFILL,
   SEED_REFILL_COOLDOWN_S,
   TALK_RANGE,
+  SHOP_KEEPER_INSIDE,
+  SHOP_SPACE,
   fishingWaterAt,
   faceToWater,
   rollFishAt,
@@ -328,6 +330,8 @@ export class Activities {
     const def = getVillager(villagerId);
     const pos = this.host.villagers.position(villagerId);
     if (!def || !pos) return reject(client, { action: 'talk', reason: '그 주민을 찾을 수 없어요.' });
+    // 업데이트 25-C: 같은 공간의 주민에게만 (상점 안 포근이에게 마을에서 말을 걸 수 없다)
+    if (player.space !== (def.space ?? '')) return reject(client, { action: 'talk', reason: def.space === SHOP_SPACE ? SHOP_KEEPER_INSIDE : `${def.name}에게 조금 더 가까이 가 주세요.` });
     if (Math.hypot(player.x - pos.x, player.z - pos.z) > TALK_RANGE + 0.6) {
       return reject(client, { action: 'talk', reason: `${def.name}에게 조금 더 가까이 가 주세요.` });
     }

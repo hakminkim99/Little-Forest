@@ -13,6 +13,7 @@ export * from './world/mine';
 export * from './world/adventure';
 export * from './world/crystalCave';
 export * from './world/deepMine';
+export * from './world/shopInterior';
 export * from './world/smithy';
 export * from './world/hidePavilion';
 export * from './world/hideSeek';

@@ -20,6 +20,8 @@ import {
   SHOP_MAX_BUY,
   SHOP_MAX_SELL,
   SHOP_RANGE,
+  SHOP_KEEPER_INSIDE,
+  SHOP_SPACE,
   getCollectible,
   isSellableItemId,
   isShopFurnitureKind,
@@ -100,7 +102,8 @@ export class ShopSystem {
 
   /** 상점을 열 수 있는 상태인지 (안 되면 이유) */
   private blocked(player: PlayerState): string | null {
-    if (player.space) return villageOnlyReason(player.space, '거래할 수');
+    // 업데이트 25-C: 포근이는 상점 안에 있다 → 상점 안에서만 (마을이면 안내, 다른 공간은 예전처럼)
+    if (player.space !== SHOP_SPACE) return player.space ? villageOnlyReason(player.space, '거래할 수') : SHOP_KEEPER_INSIDE;
     if (player.furnitureAction) return '앉거나 누운 채로는 거래할 수 없어요.';
     if (player.action === 'fishing' || player.action === 'fishBite') return '낚시를 마친 뒤에 거래해 주세요.';
     const keeper = this.host.villagerPosition(SHOP_KEEPER_ID);

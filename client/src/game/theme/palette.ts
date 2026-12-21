@@ -178,6 +178,8 @@ export const palette = {
   woodDark: '#a57b57',
 
   // 업데이트 8-3C: 뚝딱의 대장간
+  // 업데이트 25-C: 포근이네 상점 안 (따뜻한 원목·초록 천·과일 상자)
+  shopInside: { counter: '#c99566', counterTop: '#e8c39a', cloth: '#8ccf8e', register: '#7fae74', registerKey: '#fff3d6', crate: '#c9a06a', apple: '#ff8a7a', lemon: '#ffe36e', seed: '#b7865a', mini: '#ffd9a8', hanger: '#a3784f', shirtA: '#ffb7c5', shirtB: '#a9d6ff', shirtC: '#c4e8a2', sign: '#fff4dc', signPost: '#b0835a', lamp: '#ffe7b0' },
   smithy: { stone: '#c8b8a6', stoneDark: '#a8978a', coal: '#3a302c', glow: '#ff9a4d', spark: '#ffd27a', anvil: '#5d5966', anvilTop: '#7a7684', leather: '#8a5a3b' },
 
   // 기타

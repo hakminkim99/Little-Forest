@@ -253,8 +253,8 @@ describe('집 입장·퇴장 (실제 서버)', () => {
     placeAt(a, 0, 3);
     await sleep(80);
     expect((await enter(a, 'house-sky')).ok).toBe(false);
-    // 상점·주민의 집 문 앞
-    for (const id of ['shop', 'villager-house']) {
+    // 주민의 집 문 앞 (업데이트 25-C: 상점은 포근이네 상점으로 들어간다 — shopInterior.test.ts)
+    for (const id of ['villager-house']) {
       placeAtDoor(a, id);
       await sleep(80);
       expect(await enter(a, id)).toMatchObject({ ok: false, space: '' });

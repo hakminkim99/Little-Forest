@@ -89,9 +89,11 @@ describe('집 들어가기 (서버 검사)', () => {
     }
   });
 
-  it('상점과 주민의 집은 문 앞이어도 거절', () => {
+  it('주민의 집은 문 앞이어도 거절 (업데이트 25-C: 상점은 포근이네 상점으로 들어간다)', () => {
     const houses = new HouseSystem();
-    for (const id of ['shop', 'villager-house']) {
+    const shop = atDoor('shop');
+    expect(houses.enter(shop, 'shop', T0, false)).toEqual({ ok: true, space: 'shop' });
+    for (const id of ['villager-house']) {
       const body = atDoor(id);
       const r = houses.enter(body, id, T0, false);
       expect(r).toEqual({ ok: false, reason: '이 건물에는 들어갈 수 없어요.' });

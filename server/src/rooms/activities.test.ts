@@ -41,6 +41,7 @@ import {
   type QuestStateEvent,
   type SaveStatusEvent,
   type VillagerTalkEvent,
+  isCircleBlockedIn,
 } from '@little-forest/shared';
 import { createGameServer } from '../app';
 import { createTokenVerifier } from '../auth/tokenVerifier';
@@ -227,7 +228,8 @@ describe('동물 주민', () => {
       sys.step(1 / 30, now);
       for (const [id, v] of map) {
         const def = VILLAGERS.find((d) => d.id === id)!;
-        expect(isCircleBlocked(v.x, v.z, 0.39), `${id} ${v.x},${v.z}`).toBe(false);
+        // 업데이트 25-C: 포근이는 상점 안 (상점 벽·계산대로 본다)
+        expect(def.space ? isCircleBlockedIn(def.space, v.x, v.z, 0.39) : isCircleBlocked(v.x, v.z, 0.39), `${id} ${v.x},${v.z}`).toBe(false);
         expect(Math.hypot(v.x - def.home.x, v.z - def.home.z)).toBeLessThan(def.wanderRadius + 0.5);
       }
     }

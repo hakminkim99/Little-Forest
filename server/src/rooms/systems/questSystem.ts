@@ -18,6 +18,8 @@ import {
   type QuestResultEvent,
   type QuestState,
   type QuestStateEvent,
+  SHOP_KEEPER_INSIDE,
+  SHOP_SPACE,
 } from '@little-forest/shared';
 import type { QuestRepo } from '../../db/questRepo';
 import type { PlayerState } from '../schema/VillageState';
@@ -52,7 +54,9 @@ export function villagerRequestBlocked(
 ): string | null {
   const def = getVillager(villagerId);
   if (!def) return '그 주민을 찾을 수 없어요.';
-  if (player.space) return '마을에서 주민에게 직접 이야기해 주세요.';
+  // 업데이트 25-C: 주민과 같은 공간에서만 (포근이 = 상점 안, 나머지 = 마을)
+  const home = def.space ?? '';
+  if (player.space !== home) return home === SHOP_SPACE ? SHOP_KEEPER_INSIDE : '마을에서 주민에게 직접 이야기해 주세요.';
   if (player.furnitureAction) return '앉거나 누운 채로는 할 수 없어요.';
   if (player.action === 'fishing' || player.action === 'fishBite') return '낚시를 마친 뒤에 해 주세요.';
   const pos = villagerPosition(villagerId);
