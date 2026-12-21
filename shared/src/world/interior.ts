@@ -25,6 +25,7 @@ import { BUILDINGS, doorstep, type Building } from './layout';
 import { MINE, isMineSpace } from './mine';
 import { ADVENTURE, isAdventureSpace } from './adventure';
 import { CAVE, isCaveSpace } from './crystalCave';
+import { MINE2, isDeepMineSpace } from './deepMine';
 import { HIDE_FIELD_DEF, isHideSeekSpace } from './hideSeek';
 import { BALCONY, balconyBounds } from './balcony';
 
@@ -436,6 +437,8 @@ export const CHARACTER_CLEARANCE = SPAWN_CLEARANCE;
 export function movementOptionsFor(space: string): MovementOptions {
   // 업데이트 3-A: 광산 동굴 (벽 + 바위 기둥 + 동굴 범위)
   if (isMineSpace(space)) return { colliders: MINE.colliders, bounds: MINE.bounds };
+  // 업데이트 24-B: 깊은 광산 (벽 + 바위 기둥 + 광석 바위 + 범위)
+  if (isDeepMineSpace(space)) return { colliders: MINE2.colliders, bounds: MINE2.bounds };
   // 업데이트 8-3A: 모험의 숲 (울타리 + 나무·바위 + 숲 범위)
   if (isAdventureSpace(space)) return { colliders: ADVENTURE.colliders, bounds: ADVENTURE.bounds };
   // 업데이트 23-C: 수정 동굴 (바위벽 + 수정 기둥·바위 + 동굴 범위)

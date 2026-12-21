@@ -1,13 +1,14 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { MINE, MINE_PILLARS, MINE_ROOM } from '@little-forest/shared';
+import { MINE, MINE_PILLARS, MINE_PORTAL, MINE_ROOM } from '@little-forest/shared';
 import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { StaticMerge } from '../StaticMerge';
 import { OreRocks } from './OreRocks';
 import { MineEffects } from './MineEffects';
 import { setCaveAmbience } from '../../../sound/soundscape';
+import { Portal } from '../cave/Portal';
 
 /**
  * 광산 동굴 (업데이트 3-A). 크기·바위 기둥·출구 위치는 shared/world/mine.ts 가 정하고(서버 충돌과 같은 값), 여기서는 그리기만 한다.
@@ -15,6 +16,7 @@ import { setCaveAmbience } from '../../../sound/soundscape';
  * - 어두운 동굴 조명: 은은한 전체 빛 + 랜턴 불빛 몇 개 (성능을 위해 그림자 없음)
  * - 입구(출구) 쪽에는 나무 문틀과 바깥 햇빛, 레일이 안쪽으로 조금 이어진다
  * 동굴 로컬 좌표: 출구 = +z 쪽 끝, 안쪽 = -z.
+ * 업데이트 24-B: 가장 깊은 곳에 깊은 광산 포탈. 바닥·벽·기둥·랜턴은 깊은 광산(DeepMineCave)도 같이 쓴다 (크기만 넘긴다).
  */
 const { width: W, depth: D, wallThickness: T } = MINE_ROOM;
 /** 벽 둔덕 바위 높이 (카메라가 넘겨 볼 수 있게 낮게) */
@@ -44,20 +46,22 @@ export const MineCave = memo(function MineCave() {
   }, []);
   return (
     <group position={[MINE.origin.x, 0, MINE.origin.z]}>
-      <CaveLighting />
+      <CaveLighting lanterns={LANTERNS} depth={D} />
       <StaticMerge>
-        <Floor />
-        <RockRim />
+        <MineFloor width={W} depth={D} wall={T} />
+        <MineRockRim width={W} depth={D} />
         {MINE_PILLARS.map((p, i) => (
-          <Pillar key={i} x={p.x} z={p.z} r={p.r} seed={i} />
+          <MinePillar key={i} x={p.x} z={p.z} r={p.r} seed={i} />
         ))}
         {SUPPORTS_Z.map((z) => [-1, 1].map((side) => <Support key={`${z}${side}`} x={side * (W / 2 - 0.15)} z={z} />))}
         <Rails />
         <ExitFrame />
         {LANTERNS.map(([x, z]) => (
-          <LanternPost key={`${x}${z}`} x={x} z={z} />
+          <MineLanternPost key={`${x}${z}`} x={x} z={z} />
         ))}
       </StaticMerge>
+      {/* 업데이트 24-B: 깊은 광산으로 가는 포탈 (따뜻한 주황·보라) */}
+      <Portal x={MINE_PORTAL.x} z={MINE_PORTAL.z} rotY={0} colors={palette.minePortal} />
       {/* 3-B: 광석 바위 (캐면 돌무더기로 바뀌므로 합치지 않는다) */}
       <group position={[-MINE.origin.x, 0, -MINE.origin.z]}>
         <OreRocks />
@@ -70,7 +74,7 @@ export const MineCave = memo(function MineCave() {
 
 /** 어두운 동굴 조명. 랜턴마다 따뜻한 점광원 (그림자 없음), 출구 쪽은 바깥 햇빛. 3-C: 랜턴 불빛이 은은하게 일렁인다 */
 const LANTERN_INTENSITY = 14;
-function CaveLighting() {
+export function CaveLighting({ lanterns, depth, exitColor = '#fff2d6' }: { lanterns: readonly (readonly [number, number])[]; depth: number; exitColor?: string }) {
   const lights = useRef<(THREE.PointLight | null)[]>([]);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
@@ -82,7 +86,7 @@ function CaveLighting() {
     <>
       <hemisphereLight args={['#d9d1e6', '#4a3f38', 1.0]} />
       <ambientLight intensity={0.35} color="#e3d6c6" />
-      {LANTERNS.map(([x, z], i) => (
+      {lanterns.map(([x, z], i) => (
         <pointLight
           key={`${x}${z}`}
           ref={(l) => void (lights.current[i] = l)}
@@ -94,22 +98,22 @@ function CaveLighting() {
         />
       ))}
       {/* 출구로 들어오는 바깥 빛 */}
-      <pointLight position={[0, 2.4, D / 2 - 1]} color="#fff2d6" intensity={10} distance={10} decay={2} />
+      <pointLight position={[0, 2.4, depth / 2 - 1]} color={exitColor} intensity={10} distance={10} decay={2} />
     </>
   );
 }
 
 /** 바닥: 어두운 흙돌 + 얼룩덜룩한 돌판, 동굴 바깥은 아주 어두운 바위 */
-function Floor() {
+export function MineFloor({ width: W, depth: D, wall: T }: { width: number; depth: number; wall: number }) {
   const patches = useMemo(
     () =>
-      Array.from({ length: 34 }, (_, i) => ({
+      Array.from({ length: Math.round((34 * W * D) / (14 * 30)) }, (_, i) => ({
         x: (seeded(i) - 0.5) * (W - 1.5),
         z: (seeded(i + 50) - 0.5) * (D - 1.5),
         s: 0.6 + seeded(i + 100) * 1.1,
         rot: seeded(i + 150) * Math.PI,
       })),
-    [],
+    [W, D],
   );
   return (
     <group>
@@ -132,7 +136,7 @@ function Floor() {
 }
 
 /** 벽: 동굴 가장자리를 따라 울퉁불퉁한 바위를 줄지어 놓는다 (출구 자리는 비움) */
-function RockRim() {
+export function MineRockRim({ width: W, depth: D }: { width: number; depth: number }) {
   const rocks = useMemo(() => {
     const out: { x: number; z: number; r: number; h: number; c: number; rot: number }[] = [];
     let i = 0;
@@ -150,7 +154,7 @@ function RockRim() {
       if (Math.abs(x) > 1.6) push(x, D / 2 + 0.35);
     }
     return out;
-  }, []);
+  }, [W, D]);
   return (
     <group>
       {rocks.map((r, i) => (
@@ -164,7 +168,7 @@ function RockRim() {
 }
 
 /** 동굴 안 바위 기둥: 큰 바위 위에 작은 바위를 얹은 덩어리 */
-function Pillar({ x, z, r, seed }: { x: number; z: number; r: number; seed: number }) {
+export function MinePillar({ x, z, r, seed }: { x: number; z: number; r: number; seed: number }) {
   const h = 1.5 + seeded(seed + 20) * 0.5;
   return (
     <group position={[x, 0, z]} rotation-y={seeded(seed) * Math.PI}>
@@ -248,7 +252,7 @@ function ExitFrame() {
 }
 
 /** 랜턴 기둥: 짧은 나무 기둥에 빛나는 랜턴 */
-function LanternPost({ x, z }: { x: number; z: number }) {
+export function MineLanternPost({ x, z }: { x: number; z: number }) {
   return (
     <group position={[x, 0, z]}>
       <mesh position-y={0.8} castShadow>

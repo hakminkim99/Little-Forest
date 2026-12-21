@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_SPACE, adventureDoorstep, GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
+import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_SPACE, adventureDoorstep, GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep, MINE2, MINE2_SPACE, minePortalPoint, minePortalReturnPose } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
@@ -147,6 +147,29 @@ describe('광석 바위 (업데이트 3-B)', () => {
     useActivityStore.getState().setGatherDepleted(new Set());
     useNetworkStore.setState({ selfSpace: '' } as never);
     expect(findInteractable(at.x, at.z)?.id ?? '').not.toBe('gather:ore-25');
+  });
+});
+
+describe('깊은 광산 포탈 (업데이트 24-B)', () => {
+  it('1층 포탈 앞에서 "💎 깊은 광산으로", 깊은 광산 출구 앞에서 "광산으로 돌아가기", 깊은 광산 다이아 바위 옆에서 캐기', () => {
+    const p = minePortalPoint();
+    useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
+    expect(findInteractable(p.x, p.z)).toMatchObject({ id: 'door:deep-mine', actionLabel: '💎 깊은 광산으로' });
+    // 돌아왔을 때 서는 자리에서는 포탈 버튼이 아니다 (바로 다시 들어가지 않게)
+    const back = minePortalReturnPose();
+    expect(findInteractable(back.x, back.z)?.id ?? '').not.toBe('door:deep-mine');
+    // 마을에서는 같은 좌표여도 포탈이 없다
+    useNetworkStore.setState({ selfSpace: '' } as never);
+    expect(findInteractable(p.x, p.z)?.id ?? '').not.toBe('door:deep-mine');
+
+    useNetworkStore.setState({ selfSpace: MINE2_SPACE } as never);
+    expect(findInteractable(MINE2.exit.x, MINE2.exit.z - 0.6)).toMatchObject({ id: 'door:deep-mine-exit', actionLabel: '광산으로 돌아가기' });
+    const rock = getGatherSpot('ore2-9')!;
+    expect(findInteractable(rock.x + 1.1, rock.z)).toEqual({ id: 'gather:ore2-9', actionLabel: '다이아몬드 캐기 ⛏️' });
+    // 1층에서는 깊은 광산 바위가 안 잡힌다
+    useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
+    expect(findInteractable(rock.x + 1.1, rock.z)?.id ?? '').not.toBe('gather:ore2-9');
+    useNetworkStore.setState({ selfSpace: '' } as never);
   });
 });
 

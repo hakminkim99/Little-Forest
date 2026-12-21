@@ -81,6 +81,8 @@ import {
   isAdventureSpace,
   CAVE_SPACE,
   isCaveSpace,
+  MINE2_SPACE,
+  isDeepMineSpace,
   villageOnlyReason,
   isDecorationId,
   isVillagePosition,
@@ -953,6 +955,13 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     [MESSAGE.EXIT_CAVE]: validate(EmptySchema, (client: Client) => {
       this.handleCave(client, 'exit');
     }),
+    // 업데이트 24-B: 깊은 광산 (광산 1층 포탈 ↔ 깊은 광산 출구 포탈)
+    [MESSAGE.ENTER_DEEP_MINE]: validate(EmptySchema, (client: Client) => {
+      this.handleDeepMine(client, 'enter');
+    }),
+    [MESSAGE.EXIT_DEEP_MINE]: validate(EmptySchema, (client: Client) => {
+      this.handleDeepMine(client, 'exit');
+    }),
     // ── 업데이트 4단계: 가구 앉기·눕기·일어나기 (자리·위치·방향은 서버가 공용 가구 데이터로 정한다) ──
     [MESSAGE.USE_FURNITURE]: validate(UseFurnitureSchema, (client: Client, { furnitureId, spot }) => {
       this.handleUseFurniture(client, furnitureId, spot);
@@ -1398,7 +1407,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     const takenOver = this.takeOverExisting(userId);
     // 광산(업데이트 3-A)·모험의 숲(업데이트 8-3A)도 집처럼 이어받는다
     const space =
-      takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space) || isAdventureSpace(takenOver.space) || isCaveSpace(takenOver.space) || isHideSeekSpace(takenOver.space)) ? takenOver.space : '';
+      takenOver && (getHouseInterior(takenOver.space) || isMineSpace(takenOver.space) || isAdventureSpace(takenOver.space) || isCaveSpace(takenOver.space) || isDeepMineSpace(takenOver.space) || isHideSeekSpace(takenOver.space)) ? takenOver.space : '';
     // 새로 들어올 때는 저장된 "마을" 위치에서만 시작한다 (마을 밖 좌표 = 실내 좌표 등은 쓰지 않음)
     const saved = entered.position && isVillagePosition(entered.position.x, entered.position.z) ? entered.position : null;
     let start = takenOver && (space || isVillagePosition(takenOver.x, takenOver.z)) ? takenOver : saved ?? this.freeSpawnPoint();
@@ -1990,6 +1999,26 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.refreshViews();
     client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
     console.log(`[village ${this.villageId}] ${player.name}: ${kind === 'enter' ? '수정 동굴에 들어감' : '수정 동굴에서 숲으로 나옴'}`);
+  }
+
+  /** 업데이트 24-B: 깊은 광산 들어가기(1층 포탈)·나가기(1층 포탈 앞으로). 광산과 같은 정리 */
+  private handleDeepMine(client: Client, kind: 'enter' | 'exit') {
+    const player = this.state.players.get(client.sessionId);
+    const now = Date.now();
+    const result =
+      kind === 'enter'
+        ? this.houses.enterDeepMine(player, now, this.jumps.isAirborne(client.sessionId, now), this.playersIn(MINE2_SPACE, player))
+        : this.houses.exitDeepMine(player, now);
+    if (!result.ok || !player) {
+      const reason = result.ok ? '플레이어를 찾을 수 없어요.' : result.reason;
+      client.send(EVENT.SPACE_RESULT, { ok: false, space: player?.space ?? '', reason } satisfies SpaceResultEvent);
+      return;
+    }
+    this.movement.resetQueue(client.sessionId);
+    if (player.emote && EMOTE_INFO[player.emote as Emote]?.body) this.setEmote(client.sessionId, '');
+    this.refreshViews();
+    client.send(EVENT.SPACE_RESULT, { ok: true, space: result.space } satisfies SpaceResultEvent);
+    console.log(`[village ${this.villageId}] ${player.name}: ${kind === 'enter' ? '깊은 광산에 들어감' : '깊은 광산에서 광산으로 나옴'}`);
   }
 
   /**

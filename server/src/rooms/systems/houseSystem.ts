@@ -58,6 +58,13 @@ import {
   isAtCaveExit,
   isCaveSpace,
   ADVENTURE_PORTAL_RANGE,
+  MINE2_SPACE,
+  MINE_PORTAL_RANGE,
+  deepMineSpawnFor,
+  isAtDeepMineExit,
+  isAtMinePortal,
+  isDeepMineSpace,
+  minePortalReturnPose,
   type HouseInterior,
   type Pose,
   type Vec2,
@@ -85,6 +92,8 @@ const ADVENTURE_RANGE = ADVENTURE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
 /** 업데이트 23-C: 수정 동굴 포탈·출구 */
 const PORTAL_RANGE = ADVENTURE_PORTAL_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const CAVE_RANGE = CAVE_EXIT_RANGE + HOUSE_DOOR_SERVER_SLACK;
+/** 업데이트 24-B: 광산 1층 포탈·깊은 광산 출구 포탈 */
+const MINE_PORTAL_SERVER_RANGE = MINE_PORTAL_RANGE + HOUSE_DOOR_SERVER_SLACK;
 /** 숨바꼭질 정자 문(업데이트 20-C): 정자 중심에서 이 거리 안이면 들어갈 수 있다 (두리 가까이에서도 — nearDuri) */
 const HIDE_GATE_SERVER_RANGE = HIDE_GATE_RANGE + HOUSE_DOOR_SERVER_SLACK;
 const HIDE_EXIT_RANGE = HIDE_DOOR_RANGE + HOUSE_DOOR_SERVER_SLACK;
@@ -309,6 +318,54 @@ export class HouseSystem {
   }
 
   /**
+   * 업데이트 24-B: 광산 1층 포탈로 깊은 광산에 들어가기. 1층 포탈 앞에서만.
+   * 보관한 마을 위치(광산에 들어가기 전)는 그대로 두고 공간만 깊은 광산으로 바꿔 둔다 → 깊은 광산에서 저장해도 마을 위치로.
+   */
+  enterDeepMine(body: HouseBody | null | undefined, now: number, airborne: boolean, occupied: readonly Vec2[] = []): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (isDeepMineSpace(body.space)) return { ok: false, reason: '이미 깊은 광산 안에 있어요.' };
+    if (!isMineSpace(body.space)) return { ok: false, reason: '광산 가장 안쪽 포탈에서만 들어갈 수 있어요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (body.furnitureAction) return { ok: false, reason: '먼저 일어나 주세요.' };
+    if (airborne) return { ok: false, reason: '땅에 내려온 뒤에 들어갈 수 있어요.' };
+    if (!isAtMinePortal(body.x, body.z, MINE_PORTAL_SERVER_RANGE)) return { ok: false, reason: '포탈에 조금 더 가까이 가 주세요.' };
+
+    const village = this.villagePose(body)!;
+    this.visits.set(body.userId, { space: MINE2_SPACE, pose: village });
+    this.lastSwitchAt.set(body.userId, now);
+    const spawn = deepMineSpawnFor(occupied);
+    body.space = MINE2_SPACE;
+    body.x = spawn.x;
+    body.z = spawn.z;
+    body.rotY = spawn.rotY;
+    body.moving = false;
+    return { ok: true, space: MINE2_SPACE };
+  }
+
+  /** 업데이트 24-B: 깊은 광산에서 광산 1층 포탈 앞으로 나가기. 깊은 광산 출구 포탈 앞에서만 */
+  exitDeepMine(body: HouseBody | null | undefined, now: number): HouseResult {
+    if (!body) return { ok: false, reason: '플레이어를 찾을 수 없어요.' };
+    if (!body.connected) return { ok: false, reason: '연결이 잠깐 끊겼어요. 다시 연결된 뒤에 해 주세요.' };
+    if (!isDeepMineSpace(body.space)) return { ok: false, reason: '깊은 광산 안에 있지 않아요.' };
+    if (this.coolingDown(body.userId, now)) return { ok: false, reason: '잠시 후에 다시 해 주세요.' };
+    if (body.action) return { ok: false, reason: '하던 일을 먼저 마쳐 주세요.' };
+    if (!isAtDeepMineExit(body.x, body.z, MINE_PORTAL_SERVER_RANGE)) return { ok: false, reason: '출구 포탈 앞으로 가 주세요.' };
+
+    const village = this.villagePose(body)!;
+    this.visits.set(body.userId, { space: MINE_SPACE, pose: village });
+    this.lastSwitchAt.set(body.userId, now);
+    const pose = minePortalReturnPose();
+    body.space = MINE_SPACE;
+    body.x = pose.x;
+    body.z = pose.z;
+    body.rotY = pose.rotY;
+    body.moving = false;
+    return { ok: true, space: MINE_SPACE };
+  }
+
+  /**
    * 숨바꼭질 숲에 들어가기 (업데이트 20-C). 마을의 정자 문 앞 또는 두리 가까이에서만 (nearDuri: 서버가 잰 값).
    * 마을 위치를 보관하고 숲 대기 정자 안 빈자리로 옮긴다. occupied: 숲 안에 이미 있는 사람들의 위치
    */
@@ -476,6 +533,8 @@ export class HouseSystem {
     if (isHomeSpace(body.space)) return houseExitPose(HOME_GATE, saved);
     // 광산: 들어가기 전 마을 위치, 안전하지 않으면 광산 입구 앞 (광산 안 좌표는 저장하지 않는다)
     if (isMineSpace(body.space)) return mineExitPose(saved);
+    // 깊은 광산 (업데이트 24-B): 광산에 들어가기 전 마을 위치, 안전하지 않으면 광산 입구 앞 (깊은 광산 좌표는 저장하지 않는다)
+    if (isDeepMineSpace(body.space)) return mineExitPose(saved);
     // 모험의 숲 (업데이트 8-3A): 들어가기 전 마을 위치, 안전하지 않으면 아치 앞 (숲 안 좌표는 저장하지 않는다)
     if (isAdventureSpace(body.space)) return adventureExitPose(saved);
     // 수정 동굴 (업데이트 23-C): 숲에 들어가기 전 마을 위치, 안전하지 않으면 아치 앞 (동굴 안 좌표는 저장하지 않는다)

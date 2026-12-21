@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ADVENTURE_NAME, ADVENTURE_ZONES, CAVE_NAME, CAVE_ZONES, HIDE_NAME, adventureZoneAt, caveZoneAt, isBattleSpace, isCaveSpace, findPlaceAt, getHouseInterior, isAdventureSpace, isHideSeekSpace, isMineSpace } from '@little-forest/shared';
+import { ADVENTURE_NAME, ADVENTURE_ZONES, CAVE_NAME, CAVE_ZONES, HIDE_NAME, adventureZoneAt, caveZoneAt, isBattleSpace, isCaveSpace, findPlaceAt, getHouseInterior, isAdventureSpace, isHideSeekSpace, isMineSpace, isDeepMineSpace, MINE2_NAME } from '@little-forest/shared';
 import { useUiStore } from '../../store/uiStore';
 import { useNetworkStore } from '../../net/networkStore';
 import { interiorPlaceName } from '../../net/guestHomeStore';
@@ -158,7 +158,8 @@ export function CameraRig() {
     const selfSpace = useNetworkStore.getState().selfSpace;
     const interior = getHouseInterior(selfSpace);
     // 업데이트 3-A: 광산도 실내처럼 가까운 시점 (벽이 낮은 동굴이라 같은 각도로 내려다본다)
-    const inMine = isMineSpace(selfSpace);
+    // 업데이트 24-B: 깊은 광산도 같은 시점
+    const inMine = isMineSpace(selfSpace) || isDeepMineSpace(selfSpace);
     const indoor = interior !== null || inMine;
     let snap = cameraFocus.snapRequested;
     cameraFocus.snapRequested = false;
@@ -269,7 +270,9 @@ export function CameraRig() {
         interior
           ? interiorPlaceName(interior.id, interior.building.name)
           : inMine
-            ? MINE_PLACE_NAME
+            ? isDeepMineSpace(selfSpace)
+              ? `💎 ${MINE2_NAME}`
+              : MINE_PLACE_NAME
             : isHideSeekSpace(selfSpace)
               ? `🙈 ${HIDE_NAME}`
               : isAdventureSpace(selfSpace)

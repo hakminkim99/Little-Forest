@@ -57,6 +57,9 @@ export const palette = {
   mineHole: '#17110e',
   mineLantern: '#ffc66e',
   mineRail: '#8a8f99',
+  // 업데이트 24-B: 광산 포탈 (따뜻한 주황 고리 · 보라 빛) · 깊은 광산 수정 장식
+  minePortal: { portal: '#c79bff', portalCore: '#fff0dc', portalRing: '#ffab5c', stones: ['#ffb870', '#b98cff'] as readonly string[] },
+  mineCrystal: ['#8fe3ff', '#c8a2ff', '#ffb3e0'] as readonly string[],
   // 업데이트 3-B: 광석 바위에 박힌 색 점
   ore: { stoneRock: '#a39a92', coalRock: '#2b2725', copperRock: '#e3874a', ironRock: '#d9c7a8', goldRock: '#f5cf45', diamondRock: '#7fe0f2' },
   oreCrack: '#2a221e',

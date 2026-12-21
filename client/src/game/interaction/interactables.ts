@@ -38,6 +38,10 @@ import {
   isAtAdventureExit,
   isAtAdventurePortal,
   isAtCaveExit,
+  isAtMinePortal,
+  isAtDeepMineExit,
+  isDeepMineSpace,
+  MINE2_ENTER_MESSAGE,
   isCaveSpace,
   isAtAdventureGate,
   isAtInteriorDoor,
@@ -293,7 +297,16 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
   // 광산(업데이트 3-A): 출구로 나가기 + 같은 광산 안 친구에게 인사하기
   if (isMineSpace(net.selfSpace)) {
     if (isAtMineExit(x, z)) return { id: `${DOOR_PREFIX}mine-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    // 업데이트 24-B: 가장 깊은 곳 포탈 → 깊은 광산 (몬스터가 없어서 확인창 없이)
+    if (isAtMinePortal(x, z)) return { id: `${DOOR_PREFIX}deep-mine`, actionLabel: '💎 깊은 광산으로', keyboardLabel: 'E 키를 눌러 깊은 광산으로' };
     // 3-B: 손이 닿는 광석 바위 (친구가 바위보다 확실히 가까우면 인사)
+    const rock = net.status === 'connected' ? nearestSpaceSpot(net.selfSpace, x, z) : null;
+    const friend = nearestFriend(x, z, net.selfSpace, rock ? rock.dist : Infinity);
+    return friend?.target ?? rock?.target ?? nearestPet(x, z, net.selfSpace);
+  }
+  // 깊은 광산(업데이트 24-B): 출구 포탈로 1층에 돌아가기 + 광석 바위 + 같은 곳 친구에게 인사하기
+  if (isDeepMineSpace(net.selfSpace)) {
+    if (isAtDeepMineExit(x, z)) return { id: `${DOOR_PREFIX}deep-mine-exit`, actionLabel: '광산으로 돌아가기', keyboardLabel: 'E 키를 눌러 광산으로 돌아가기' };
     const rock = net.status === 'connected' ? nearestSpaceSpot(net.selfSpace, x, z) : null;
     const friend = nearestFriend(x, z, net.selfSpace, rock ? rock.dist : Infinity);
     return friend?.target ?? rock?.target ?? nearestPet(x, z, net.selfSpace);
@@ -629,6 +642,19 @@ function openDoor(what: string): boolean {
   }
   if (what === 'mine-exit') {
     void runSpaceTransition(() => connection.exitMine());
+    return true;
+  }
+  // 업데이트 24-B: 깊은 광산 (포탈 소리 + 들어가면 나에게만 안내)
+  if (what === 'deep-mine') {
+    playSfx('portal');
+    void runSpaceTransition(() => connection.enterDeepMine()).then((ok) => {
+      if (ok) useSocialStore.getState().toast(MINE2_ENTER_MESSAGE);
+    });
+    return true;
+  }
+  if (what === 'deep-mine-exit') {
+    playSfx('portal');
+    void runSpaceTransition(() => connection.exitDeepMine());
     return true;
   }
   // 업데이트 8-3A: 모험의 숲 (들어가면 나에게만 안내)

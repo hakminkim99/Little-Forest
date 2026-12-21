@@ -20,9 +20,10 @@ function seeded(i: number): number {
   return s - Math.floor(s);
 }
 
-export const OreRocks = memo(function OreRocks() {
+/** space: 이 공간의 광석 바위만 그린다 (업데이트 24-B: 깊은 광산 'mine2' 도 같은 바위) */
+export const OreRocks = memo(function OreRocks({ space = MINE_SPACE }: { space?: string }) {
   const depleted = useActivityStore((s) => s.gatherDepleted);
-  const spots = useMemo(() => GATHER_SPOTS.filter((s) => isOreRockKind(s.kind) && gatherSpotSpace(s) === MINE_SPACE), []);
+  const spots = useMemo(() => GATHER_SPOTS.filter((s) => isOreRockKind(s.kind) && gatherSpotSpace(s) === space), [space]);
   return (
     <group>
       {spots.map((s, i) => (depleted.has(s.id) ? <Rubble key={s.id} spot={s} seed={i} /> : <OreRock key={s.id} spot={s} seed={i} />))}

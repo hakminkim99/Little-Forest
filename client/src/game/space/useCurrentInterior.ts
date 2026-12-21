@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { getHouseInterior, isAdventureSpace, isCaveSpace, isHideSeekSpace, isHomeSpace, isMineSpace, type HouseInterior } from '@little-forest/shared';
+import { getHouseInterior, isAdventureSpace, isCaveSpace, isHideSeekSpace, isHomeSpace, isMineSpace, isDeepMineSpace, type HouseInterior } from '@little-forest/shared';
 import { useNetworkStore } from '../../net/networkStore';
 import { useHomeStore } from '../../net/homeStore';
 import { useGuestHomeStore } from '../../net/guestHomeStore';
@@ -17,6 +17,7 @@ export function useCurrentInterior(): {
   adventure: boolean;
   hide: boolean;
   cave: boolean;
+  deepMine: boolean;
 } {
   const space = useNetworkStore((s) => s.selfSpace);
   const home = useHomeStore((s) => s.interior);
@@ -33,7 +34,9 @@ export function useCurrentInterior(): {
     const hide = isHideSeekSpace(space);
     // 업데이트 23-C: 수정 동굴도 마을을 숨기는 공간
     const cave = isCaveSpace(space);
-    return { space, interior, indoors: interior !== null || isHomeSpace(space) || mine || adventure || hide || cave, mine, adventure, hide, cave };
+    // 업데이트 24-B: 깊은 광산도 마을을 숨기는 공간
+    const deepMine = isDeepMineSpace(space);
+    return { space, interior, indoors: interior !== null || isHomeSpace(space) || mine || adventure || hide || cave || deepMine, mine, adventure, hide, cave, deepMine };
     // home·guest 는 쓰지 않지만 의존값에 둔다: 개인 집 실내가 등록·교체되면 다시 찾는다 (공간 id 로 찾으므로 남의 집에서 내 집 배치가 나오지 않는다)
   }, [space, home, guest]);
 }

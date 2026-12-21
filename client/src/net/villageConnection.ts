@@ -687,6 +687,15 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.EXIT_CAVE);
   }
 
+  /** 업데이트 24-B: 광산 1층 포탈로 깊은 광산에 들어가기 / 1층으로 나가기 (포탈 앞인지는 서버가 확인한다) */
+  enterDeepMine(): boolean {
+    return this.sendIfConnected(MESSAGE.ENTER_DEEP_MINE);
+  }
+
+  exitDeepMine(): boolean {
+    return this.sendIfConnected(MESSAGE.EXIT_DEEP_MINE);
+  }
+
   /** 업데이트 20-C: 숨바꼭질 숲에 들어가기 / 나가기 (정자·두리 가까이인지, 출구 앞인지는 서버가 확인한다) */
   hideEnter(): boolean {
     return this.sendIfConnected(MESSAGE.HIDE_ENTER);
