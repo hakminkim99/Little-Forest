@@ -77,6 +77,7 @@ import {
   MINE_ACTION_MS,
   MINE_MOVE_TOLERANCE,
   MINE_SPACE,
+  MINE2_SPACE,
 } from '@little-forest/shared';
 import type { ActivityRepo, GatherResolveResult, GatherResult } from '../../db/activityRepo';
 import type { WishRepo } from '../../db/wishRepo';
@@ -524,7 +525,11 @@ export class Activities {
       return reject(client, {
         action: 'gather',
         reason:
-          spotSpace === '' ? villageOnlyReason(player.space) : spotSpace === MINE_SPACE ? '광산 안에서만 캘 수 있어요.' : '여기에서는 주울 수 있는 게 없어요.',
+          spotSpace === '' ? villageOnlyReason(player.space) : spotSpace === MINE_SPACE
+              ? '광산 안에서만 캘 수 있어요.'
+              : spotSpace === MINE2_SPACE
+                ? '깊은 광산 안에서만 캘 수 있어요.'
+                : '여기에서는 주울 수 있는 게 없어요.',
       });
     }
     if (player.furnitureAction) return reject(client, { action: 'gather', reason: '앉거나 누운 채로는 딸 수 없어요. 먼저 일어나 주세요.' });

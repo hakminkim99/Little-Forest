@@ -231,7 +231,7 @@ describe('채집 장소 다시 나타나기 (Stage 5-1)', () => {
 
 describe('땅 채집물 (Stage 5-2)', () => {
   const ground = GATHER_SPOTS.filter((s) => isGroundGatherKind(s.kind));
-  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree' && s.kind !== 'silverCoin' && !s.id.startsWith('ore-'));
+  const old = GATHER_SPOTS.filter((s) => !isGroundGatherKind(s.kind) && s.kind !== 'chopTree' && s.kind !== 'silverCoin' && !s.id.startsWith('ore-') && !s.id.startsWith('ore2-'));
   const d = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
   // 업데이트 12: 들꽃 14·버섯 12·나뭇가지 12 (0~7번은 예전 그대로, 8번부터 넓어진 바깥 땅)
@@ -244,7 +244,7 @@ describe('땅 채집물 (Stage 5-2)', () => {
     }
     expect(ground).toHaveLength(38);
     expect(new Set(GATHER_SPOTS.map((s) => s.id)).size).toBe(GATHER_SPOTS.length);
-    expect(GATHER_SPOTS).toHaveLength(old.length + 38 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6 + 27);
+    expect(GATHER_SPOTS).toHaveLength(old.length + 38 + GATHER_SPOTS.filter((s) => s.kind === 'chopTree').length + 6 + 27 + 14); // 업데이트 24-B: 깊은 광산 바위 14곳
   });
 
   it('기존 178곳은 id·자리·손 닿는 거리가 그대로다 (main 과 같은 값)', () => {

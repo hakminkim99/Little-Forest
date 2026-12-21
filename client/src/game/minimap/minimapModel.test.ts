@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAVE, CAVE_PROPS, CAVE_SPACE, adventurePortalPoint, ADVENTURE, ADVENTURE_GATE, ADVENTURE_PROPS, ADVENTURE_SPACE, BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, PATHS, WORLD } from '@little-forest/shared';
+import { CAVE, CAVE_PROPS, CAVE_SPACE, adventurePortalPoint, ADVENTURE, ADVENTURE_GATE, ADVENTURE_PROPS, ADVENTURE_SPACE, BUILDINGS, HOUSE_INTERIORS, MINE, MINE_SPACE, MINE2, MINE2_SPACE, MINE2_ORE_ROCKS, MINE2_PILLARS, minePortalPoint, PATHS, WORLD } from '@little-forest/shared';
 import { MINIMAP_COLORS, clampToFrame, minimapBackground, minimapFrameFor, minimapLabels, minimapMarkers, minimapPois, worldToMinimap, type MinimapInput } from './minimapModel';
 
 const house = HOUSE_INTERIORS[0];
@@ -67,7 +67,7 @@ describe('점 목록', () => {
     const ms = minimapMarkers({ ...base, space: MINE_SPACE, me: { x: -100, z: 5, rotY: 0 } });
     expect(ms.some((m) => m.kind === 'villager')).toBe(false);
     expect(ms.filter((m) => m.kind === 'player')).toEqual([{ kind: 'player', x: -100, z: 0, edge: false }]);
-    expect(ms.filter((m) => m.kind === 'poi').map((m) => m.icon)).toEqual(['🚪']);
+    expect(ms.filter((m) => m.kind === 'poi').map((m) => m.icon)).toEqual(['🚪', '💎']); // 업데이트 24-B: 깊은 광산 포탈
   });
 
   it('범위 밖 플레이어·몬스터는 가장자리에 붙는다', () => {
@@ -202,5 +202,25 @@ describe('업데이트 23-C: 수정 동굴 미니맵', () => {
   it('숲 미니맵의 포탈 🔮 은 포탈 자리', () => {
     const portal = minimapPois(minimapFrameFor('adventure')!).find((p) => p.icon === '🔮')!;
     expect(portal).toMatchObject(adventurePortalPoint());
+  });
+});
+
+describe('업데이트 24-B: 깊은 광산 미니맵', () => {
+  it('깊은 광산은 광산 모양으로 전체가 들어오고, 출구 포탈 🌀 · 바위·기둥이 보인다. 1층에는 깊은 광산 포탈 💎', () => {
+    const frame = minimapFrameFor(MINE2_SPACE)!;
+    expect(frame.kind).toBe('mine');
+    expect(frame.cx).toBeCloseTo(MINE2.origin.x);
+    expect(frame.cz).toBeCloseTo(MINE2.origin.z);
+    const b = MINE2.bounds;
+    for (const [x, z] of [
+      [b.minX, b.minZ],
+      [b.maxX, b.maxZ],
+    ]) {
+      expect(clampToFrame(frame, x!, z!, 0).edge).toBe(false);
+    }
+    expect(minimapPois(frame)).toEqual([{ x: MINE2.exit.x, z: MINE2.exit.z, icon: '🌀', name: '광산으로 돌아가는 포탈' }]);
+    expect(minimapBackground(frame).filter((s) => s.t === 'circle')).toHaveLength(MINE2_PILLARS.length + MINE2_ORE_ROCKS.length);
+    const portal = minePortalPoint();
+    expect(minimapPois(minimapFrameFor(MINE_SPACE)!)).toContainEqual({ x: portal.x, z: portal.z, icon: '💎', name: '깊은 광산 포탈' });
   });
 });

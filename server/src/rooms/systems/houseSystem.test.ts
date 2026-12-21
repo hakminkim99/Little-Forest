@@ -17,6 +17,10 @@ import {
   adventurePortalPoint,
   adventurePortalReturnPose,
   CAVE,
+  MINE2,
+  mineDoorstep,
+  minePortalPoint,
+  minePortalReturnPose,
 } from '@little-forest/shared';
 import { HouseSystem, freeVillagePose, type HouseBody } from './houseSystem';
 
@@ -316,6 +320,56 @@ describe('업데이트 23-C: 수정 동굴 드나들기 (HouseSystem)', () => {
       const body: HouseBody = { userId: 'u2', connected: true, space, action: '', x: p.x, z: p.z, rotY: 0, moving: false };
       expect(houses.enterCave(body, T0, false)).toMatchObject({ ok: false });
       expect(body.space).toBe(space);
+    }
+  });
+});
+
+describe('업데이트 24-B: 깊은 광산 드나들기 (HouseSystem)', () => {
+  it('1층 포탈 → 깊은 광산 → 1층 포탈 앞. 그동안 저장할 위치는 늘 광산에 들어가기 전 마을 자리', () => {
+    const houses = new HouseSystem(0);
+    const door = mineDoorstep(0.5);
+    const body: HouseBody = { userId: 'u1', connected: true, space: '', action: '', x: door.x, z: door.z, rotY: 0.3, moving: false };
+    // 마을에서는 깊은 광산에 못 간다
+    expect(houses.enterDeepMine(body, T0, false)).toMatchObject({ ok: false });
+    expect(houses.enterMine(body, T0 + 1, false).ok).toBe(true);
+    // 광산 입구 쪽에서는 못 간다 (포탈 범위 밖)
+    expect(houses.enterDeepMine(body, T0 + 2, false)).toMatchObject({ ok: false, reason: '포탈에 조금 더 가까이 가 주세요.' });
+    const p = minePortalPoint();
+    body.x = p.x;
+    body.z = p.z;
+    expect(houses.enterDeepMine(body, T0 + 3, true)).toMatchObject({ ok: false }); // 점프 중
+    body.action = 'mine';
+    expect(houses.enterDeepMine(body, T0 + 4, false)).toMatchObject({ ok: false }); // 곡괭이질 중
+    body.action = '';
+    expect(houses.enterDeepMine(body, T0 + 5, false)).toEqual({ ok: true, space: 'mine2' });
+    expect(body).toMatchObject({ space: 'mine2', x: MINE2.spawn.x, z: MINE2.spawn.z });
+    expect(houses.villagePose(body)).toEqual({ x: door.x, z: door.z, rotY: 0.3 });
+    expect(houses.enterDeepMine(body, T0 + 6, false)).toMatchObject({ ok: false }); // 이미 안
+    // 출구 포탈이 아니면 못 나간다
+    expect(houses.exitDeepMine(body, T0 + 7)).toMatchObject({ ok: false });
+    body.x = MINE2.exit.x;
+    body.z = MINE2.exit.z;
+    expect(houses.exitDeepMine(body, T0 + 8)).toEqual({ ok: true, space: 'mine' });
+    const back = minePortalReturnPose();
+    expect(body).toMatchObject({ space: 'mine', x: back.x, z: back.z });
+    expect(houses.villagePose(body)).toEqual({ x: door.x, z: door.z, rotY: 0.3 });
+    // 1층에서 다시 깊은 광산으로 들어갈 때 나온 자리에서는 포탈 범위 밖 (바로 다시 들어가지 않는다)
+    expect(houses.enterDeepMine(body, T0 + 9, false)).toMatchObject({ ok: false });
+  });
+
+  it('드나들기 대기 시간 안에는 거절, 다른 공간(숲·동굴)에서는 들어갈 수 없다', () => {
+    const houses = new HouseSystem(1000);
+    const p = minePortalPoint();
+    const body: HouseBody = { userId: 'u3', connected: true, space: 'mine', action: '', x: p.x, z: p.z, rotY: 0, moving: false };
+    expect(houses.enterDeepMine(body, T0, false).ok).toBe(true);
+    body.x = MINE2.exit.x;
+    body.z = MINE2.exit.z;
+    expect(houses.exitDeepMine(body, T0 + 500)).toMatchObject({ ok: false, reason: '잠시 후에 다시 해 주세요.' });
+    expect(houses.exitDeepMine(body, T0 + 1000).ok).toBe(true);
+    for (const space of ['adventure', 'cave']) {
+      const other: HouseBody = { userId: 'u4', connected: true, space, action: '', x: p.x, z: p.z, rotY: 0, moving: false };
+      expect(houses.enterDeepMine(other, T0, false)).toMatchObject({ ok: false });
+      expect(other.space).toBe(space);
     }
   });
 });

@@ -95,7 +95,7 @@ export const COLLECTIBLES = [
   { id: 'freshwater_shrimp', name: '민물새우', emoji: '🦐', description: '여름 연못의 개구리밥 아래에 숨어 사는 작은 새우.', category: 'fish' },
   { id: 'goldfish', name: '금붕어', emoji: '🐡', description: '봄 연못에서 꼬리를 살랑이는 빨간 금붕어.', category: 'fish' },
   { id: 'pale_chub', name: '피라미', emoji: '🐟', description: '맑은 강물을 재빠르게 헤엄치는 피라미.', category: 'fish' },
-  { id: 'mandarin_fish', name: '쏘가리', emoji: '🐆', description: '밤이 되면 강 바위 틈에서 나오는 무늬 물고기.', category: 'fish' },
+  { id: 'mandarin_fish', name: '쏘가리', emoji: '🐟', description: '밤이 되면 강 바위 틈에서 나오는 무늬 물고기.', category: 'fish' },
   { id: 'sweetfish', name: '은어', emoji: '🎐', description: '여름 강에서 은빛으로 반짝이는 은어.', category: 'fish' },
   { id: 'smelt', name: '빙어', emoji: '🧊', description: '차가운 겨울 강을 좋아하는 투명한 빙어.', category: 'fish' },
   { id: 'mackerel', name: '고등어', emoji: '🐟', description: '바다에서 떼 지어 다니는 줄무늬 고등어.', category: 'fish' },

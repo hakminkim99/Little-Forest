@@ -32,8 +32,9 @@ interface Particle {
   dust: boolean;
 }
 
-export function MineEffects() {
-  const rocks = useMemo(() => GATHER_SPOTS.filter((s) => isOreRockKind(s.kind) && gatherSpotSpace(s) === MINE_SPACE), []);
+/** space: 이 공간의 광석 바위만 (업데이트 24-B: 깊은 광산도 같은 연출) */
+export function MineEffects({ space = MINE_SPACE }: { space?: string }) {
+  const rocks = useMemo(() => GATHER_SPOTS.filter((s) => isOreRockKind(s.kind) && gatherSpotSpace(s) === space), [space]);
   const rockMap = useMemo(() => new Map(rocks.map((s) => [s.id, s])), [rocks]);
   const rockIds = useMemo(() => new Set(rocks.map((s) => s.id)), [rocks]);
   const meshes = useRef<(THREE.Mesh | null)[]>([]);

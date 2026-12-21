@@ -211,7 +211,11 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
     speed: 2.6,
     radius: 0.45,
     coins: [4, 8],
-    drops: [{ itemId: 'gold_ore', quantity: 1, chance: 0.3 }],
+    // 다이아몬드: 업데이트 24-A 사용자 요청으로 새로 5%
+    drops: [
+      { itemId: 'gold_ore', quantity: 1, chance: 0.3 },
+      { itemId: 'diamond', quantity: 1, chance: 0.05 },
+    ],
   },
   bluegolem: {
     id: 'bluegolem',
@@ -224,10 +228,10 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
     speed: 1.5,
     radius: 0.8,
     coins: [8, 14],
-    // 다이아몬드: 문서 예시 3% → 사용자 요청으로 6%
+    // 다이아몬드: 문서 예시 3% → 사용자 요청으로 6% → 업데이트 24-A 사용자 요청으로 15%
     drops: [
       { itemId: 'gold_ore', quantity: 1, chance: 0.45 },
-      { itemId: 'diamond', quantity: 1, chance: 0.06 },
+      { itemId: 'diamond', quantity: 1, chance: 0.15 },
     ],
     strong: true,
   },
@@ -242,10 +246,10 @@ export const MONSTERS: Readonly<Record<MonsterKind, MonsterDef>> = {
     speed: 1.0,
     radius: 0.9,
     coins: [12, 20],
-    // 다이아몬드: 문서 예시 8% → 사용자 요청으로 15%
+    // 다이아몬드: 문서 예시 8% → 사용자 요청으로 15% → 업데이트 24-A 사용자 요청으로 30% (2배)
     drops: [
       { itemId: 'gold_ore', quantity: 2, chance: 0.4 },
-      { itemId: 'diamond', quantity: 1, chance: 0.15 },
+      { itemId: 'diamond', quantity: 1, chance: 0.3 },
     ],
     strong: true,
   },

@@ -15,6 +15,7 @@ import {
   fishingWaterAt,
   bugPositionAt,
   canThrowCoinFrom,
+  formatWishWait,
   gatherSpotSpace,
   flowerItemFor,
   getCollectible,
@@ -38,6 +39,10 @@ import {
   isAtAdventureExit,
   isAtAdventurePortal,
   isAtCaveExit,
+  isAtMinePortal,
+  isAtDeepMineExit,
+  isDeepMineSpace,
+  MINE2_ENTER_MESSAGE,
   isCaveSpace,
   isAtAdventureGate,
   isAtInteriorDoor,
@@ -160,6 +165,8 @@ const FISH_PREFIX = 'fish:';
 const BUG_PREFIX = 'bug:';
 /** 업데이트 1: 광장 분수에 은색 동전 던지기 ("wish:<가진 개수>" — 개수가 바뀌면 버튼 글자도 바뀐다) */
 const WISH_PREFIX = 'wish:';
+/** 업데이트 24-C: 분수 쿨타임 중 버튼 (wish:wait:0:42) */
+const WISH_WAIT = 'wait:';
 /** 집 현관문: "door:enter:<건물 id>" (마을에서) / "door:home" (개인 집 입구) / "door:exit" (집 안에서)
  *  광산(업데이트 3-A): "door:mine" (마을의 광산 입구) / "door:mine-exit" (동굴 안 출구) */
 const DOOR_PREFIX = 'door:';
@@ -293,7 +300,16 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
   // 광산(업데이트 3-A): 출구로 나가기 + 같은 광산 안 친구에게 인사하기
   if (isMineSpace(net.selfSpace)) {
     if (isAtMineExit(x, z)) return { id: `${DOOR_PREFIX}mine-exit`, actionLabel: '마을로 나가기', keyboardLabel: 'E 키를 눌러 마을로 나가기' };
+    // 업데이트 24-B: 가장 깊은 곳 포탈 → 깊은 광산 (몬스터가 없어서 확인창 없이)
+    if (isAtMinePortal(x, z)) return { id: `${DOOR_PREFIX}deep-mine`, actionLabel: '💎 깊은 광산으로', keyboardLabel: 'E 키를 눌러 깊은 광산으로' };
     // 3-B: 손이 닿는 광석 바위 (친구가 바위보다 확실히 가까우면 인사)
+    const rock = net.status === 'connected' ? nearestSpaceSpot(net.selfSpace, x, z) : null;
+    const friend = nearestFriend(x, z, net.selfSpace, rock ? rock.dist : Infinity);
+    return friend?.target ?? rock?.target ?? nearestPet(x, z, net.selfSpace);
+  }
+  // 깊은 광산(업데이트 24-B): 출구 포탈로 1층에 돌아가기 + 광석 바위 + 같은 곳 친구에게 인사하기
+  if (isDeepMineSpace(net.selfSpace)) {
+    if (isAtDeepMineExit(x, z)) return { id: `${DOOR_PREFIX}deep-mine-exit`, actionLabel: '광산으로 돌아가기', keyboardLabel: 'E 키를 눌러 광산으로 돌아가기' };
     const rock = net.status === 'connected' ? nearestSpaceSpot(net.selfSpace, x, z) : null;
     const friend = nearestFriend(x, z, net.selfSpace, rock ? rock.dist : Infinity);
     return friend?.target ?? rock?.target ?? nearestPet(x, z, net.selfSpace);
@@ -410,7 +426,12 @@ export function findInteractable(x: number, z: number): InteractTarget | null {
     // 업데이트 1: 광장 분수 둘레 → 은색 동전 던지기 (벤치·주민·친구가 아주 가까우면 그쪽이 먼저)
     if (canThrowCoinFrom(x, z) && WISH_PRIORITY_DIST < bestDist) {
       const coins = itemCount(SILVER_COIN_ITEM);
-      best = { id: `${WISH_PREFIX}${coins}`, actionLabel: `은색 동전 던지기 🪙 (${coins}개)` };
+      // 업데이트 24-C: 1분 쿨타임 중이면 남은 시간 (id 가 초마다 바뀌어 글자가 새로 그려진다)
+      const wait = useActivityStore.getState().wishReadyAt - Date.now();
+      best =
+        wait > 0
+          ? { id: `${WISH_PREFIX}${WISH_WAIT}${formatWishWait(wait)}`, actionLabel: `🪙 ${formatWishWait(wait)} 기다리는 중…` }
+          : { id: `${WISH_PREFIX}${coins}`, actionLabel: `은색 동전 던지기 🪙 (${coins}개)` };
       bestDist = WISH_PRIORITY_DIST;
     }
 
@@ -631,6 +652,19 @@ function openDoor(what: string): boolean {
     void runSpaceTransition(() => connection.exitMine());
     return true;
   }
+  // 업데이트 24-B: 깊은 광산 (포탈 소리 + 들어가면 나에게만 안내)
+  if (what === 'deep-mine') {
+    playSfx('portal');
+    void runSpaceTransition(() => connection.enterDeepMine()).then((ok) => {
+      if (ok) useSocialStore.getState().toast(MINE2_ENTER_MESSAGE);
+    });
+    return true;
+  }
+  if (what === 'deep-mine-exit') {
+    playSfx('portal');
+    void runSpaceTransition(() => connection.exitDeepMine());
+    return true;
+  }
   // 업데이트 8-3A: 모험의 숲 (들어가면 나에게만 안내)
   if (what === 'adventure') {
     void runSpaceTransition(() => connection.enterAdventure()).then((ok) => {
@@ -797,6 +831,11 @@ function gather(spotId: string): boolean {
 
 /** 분수에 은색 동전 던지기 (업데이트 1). 동전이 없으면 안내만 — 실제 개수·거리는 서버가 다시 확인한다 */
 function throwCoin(sourceId: string): boolean {
+  const wait = useActivityStore.getState().wishReadyAt - Date.now();
+  if (wait > 0) {
+    useUiStore.getState().setMessage({ sourceId, title: '⛲ 광장 분수', text: `동전이 가라앉을 때까지 기다려 주세요. (${formatWishWait(wait)} 남음)` });
+    return true;
+  }
   if (itemCount(SILVER_COIN_ITEM) <= 0) {
     useUiStore.getState().setMessage({ sourceId, title: '⛲ 광장 분수', text: NO_COIN_MESSAGE });
     return true;

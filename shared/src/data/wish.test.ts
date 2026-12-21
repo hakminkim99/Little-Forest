@@ -17,7 +17,7 @@ import {
 } from './activities';
 import { COLLECTIBLES, getCollectible } from './items';
 import { SELL_PRICES } from './shop';
-import { NO_COIN_MESSAGE, SILVER_COIN_ITEM, WISH, WISH_LINES, canThrowCoinFrom, rollWishGift, wishGiftReward, wishMessage } from './wish';
+import { NO_COIN_MESSAGE, SILVER_COIN_ITEM, WISH, WISH_GIFT, WISH_GIFT_ITEMS, WISH_LINES, canThrowCoinFrom, formatWishWait, rollWishGift, wishGiftReward, wishMessage } from './wish';
 
 const seq = (...vals: number[]) => {
   let i = 0;
@@ -45,9 +45,9 @@ describe('집 안의 은색 동전 (업데이트 1)', () => {
     // DB 의 채집 장소 id 규칙 (gather_cooldowns.spot_id)
     for (const s of coins) expect(s.id).toMatch(/^[a-zA-Z0-9_-]{1,40}$/);
     // 마을 채집 장소는 공간이 없다 (마을)
-    for (const s of GATHER_SPOTS.filter((g) => g.kind !== 'silverCoin' && !g.id.startsWith('ore-'))) expect(gatherSpotSpace(s)).toBe('');
+    for (const s of GATHER_SPOTS.filter((g) => g.kind !== 'silverCoin' && !g.id.startsWith('ore-') && !g.id.startsWith('ore2-'))) expect(gatherSpotSpace(s)).toBe('');
     // 기존 장소 순서 뒤에 붙는다
-    expect(GATHER_SPOTS.filter((s) => !s.id.startsWith('ore-')).slice(-6)).toEqual(coins);
+    expect(GATHER_SPOTS.filter((s) => !s.id.startsWith('ore-') && !s.id.startsWith('ore2-')).slice(-6)).toEqual(coins);
   });
 
   it('방 안 걸을 수 있는 곳: 가구와 겹치지 않고, 현관문·들어온 자리 후보와 떨어져 있고, 손이 닿는다', () => {
@@ -99,36 +99,77 @@ describe('분수에 동전 던지기 (업데이트 1)', () => {
     expect(canThrowCoinFrom(PLAZA.x, PLAZA.z + PLAZA.fountainRadius + 0.1)).toBe(false); // 분수 안·턱
     expect(canThrowCoinFrom(PLAZA.x, PLAZA.z - PLAZA.fountainRadius - 2.2)).toBe(false); // 너무 멂
     expect(canThrowCoinFrom(100, 0)).toBe(false); // 집 안 좌표
-    expect(WISH.cooldownMs).toBe(3000);
+    // 업데이트 24-C: 1분 (DB 는 시계 차이 2초를 빼고 다시 확인)
+    expect(WISH.cooldownMs).toBe(60_000);
+    expect(WISH.dbCooldownMs).toBe(58_000);
   });
 
-  it('선물: 10% 확률, 그중 네잎클로버 30% / 도토리 3~8개', () => {
-    expect(rollWishGift(seq(0.1))).toEqual({ kind: 'none' });
+  it('업데이트 24-C 선물 굴림: 다이아 5% · 아무 아이템 45% · 꽝 50% (경계)', () => {
+    expect(WISH_GIFT.diamondChance + WISH_GIFT.itemChance).toBeCloseTo(0.5);
+    expect(rollWishGift(seq(0))).toEqual({ kind: 'diamond' });
+    expect(rollWishGift(seq(0.0499))).toEqual({ kind: 'diamond' });
+    expect(rollWishGift(seq(0.05, 0, 0))).toEqual({ kind: 'item', itemId: WISH_GIFT_ITEMS[0].itemId, quantity: WISH_GIFT_ITEMS[0].min });
+    expect(rollWishGift(seq(0.4999, 0, 0.9999999))).toEqual({ kind: 'item', itemId: WISH_GIFT_ITEMS[0].itemId, quantity: WISH_GIFT_ITEMS[0].max });
+    expect(rollWishGift(seq(0.5))).toEqual({ kind: 'none' });
     expect(rollWishGift(seq(0.99))).toEqual({ kind: 'none' });
-    expect(rollWishGift(seq(0.05, 0.1))).toEqual({ kind: 'clover' });
-    expect(rollWishGift(seq(0.05, 0.5, 0))).toEqual({ kind: 'acorn', amount: 3 });
-    expect(rollWishGift(seq(0.05, 0.5, 0.9999999))).toEqual({ kind: 'acorn', amount: 8 });
-    expect(rollWishGift(seq(0.05, 0.5, 7))).toEqual({ kind: 'acorn', amount: 8 });
-    let gifts = 0;
-    for (let i = 0; i < 4000; i++) {
+    // 표의 마지막(도토리 묶음)은 화폐 선물
+    const last = WISH_GIFT_ITEMS[WISH_GIFT_ITEMS.length - 1];
+    expect(rollWishGift(seq(0.2, 0.9999999, 0))).toEqual({ kind: 'acorn', amount: last.min });
+    expect(rollWishGift(seq(0.2, 0.9999999, 7))).toEqual({ kind: 'acorn', amount: last.max });
+    let diamonds = 0;
+    let items = 0;
+    for (let i = 0; i < 20000; i++) {
       const g = rollWishGift(Math.random);
+      if (g.kind === 'diamond') diamonds++;
+      if (g.kind === 'item' || g.kind === 'acorn') items++;
+      if (g.kind === 'item') {
+        const row = WISH_GIFT_ITEMS.find((r) => r.itemId === g.itemId)!;
+        expect(g.quantity >= row.min && g.quantity <= row.max).toBe(true);
+      }
       if (g.kind === 'acorn') expect(g.amount >= 3 && g.amount <= 8).toBe(true);
-      if (g.kind !== 'none') gifts++;
     }
-    expect(gifts / 4000).toBeGreaterThan(0.06);
-    expect(gifts / 4000).toBeLessThan(0.14);
+    expect(diamonds / 20000).toBeGreaterThan(0.035);
+    expect(diamonds / 20000).toBeLessThan(0.065);
+    expect(items / 20000).toBeGreaterThan(0.42);
+    expect(items / 20000).toBeLessThan(0.48);
+  });
+
+  it('아무 아이템 표: 가방에 있는 평범한 것들만 (다이아·은색 동전·금·씨앗·요리·옷 없음), 개수 1~3 (도토리 3~8)', () => {
+    const ids = WISH_GIFT_ITEMS.map((r) => r.itemId);
+    expect(new Set(ids).size).toBe(ids.length);
+    const allowed = new Set(['fruit', 'nature', 'fish', 'bug', 'ore']);
+    for (const r of WISH_GIFT_ITEMS) {
+      if (r.itemId === 'acorn') {
+        expect(r).toMatchObject({ min: 3, max: 8 });
+        continue;
+      }
+      const c = getCollectible(r.itemId);
+      expect(c, r.itemId).toBeDefined();
+      expect(allowed.has(c!.category as string), r.itemId).toBe(true);
+      expect(r.min).toBeGreaterThanOrEqual(1);
+      expect(r.max).toBeLessThanOrEqual(3);
+      expect(r.min).toBeLessThanOrEqual(r.max);
+    }
+    for (const banned of ['diamond', SILVER_COIN_ITEM, 'gold_ore', 'koi', 'rainbow_fish']) expect(ids).not.toContain(banned);
+    expect(ids).toContain('acorn');
   });
 
   it('선물 보상과 멘트', () => {
     expect(wishGiftReward({ kind: 'none' })).toEqual({ items: [], currency: 0 });
     expect(wishGiftReward({ kind: 'acorn', amount: 5 })).toEqual({ items: [], currency: 5 });
-    expect(wishGiftReward({ kind: 'clover' })).toEqual({ items: [{ itemId: 'clover', quantity: 1 }], currency: 0 });
+    expect(wishGiftReward({ kind: 'diamond' })).toEqual({ items: [{ itemId: 'diamond', quantity: 1 }], currency: 0 });
+    expect(wishGiftReward({ kind: 'item', itemId: 'peach', quantity: 2 })).toEqual({ items: [{ itemId: 'peach', quantity: 2 }], currency: 0 });
     expect(WISH_LINES).toHaveLength(9);
     expect(wishMessage({ kind: 'none' }, () => 0)).toBe(WISH_LINES[0]);
     expect(wishMessage({ kind: 'none' }, () => 0.9999999)).toBe(WISH_LINES[8]);
     expect(wishMessage({ kind: 'none' }, () => 3)).toBe(WISH_LINES[8]);
     expect(wishMessage({ kind: 'acorn', amount: 6 }, () => 0)).toBe('어? 분수 바닥에서 무언가 반짝여요! 🌰 도토리 6개를 받았어요!');
-    expect(wishMessage({ kind: 'clover' }, () => 0)).toContain('네잎클로버');
+    expect(wishMessage({ kind: 'item', itemId: 'peach', quantity: 2 }, () => 0)).toBe('어? 분수 바닥에서 무언가 반짝여요! 🍑 복숭아 2개를 받았어요!');
+    expect(wishMessage({ kind: 'diamond' }, () => 0)).toBe('✨💎 분수가 다이아몬드를 돌려줬어요!');
+    expect(formatWishWait(42_000)).toBe('0:42');
+    expect(formatWishWait(60_000)).toBe('1:00');
+    expect(formatWishWait(1)).toBe('0:01');
+    expect(formatWishWait(-5)).toBe('0:00');
     expect(NO_COIN_MESSAGE).toBe('은색 동전이 없어요. 집 안을 찾아보세요!');
   });
 });

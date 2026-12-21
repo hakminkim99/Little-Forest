@@ -110,6 +110,9 @@ from (values
      exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_boss_reward2')
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_monster_reward2')),
     (38, '20270114000000_sword_enhance.sql', '함수 lf_sword_enhance (다이아 칼 강화 · 마검)',
-     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_sword_enhance'))
+     exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_sword_enhance')),
+    (39, '20270115000000_wish_gifts.sql', '표 wish_gift_items (분수 선물) · 함수 lf_throw_coin2_tracked',
+     to_regclass('public.wish_gift_items') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_throw_coin2_tracked'))
 ) as t(n, migration, what, ok)
 order by t.n;

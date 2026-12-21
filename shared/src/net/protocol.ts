@@ -263,6 +263,9 @@ export const MESSAGE = {
   /** 업데이트 23-C: 모험의 숲 포탈로 수정 동굴에 들어가기 / 동굴에서 숲 포탈 앞으로 나가기 (내용 없음 — 포탈 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
   ENTER_CAVE: 'enterCave',
   EXIT_CAVE: 'exitCave',
+  /** 업데이트 24-B: 광산 1층 포탈로 깊은 광산에 들어가기 / 깊은 광산에서 1층 포탈 앞으로 나가기 (내용 없음 — 포탈 거리는 서버가 확인하고 SPACE_RESULT 로 답한다) */
+  ENTER_DEEP_MINE: 'enterDeepMine',
+  EXIT_DEEP_MINE: 'exitDeepMine',
   /** 점프 요청 (내용 없음 — 높이·시간은 서버·공용 상수로 정한다) */
   JUMP: 'jump',
   /** 집에 들어가기 (EnterHouseMessage) */

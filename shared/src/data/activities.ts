@@ -9,6 +9,7 @@ import { GARDEN_BEDS, POND } from '../world/layout';
 import { cropGrowMs, cropHarvestBonus } from './crops';
 import { HOUSE_INTERIORS } from '../world/interior';
 import { MINE_ORE_ROCKS, MINE_ORIGIN, MINE_SPACE, ORE_ROCK_KINDS, type OreRockKind } from '../world/mine';
+import { MINE2_ORE_ROCKS, MINE2_ORIGIN, MINE2_SPACE } from '../world/deepMine';
 import { localToWorld, worldToLocal } from '../math';
 import type { CollectibleId, Reward } from './items';
 
@@ -335,6 +336,10 @@ export function buildGatherSpots(): GatherSpot[] {
   // 업데이트 3-B: 광산의 광석 바위 (id: 'ore-<번호>', space = 'mine', 좌표는 월드 좌표로)
   MINE_ORE_ROCKS.forEach((r, i) => {
     spots.push({ id: `ore-${i}`, kind: r.kind, x: MINE_ORIGIN.x + r.x, z: MINE_ORIGIN.z + r.z, reach: ORE_ROCK_REACH, scale: 1, space: MINE_SPACE });
+  });
+  // 업데이트 24-B: 깊은 광산의 광석 바위 (id: 'ore2-<번호>', space = 'mine2', 기존 장소 순서 뒤에 붙인다)
+  MINE2_ORE_ROCKS.forEach((r, i) => {
+    spots.push({ id: `ore2-${i}`, kind: r.kind, x: MINE2_ORIGIN.x + r.x, z: MINE2_ORIGIN.z + r.z, reach: ORE_ROCK_REACH, scale: 1, space: MINE2_SPACE });
   });
   return spots;
 }

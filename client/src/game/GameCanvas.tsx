@@ -27,6 +27,7 @@ import { useUiStore } from '../store/uiStore';
 import { useCurrentInterior } from './space/useCurrentInterior';
 import { HomeGate } from './world/places/HomeGate';
 import { MineCave } from './world/mine/MineCave';
+import { DeepMineCave } from './world/mine/DeepMineCave';
 import { MineEntrance } from './world/mine/MineEntrance';
 import { AdventureForest } from './world/adventure/AdventureForest';
 import { CrystalCave } from './world/cave/CrystalCave';
@@ -53,7 +54,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
   const showColliders = useUiStore((s) => s.showColliders);
   // 내가 있는 공간 (서버가 정함). 집 안이면 마을을 숨기고(다시 만들지 않음) 그 집의 실내를 그린다
   // 개인 집(개인 집 시스템 3단계)은 서버가 검증한 내 집 배치로 만든 실내
-  const { interior, indoors, mine, adventure, hide, cave } = useCurrentInterior();
+  const { interior, indoors, mine, adventure, hide, cave, deepMine } = useCurrentInterior();
   const scenic = showsBalconyView(interior);
   const editingId = useHiddenFurnitureId();
   // 업데이트 16: 빛 번짐은 화질 효과 세기가 가장 높을 때만
@@ -76,7 +77,7 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
     >
       {/* 업데이트 23-A: 발코니 집은 바깥처럼 하늘색 배경(DayNightDriver 의 clearColor) + 안개 */}
       {indoors && !scenic ? (
-        <color attach="background" args={[mine ? palette.mineHole : adventure ? palette.advSky : cave ? palette.cave.sky : hide ? palette.hide.sky : INTERIOR_BACKDROP]} />
+        <color attach="background" args={[mine || deepMine ? palette.mineHole : adventure ? palette.advSky : cave ? palette.cave.sky : hide ? palette.hide.sky : INTERIOR_BACKDROP]} />
       ) : (
         <fog attach="fog" args={[palette.fog, 70, 170]} />
       )}
@@ -120,6 +121,8 @@ export function GameCanvas({ appearance }: { appearance: AvatarAppearance }) {
       )}
       {/* 업데이트 3-A: 광산 동굴 (광산 안에 있을 때만) */}
       {mine && <MineCave />}
+      {/* 업데이트 24-B: 깊은 광산 (그 안에 있을 때만) */}
+      {deepMine && <DeepMineCave />}
       {/* 업데이트 8-3A: 모험의 숲과 몬스터 (숲 안에 있을 때만) */}
       {adventure && <AdventureForest />}
       {/* 업데이트 20-C: 숨바꼭질 숲 (숲 안에 있을 때만) + 두리가 술래일 때의 두리 */}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_SPACE, adventureDoorstep, GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep } from '@little-forest/shared';
+import { ADVENTURE, ADVENTURE_GATE, ADVENTURE_SPACE, adventureDoorstep, GATHER_SPOTS, MINE, MINE_SPACE, getGatherSpot, NO_COIN_MESSAGE, PLAZA, POND, VILLAGERS, WISH, canFishFrom, isCircleBlocked, mineDoorstep, MINE2, MINE2_SPACE, minePortalPoint, minePortalReturnPose } from '@little-forest/shared';
 
 // 실제 서버 연결 대신 "말 걸기·채집 요청을 보냈는지"만 기록한다 (서버 검증은 server/src/rooms/activities.test.ts 에서 실제 서버로 확인)
 const talk = vi.fn(() => true);
@@ -101,6 +101,32 @@ describe('은색 동전과 분수 (업데이트 1)', () => {
     expect(throwCoin).toHaveBeenCalledTimes(1);
     expect(useUiStore.getState().message?.text).toBe(NO_COIN_MESSAGE);
   });
+
+  it('업데이트 24-C: 던진 뒤 1분 동안은 "🪙 0:42 기다리는 중…", 누르면 보내지 않고 남은 시간 안내. 시간이 지나면 다시 던지기', () => {
+    const at = { x: PLAZA.x, z: PLAZA.z + (WISH.minDist + WISH.maxDist) / 2 };
+    setCoins(3);
+    const sent = throwCoin.mock.calls.length;
+    // 던지기 성공 결과가 오면 1분 대기
+    useActivityStore.getState().receiveResult({ kind: 'wish', ok: true, message: '소원', newEntries: [] } as never);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 18_000);
+    try {
+      const waiting = findInteractable(at.x, at.z)!;
+      expect(waiting).toEqual({ id: 'wish:wait:0:42', actionLabel: '🪙 0:42 기다리는 중…' });
+      useUiStore.setState({ interactTarget: waiting } as never);
+      expect(interactWithCurrentTarget()).toBe(true);
+      expect(throwCoin.mock.calls.length).toBe(sent);
+      expect(useUiStore.getState().message?.text).toContain('0:42 남음');
+      // 서버가 남은 시간을 알려 주면 그 값으로
+      useActivityStore.getState().setWishWait(5_000);
+      expect(findInteractable(at.x, at.z)?.actionLabel).toBe('🪙 0:05 기다리는 중…');
+      clock.mockReturnValue(now + 18_000 + 5_001);
+      expect(findInteractable(at.x, at.z)).toEqual({ id: 'wish:3', actionLabel: '은색 동전 던지기 🪙 (3개)' });
+    } finally {
+      clock.mockRestore();
+      useActivityStore.setState({ wishReadyAt: 0 });
+    }
+  });
 });
 
 describe('광산 입구·출구 (업데이트 3-A)', () => {
@@ -147,6 +173,29 @@ describe('광석 바위 (업데이트 3-B)', () => {
     useActivityStore.getState().setGatherDepleted(new Set());
     useNetworkStore.setState({ selfSpace: '' } as never);
     expect(findInteractable(at.x, at.z)?.id ?? '').not.toBe('gather:ore-25');
+  });
+});
+
+describe('깊은 광산 포탈 (업데이트 24-B)', () => {
+  it('1층 포탈 앞에서 "💎 깊은 광산으로", 깊은 광산 출구 앞에서 "광산으로 돌아가기", 깊은 광산 다이아 바위 옆에서 캐기', () => {
+    const p = minePortalPoint();
+    useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
+    expect(findInteractable(p.x, p.z)).toMatchObject({ id: 'door:deep-mine', actionLabel: '💎 깊은 광산으로' });
+    // 돌아왔을 때 서는 자리에서는 포탈 버튼이 아니다 (바로 다시 들어가지 않게)
+    const back = minePortalReturnPose();
+    expect(findInteractable(back.x, back.z)?.id ?? '').not.toBe('door:deep-mine');
+    // 마을에서는 같은 좌표여도 포탈이 없다
+    useNetworkStore.setState({ selfSpace: '' } as never);
+    expect(findInteractable(p.x, p.z)?.id ?? '').not.toBe('door:deep-mine');
+
+    useNetworkStore.setState({ selfSpace: MINE2_SPACE } as never);
+    expect(findInteractable(MINE2.exit.x, MINE2.exit.z - 0.6)).toMatchObject({ id: 'door:deep-mine-exit', actionLabel: '광산으로 돌아가기' });
+    const rock = getGatherSpot('ore2-9')!;
+    expect(findInteractable(rock.x + 1.1, rock.z)).toEqual({ id: 'gather:ore2-9', actionLabel: '다이아몬드 캐기 ⛏️' });
+    // 1층에서는 깊은 광산 바위가 안 잡힌다
+    useNetworkStore.setState({ selfSpace: MINE_SPACE } as never);
+    expect(findInteractable(rock.x + 1.1, rock.z)?.id ?? '').not.toBe('gather:ore2-9');
+    useNetworkStore.setState({ selfSpace: '' } as never);
   });
 });
 

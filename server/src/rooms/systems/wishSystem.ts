@@ -4,9 +4,10 @@
  * 클라가 보내는 것은 "던질래요" 뿐이다. 나머지는 모두 서버가 확인·결정한다.
  *  - 확인: 마을(집 밖)에 있음 → 앉거나 누워 있지 않음 → 서버 위치가 분수 둘레(WISH.minDist~maxDist) 안
  *          → 낚시 중이 아님 → 사람별 연속 던지기 대기 시간(WISH.cooldownMs) → 다른 저장 중이 아님
- *  - 결정: "분수의 선물"(10%)과 멘트는 서버가 무작위로 고른다
- *  - 저장: 동전 1개 차감 + 선물 지급은 DB 함수 lf_throw_coin 한 트랜잭션. 사건 id 는 서버가 만든다
+ *  - 결정: "분수의 선물"(업데이트 24-C: 다이아 5% · 아무 아이템 45% · 꽝 50%)과 멘트는 서버가 무작위로 고른다
+ *  - 저장: 동전 1개 차감 + 선물 지급은 DB 함수 lf_throw_coin2 한 트랜잭션. 사건 id 는 서버가 만든다
  *          (같은 요청이 두 번 와도 동전은 한 번만 줄어든다). 동전이 없으면 DB 가 거절한다.
+ *  - 쿨타임 1분: 서버 메모리(정확히 60초) + DB(최근 58초 기록) — 서버를 다시 켜도 분당 한 번이 지켜진다.
  *  - 저장에 성공한 뒤에만 던지는 동작(PlayerState.action = 'throwCoin')을 켠다 → 다른 사람에게도 보인다.
  */
 import type { Client } from '@colyseus/core';
@@ -71,6 +72,13 @@ export class WishSystem {
       const gift = rollWishGift(() => host.random());
       const r = await host.repo.throwCoin(player.userId, host.villageId, gift);
       if (!r.ok) {
+        if (r.code === 'cooldown') {
+          // 서버를 다시 켜서 메모리 기록이 없을 때: DB 가 기억하는 시각으로 기다리게 한다 (메모리도 맞춘다)
+          const left = r.retryInMs && r.retryInMs > 0 ? r.retryInMs : WISH.cooldownMs;
+          this.lastThrowAt.set(player.userId, now + left - WISH.cooldownMs);
+          thrown = true; // finally 에서 대기 시간을 되돌리지 않는다
+          return reject(client, '동전이 가라앉을 때까지 잠깐만 기다려 주세요.', left);
+        }
         if (r.code === 'no_coin') {
           client.send(EVENT.ACTIVITY_RESULT, { kind: 'wish', ok: false, message: NO_COIN_MESSAGE } satisfies ActivityResultEvent);
           return;

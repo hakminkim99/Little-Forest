@@ -35,6 +35,9 @@ import {
   hideSpotWorld,
   isHideSeekSpace,
   isMineSpace,
+  isDeepMineSpace,
+  MINE2,
+  minePortalPoint,
   localToWorld,
   type Collider,
   type Vec2,
@@ -62,6 +65,8 @@ export interface MinimapFrame {
 export function minimapFrameFor(space: string): MinimapFrame | null {
   if (space === '') return { space, kind: 'village', cx: 0, cz: 0, half: WORLD.BEACH_RADIUS };
   if (isMineSpace(space)) return rectFrame(space, 'mine', MINE.bounds);
+  // 업데이트 24-B: 깊은 광산도 광산 모양 (공간 id 로 구분)
+  if (isDeepMineSpace(space)) return rectFrame(space, 'mine', MINE2.bounds);
   // 업데이트 8-3A: 모험의 숲 (숲 전체가 동그란 미니맵 안에)
   if (isAdventureSpace(space)) return rectFrame(space, 'adventure', ADVENTURE.bounds);
   // 업데이트 23-C: 수정 동굴
@@ -173,7 +178,15 @@ export function minimapPois(frame: MinimapFrame): { x: number; z: number; icon: 
       ...LIGHTHOUSES.map((d) => ({ x: d.x, z: d.z, icon: '🗼', name: '바닷가 등대' })),
     ];
   }
-  if (frame.kind === 'mine') return [{ x: MINE.exit.x, z: MINE.exit.z, icon: '🚪', name: '나가는 곳' }];
+  if (frame.kind === 'mine' && isDeepMineSpace(frame.space)) return [{ x: MINE2.exit.x, z: MINE2.exit.z, icon: '🌀', name: '광산으로 돌아가는 포탈' }];
+  if (frame.kind === 'mine') {
+    const portal = minePortalPoint();
+    return [
+      { x: MINE.exit.x, z: MINE.exit.z, icon: '🚪', name: '나가는 곳' },
+      // 업데이트 24-B: 깊은 광산 포탈
+      { x: portal.x, z: portal.z, icon: '💎', name: '깊은 광산 포탈' },
+    ];
+  }
   if (frame.kind === 'adventure') {
     const portal = adventurePortalPoint();
     return [
@@ -298,10 +311,10 @@ export function minimapBackground(frame: MinimapFrame): BgShape[] {
     ];
   }
   if (frame.kind === 'mine') {
-    const b = MINE.bounds;
+    const cave = isDeepMineSpace(frame.space) ? MINE2 : MINE;
     return [
-      { t: 'poly', pts: rectPts(b), fill: BG_COLORS.mineFloor },
-      ...MINE.colliders.filter((c) => c.type === 'circle').map((c) => colliderShape(c, BG_COLORS.mineRock)),
+      { t: 'poly', pts: rectPts(cave.bounds), fill: BG_COLORS.mineFloor },
+      ...cave.colliders.filter((c) => c.type === 'circle').map((c) => colliderShape(c, BG_COLORS.mineRock)),
     ];
   }
   const interior = getHouseInterior(frame.space);
