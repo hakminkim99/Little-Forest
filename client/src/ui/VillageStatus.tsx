@@ -5,6 +5,7 @@ import { useNetworkStore, type ConnectionStatus } from '../net/networkStore';
 import { getVillageConnection } from '../net/villageConnection';
 import { useSocialStore } from '../social/socialStore';
 import { useCompactHud } from './compactHud';
+import { useHudPopup } from './hudPopup';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connecting: '마을에 들어가는 중…',
@@ -15,16 +16,61 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
   rejected: '입장할 수 없어요',
 };
 
-/** 왼쪽 위: 연결 상태 + 접속 인원 + 이름 목록 (접었다 펼 수 있음) */
+/** 휴대폰 단추에 들어가는 짧은 글 (자세한 안내는 NetworkBanner 와 aria-label 이 한다) */
+const STATUS_SHORT: Record<ConnectionStatus, string> = {
+  connecting: '접속 중…',
+  connected: '연결됨',
+  reconnecting: '재연결 중…',
+  offline: '연결 끊김',
+  replaced: '다른 창 접속',
+  rejected: '입장 불가',
+};
+
+/** 연결 상태 + 접속 인원 + 이름 목록. 휴대폰은 작은 단추 + 겹쳐 뜨는 창 (업데이트 26-0) */
 export function VillagePlayers() {
+  return useCompactHud() ? <VillagePlayersChip /> : <VillagePlayersCard />;
+}
+
+/** 업데이트 26-0: 휴대폰 — "● 👥 1" 단추. 목록은 다른 요소를 밀지 않는 작은 창으로 */
+function VillagePlayersChip() {
+  const status = useNetworkStore((s) => s.status);
+  const count = useNetworkStore((s) => s.players.length);
+  const [open, setOpen] = useHudPopup('friends');
+  const online = status === 'connected' || status === 'reconnecting';
+  return (
+    <div className="hud-chip-wrap friends-chip-wrap" data-hud-popup="friends">
+      <button
+        type="button"
+        className="hud-card hud-chip"
+        disabled={!online}
+        aria-expanded={online && open}
+        aria-label={online ? `마을 친구 ${count}명 — 눌러서 목록 보기` : STATUS_LABEL[status]}
+        onClick={() => setOpen(!open)}
+      >
+        <span className={`status-dot status-${status}`} aria-hidden />
+        {status === 'connected' ? <span>👥 {count}</span> : <span>{STATUS_SHORT[status]}</span>}
+      </button>
+      {online && open && (
+        <div className="hud-card hud-popover hud-popover-left" role="dialog" aria-label="마을 친구">
+          <div className="hud-popover-head">
+            <strong>
+              마을 친구 {count}
+              <small>/{MAX_PLAYERS}</small>
+            </strong>
+            <PingBadge />
+          </div>
+          <PlayerList />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 왼쪽 위 카드 (컴퓨터·태블릿, 접었다 펼 수 있음) */
+function VillagePlayersCard() {
   const status = useNetworkStore((s) => s.status);
   const players = useNetworkStore((s) => s.players);
-  const muted = useProgressStore((s) => s.settings.mutedUserIds);
-  const toggleMute = useSocialStore((s) => s.toggleMute);
-  // 업데이트 13: 휴대폰에서는 처음엔 접어 둔다 (한 번 누르면 그 뒤로는 고른 대로)
-  const compact = useCompactHud();
-  const [picked, setOpen] = useState<boolean | null>(null);
-  const open = picked ?? !compact;
+  const [open, setOpen] = useState(true);
   const online = status === 'connected' || status === 'reconnecting';
 
   return (
@@ -44,36 +90,43 @@ export function VillagePlayers() {
         {online && <PingBadge />}
         {online && <span className="village-players-toggle">{open ? '▴' : '▾'}</span>}
       </button>
-      {online && open && (
-        <ul className="village-players-list" aria-label="지금 마을에 있는 친구">
-          {players.map((p) => (
-            <li key={p.sessionId} className={p.connected ? '' : 'away'}>
-              <span aria-hidden>{SPECIES_INFO[p.species].emoji}</span>
-              <span className="village-player-name">{p.name}</span>
-              {p.isSelf && <span className="me-badge">나</span>}
-              {!p.connected && <span className="away-badge">연결 중…</span>}
-              {p.emote && (
-                <span className="emote-badge" title={EMOTE_INFO[p.emote].name}>
-                  {EMOTE_INFO[p.emote].emoji}
-                </span>
-              )}
-              {!p.isSelf && (
-                <button
-                  type="button"
-                  className={muted.includes(p.userId) ? 'mute-button on' : 'mute-button'}
-                  onClick={() => toggleMute(p.userId)}
-                  aria-pressed={muted.includes(p.userId)}
-                  aria-label={muted.includes(p.userId) ? `${p.name} 음소거 해제` : `${p.name} 채팅 음소거`}
-                  title={muted.includes(p.userId) ? '음소거 해제' : '이 친구의 채팅 숨기기'}
-                >
-                  {muted.includes(p.userId) ? '🔇' : '🔈'}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {online && open && <PlayerList />}
     </div>
+  );
+}
+
+function PlayerList() {
+  const players = useNetworkStore((s) => s.players);
+  const muted = useProgressStore((s) => s.settings.mutedUserIds);
+  const toggleMute = useSocialStore((s) => s.toggleMute);
+  return (
+    <ul className="village-players-list" aria-label="지금 마을에 있는 친구">
+      {players.map((p) => (
+        <li key={p.sessionId} className={p.connected ? '' : 'away'}>
+          <span aria-hidden>{SPECIES_INFO[p.species].emoji}</span>
+          <span className="village-player-name">{p.name}</span>
+          {p.isSelf && <span className="me-badge">나</span>}
+          {!p.connected && <span className="away-badge">연결 중…</span>}
+          {p.emote && (
+            <span className="emote-badge" title={EMOTE_INFO[p.emote].name}>
+              {EMOTE_INFO[p.emote].emoji}
+            </span>
+          )}
+          {!p.isSelf && (
+            <button
+              type="button"
+              className={muted.includes(p.userId) ? 'mute-button on' : 'mute-button'}
+              onClick={() => toggleMute(p.userId)}
+              aria-pressed={muted.includes(p.userId)}
+              aria-label={muted.includes(p.userId) ? `${p.name} 음소거 해제` : `${p.name} 채팅 음소거`}
+              title={muted.includes(p.userId) ? '음소거 해제' : '이 친구의 채팅 숨기기'}
+            >
+              {muted.includes(p.userId) ? '🔇' : '🔈'}
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

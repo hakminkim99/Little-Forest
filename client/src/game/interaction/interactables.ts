@@ -777,6 +777,12 @@ function petPet(ownerSessionId: string): boolean {
   return true;
 }
 
+/** 업데이트 26-0: 내 반려동물 쓰다듬기 (휴대폰의 반려동물 단추에서). 거리·쿨다운은 서버가 확인한다 */
+export function strokeMyPet(): boolean {
+  const self = useNetworkStore.getState().selfSessionId;
+  return self ? petPet(self) : false;
+}
+
 /** 친구에게 인사: 서버로 보내고, 내 캐릭터는 바로 상대를 바라본다 (손 흔들기는 서버가 확정해서 모두에게 보여 줌) */
 function greet(sessionId: string): boolean {
   const connection = getVillageConnection();

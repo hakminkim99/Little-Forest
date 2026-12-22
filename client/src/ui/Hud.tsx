@@ -1,4 +1,6 @@
 import { useCompactHud } from './compactHud';
+import { showsInteractButton } from './compactModel';
+import { useHudPopupCloser } from './hudPopup';
 import { useState, type MouseEvent } from 'react';
 import { loadControlsHelpOpen, saveControlsHelpOpen } from './controlsHelp';
 import { useNetworkStore } from '../net/networkStore';
@@ -79,6 +81,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
   const touch = useTouchControls();
   // 업데이트 13: 휴대폰 크기 화면이면 간단 화면 (global.css 의 .hud.compact)
   const compact = useCompactHud();
+  // 업데이트 26-0: 휴대폰의 작은 창은 한 번에 하나 (바깥을 누르거나 큰 창이 열리면 닫힘)
+  useHudPopupCloser();
 
   // Stage 5-6: 부탁 창이 열려 있으면 터치 기기에서 아래쪽 HUD 를 잠시 숨긴다 (창 뒤로 겹쳐 보이지 않게, 닫으면 바로 돌아온다)
   const questOpen = useQuestStore((st) => st.panel !== null);
@@ -98,14 +102,23 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
               <div className="hud-title-sub">🏡 {villageName}</div>
             </div>
           </div>
-          <VillagePlayers />
+          {!compact && <VillagePlayers />}
           {/* Stage 5-4: 진행 중인 부탁 */}
           <QuestTracker />
           {/* 업데이트 8-2: 오늘의 부탁 한 줄 */}
           <DailyTracker />
+          {/* 업데이트 26-0: 휴대폰에서는 집 단추와 이벤트 아이콘을 부탁 한 줄 아래에 작게 */}
+          {compact && (
+            <div className="hud-side-row">
+              <HomeGuestButton />
+              <VisitGameButton />
+              <VillageEventBanner />
+            </div>
+          )}
         </div>
         <div className="hud-top-right-col">
         <div className="hud-top-right">
+          {compact && <VillagePlayers />}
           <div className="hud-card hud-place" aria-live="polite">
             <span aria-hidden>📍</span> {placeName ?? '숲속 마을'}
           </div>
@@ -114,9 +127,9 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           {/* 업데이트 22-C: 지금 나오는 물고기·곤충 (잡아 본 것만) */}
           <NowAppearing />
           {/* 개인 집 4-8단계: 내 집 안에서만 "손님 초대" */}
-          <HomeGuestButton />
+          {!compact && <HomeGuestButton />}
           {/* 업데이트 21-C: 집에 친구가 있을 때 가위바위보·주사위 */}
-          <VisitGameButton />
+          {!compact && <VisitGameButton />}
           <button type="button" className="hud-card bag-button" aria-label="가방 열기 (B)" onClick={() => setBagOpen(true)}>
             🎒 <span className="bag-button-coins">{CURRENCY.emoji} {currency ?? '–'}</span>
             <span className="bag-button-coins bag-button-silver" title="은색 동전">
@@ -166,7 +179,7 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       <div className="hud-top-center">
         {/* 업데이트 20-C: 숨바꼭질 단계 안내 (숨바꼭질 숲 안에서만) */}
         <HideSeekBanner />
-        <VillageEventBanner />
+        {!compact && <VillageEventBanner />}
         {/* 업데이트 17: 보스와 싸우는 동안 보스 체력바 */}
         <BossBar />
         <GuestVisitBanner />
@@ -199,13 +212,15 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
           </div>
           {/* 업데이트 19-A: 데리고 다니는 반려동물이 있을 때만 🍎 간식 · ✏️ 이름 */}
           <PetBar />
+          {/* 업데이트 26-0: 휴대폰은 왼쪽에 모은다 (상호작용 단추가 나타나도 자리가 바뀌지 않게) */}
+          {compact && <EmotePalette />}
           <ControlsHelp />
           </div>
         </div>
         <div className="hud-bottom-right">
           {/* 업데이트 8-3B: 모험의 숲에서만 ⚔️ 공격 · 🌀 회오리 베기 (8-4: 🍑 · 🍋 먹기) */}
           <CombatButtons />
-          <EmotePalette />
+          {!compact && <EmotePalette />}
           <InteractButton />
         </div>
       </div>
@@ -249,6 +264,10 @@ function InteractButton() {
   const target = useUiStore((s) => s.interactTarget);
   // 키보드(PC)는 "E 키를 눌러 …", 터치 기기는 짧은 이름만
   const touch = useTouchControls();
+  // 업데이트 26-0: 휴대폰에서는 할 일이 있을 때만 보인다 (내 반려동물 쓰다듬기는 반려동물 단추에)
+  const compact = useCompactHud();
+  const self = useNetworkStore((s) => s.selfSessionId);
+  if (compact && !showsInteractButton(target?.id, self)) return null;
   // 업데이트 18: 가까운 친구가 대상이면 옆에 🎁 선물 버튼 (인사는 큰 버튼 그대로)
   const friendSession = target?.id.startsWith('player:') ? target.id.slice('player:'.length) : null;
   return (
