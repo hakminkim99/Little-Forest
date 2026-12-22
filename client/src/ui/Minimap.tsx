@@ -1,3 +1,4 @@
+import { useCompactHud } from './compactHud';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { villagerSpace, ADVENTURE_NAME, CAVE_NAME, HIDE_NAME, MINE2_NAME, isDeepMineSpace, getHouseInterior, resolveMinimapOn, spawnSpace, MONSTER_SPAWNS, BOSS_SPAWN, CAVE_MONSTER_SPAWNS, CAVE_BOSS_SPAWN, type MonsterSpawn } from '@little-forest/shared';
 import { useHideSeekStore } from '../hideseek/hideSeekStore';
@@ -31,6 +32,8 @@ import { useUiStore } from '../store/uiStore';
 
 const SMALL_SIZE = 140;
 const SMALL_SIZE_TOUCH = 100;
+/** 업데이트 26-0: 휴대폰 간단 화면 */
+const SMALL_SIZE_COMPACT = 82;
 /** 점을 다시 그리는 간격 (ms) — 초당 약 12번 */
 const REDRAW_MS = 80;
 
@@ -231,7 +234,8 @@ export function Minimap({ touch }: { touch: boolean }) {
   const editing = useHomeEditStore((s) => s.target !== null);
   const dimmed = talking || questPanel || editing;
   const frame = useMemo(() => minimapFrameFor(space), [space]);
-  const size = touch ? SMALL_SIZE_TOUCH : SMALL_SIZE;
+  const compact = useCompactHud();
+  const size = compact ? SMALL_SIZE_COMPACT : touch ? SMALL_SIZE_TOUCH : SMALL_SIZE;
   const small = useRef<HTMLCanvasElement>(null);
   useMinimapCanvas(small, enabled ? frame : null, size, false);
 

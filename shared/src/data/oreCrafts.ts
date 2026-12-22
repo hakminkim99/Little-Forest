@@ -1,6 +1,6 @@
 /**
- * 업데이트 25-B: 구리·철 쓰임새 — 뚝딱의 대장간 "🧰 도구" 탭에서 만드는 생활 도구 2가지와 장식물 2가지.
- * (구리 물뿌리개는 사용자 요청으로 다음 업데이트로 미뤘다)
+ * 업데이트 25-B: 구리·철 쓰임새 — 뚝딱의 대장간 "🧰 도구" 탭에서 만드는 생활 도구 3가지와 장식물 2가지.
+ * (구리 물뿌리개는 업데이트 26-A 에서 더했다. 옆 칸을 고르는 규칙은 wateringCan.ts)
  *
  * - 도구는 하나씩만 가진다 (다시 만들 수 없음, 부서지지 않음). 가지고만 있으면 효과가 나고, 효과는 서버가 적용한다.
  *   전투에는 영향이 없다.
@@ -11,7 +11,8 @@
 import type { CollectibleId, DecorationId } from './items';
 import type { RecipeCost } from './equipment';
 
-export const TOOL_IDS = ['iron_pickaxe', 'sturdy_rod'] as const;
+/** 순서가 방 상태의 비트 자리다 → 새 도구는 꼭 맨 뒤에 더한다 */
+export const TOOL_IDS = ['iron_pickaxe', 'sturdy_rod', 'copper_watering_can'] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type OreDecorationId = Extract<DecorationId, 'copper_lantern' | 'iron_weathervane'>;
 export type OreCraftId = ToolId | OreDecorationId;
@@ -50,6 +51,14 @@ export const ORE_CRAFTS: readonly OreCraftDef[] = [
     emoji: '🎣',
     effect: '입질 때 당길 시간이 조금 더 길어요.',
     costs: [cost('iron_ore', 6), cost('copper_ore', 6), cost('silver_coin', 20)],
+  },
+  {
+    id: 'copper_watering_can',
+    kind: 'tool',
+    name: '구리 물뿌리개',
+    emoji: '🪣',
+    effect: '물을 주면 옆 칸 하나에도 같이 줘요.',
+    costs: [cost('copper_ore', 8), cost('branch', 4), cost('silver_coin', 10)],
   },
   {
     id: 'copper_lantern',

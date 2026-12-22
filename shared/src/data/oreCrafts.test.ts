@@ -18,7 +18,7 @@ import {
 } from '../index';
 
 describe('구리·철 도구·장식물 (업데이트 25-B)', () => {
-  it('도구 2가지 + 장식물 2가지, 모두 구리나 철을 쓴다. 장식물은 장식물 목록에 있고 충돌 반경이 있다', () => {
+  it('도구 3가지 + 장식물 2가지, 모두 구리나 철을 쓴다. 장식물은 장식물 목록에 있고 충돌 반경이 있다', () => {
     expect(ORE_CRAFTS.filter((c) => c.kind === 'tool').map((c) => c.id)).toEqual([...TOOL_IDS]);
     expect(ORE_CRAFTS.filter((c) => c.kind === 'decoration').map((c) => c.id)).toEqual(['copper_lantern', 'iron_weathervane']);
     for (const c of ORE_CRAFTS) {

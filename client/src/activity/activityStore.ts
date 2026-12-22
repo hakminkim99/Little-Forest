@@ -4,6 +4,7 @@ import {
   getVillager,
   WISH,
   type ActivityResultEvent,
+  type FriendUnlock,
   type GardenPlot,
   type Reward,
   type VillagerAction,
@@ -12,6 +13,7 @@ import {
 } from '@little-forest/shared';
 import { playSfx } from '../sound/soundscape';
 import { useSocialStore } from '../social/socialStore';
+import { unlockMessage } from '../friendship/friendshipModel';
 
 /**
  * 8단계 힐링 활동의 화면 상태.
@@ -35,6 +37,9 @@ export interface Dialogue {
   index: number;
   gift?: Reward;
   visits: number;
+  /** 업데이트 26-B: 이번 대화로 오른 친밀도와 새로 받은 단계 보상 (보상 알림은 대화가 끝날 때) */
+  gained?: number;
+  unlocked?: FriendUnlock[];
 }
 
 export type FishingPhase = 'idle' | 'waiting' | 'bite';
@@ -72,6 +77,8 @@ interface ActivityState {
   setGarden: (g: GardenPlot[]) => void;
   startTalk: (id: VillagerId) => void;
   receiveTalk: (e: VillagerTalkEvent) => void;
+  /** 업데이트 26-B: 선물을 받은 주민의 한마디처럼, 서버 대화와 따로 짧은 말을 대화창에 보인다 */
+  showLines: (villagerId: VillagerId, lines: string[]) => void;
   advanceDialogue: () => void;
   closeDialogue: () => void;
   setFishing: (phase: FishingPhase, biteWindowMs?: number) => void;
@@ -113,7 +120,11 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
 
   receiveTalk: (e) => {
     playSfx('talk');
-    set({ talkPending: null, dialogue: { villagerId: e.villagerId, lines: e.lines.length ? e.lines : ['…'], index: 0, gift: e.gift, visits: e.visits } });
+    set({ talkPending: null, dialogue: { villagerId: e.villagerId, lines: e.lines.length ? e.lines : ['…'], index: 0, gift: e.gift, visits: e.visits, gained: e.friend?.gained, unlocked: e.friend?.unlocked } });
+  },
+  showLines: (villagerId, lines) => {
+    playSfx('talk');
+    set({ dialogue: { villagerId, lines, index: 0, visits: 0 } });
   },
 
   advanceDialogue: () => {
@@ -126,19 +137,13 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
     }
     // 마지막 줄까지 읽으면 닫고, 선물이 있었으면 알림
     set({ dialogue: null });
-    if (d.gift && (d.gift.items.length || d.gift.currency)) {
-      const name = getVillager(d.villagerId)?.name ?? '주민';
-      pushReward(set, `${name}의 선물`, d.gift, []);
-    }
+    notifyDialogueRewards(set, d);
   },
 
   closeDialogue: () => {
     const d = get().dialogue;
     set({ dialogue: null });
-    if (d?.gift && (d.gift.items.length || d.gift.currency)) {
-      const name = getVillager(d.villagerId)?.name ?? '주민';
-      pushReward(set, `${name}의 선물`, d.gift, []);
-    }
+    if (d) notifyDialogueRewards(set, d);
   },
 
   setFishing: (phase, biteWindowMs = 0) => {
@@ -178,6 +183,19 @@ export const useActivityStore = create<ActivityState>()((set, get) => ({
 }));
 
 type Setter = (fn: (s: ActivityState) => Partial<ActivityState>) => void;
+
+/** 대화가 끝날 때 받은 것 알림: 첫 선물 → 친밀도 단계 보상 → 새 단계 한 줄 */
+function notifyDialogueRewards(set: Setter, d: Dialogue) {
+  const name = getVillager(d.villagerId)?.name ?? '주민';
+  if (d.gift && (d.gift.items.length || d.gift.currency)) pushReward(set, `${name}의 선물`, d.gift, []);
+  const unlocked = d.unlocked ?? [];
+  for (const u of unlocked) if (u.reward) pushReward(set, `${name}의 ♥${u.level} 선물`, u.reward, []);
+  const message = unlockMessage(name, unlocked);
+  if (message) {
+    playSfx('levelUp');
+    useSocialStore.getState().toast(message, 'info');
+  }
+}
 
 function pushReward(set: Setter, title: string, reward: Reward, newEntries: string[]) {
   const id = ++rewardSeq;

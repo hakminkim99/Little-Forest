@@ -10,6 +10,7 @@
  */
 import { COLLECTIBLES, type CollectibleCategory, type CollectibleId } from './items';
 import { FISH_DEFS } from './fish';
+import { FRIEND_TITLES } from './villagerFriendship';
 
 export interface CollectionRewardDef {
   id: string;
@@ -73,10 +74,12 @@ export const SPECIAL_TITLES: readonly SpecialTitleDef[] = [
 export type CollectionRewardId = string;
 export const COLLECTION_REWARD_IDS: readonly string[] = COLLECTION_REWARDS.map((r) => r.id);
 export const SPECIAL_TITLE_IDS: readonly string[] = SPECIAL_TITLES.map((t) => t.id);
+/** 업데이트 26-B: 주민 ♥5 칭호 (villagerFriendship.ts). 도감 목록이 아니라 '주민' 목록에서 보여 준다 */
+export const FRIEND_TITLE_IDS: readonly string[] = FRIEND_TITLES.map((t) => t.id);
 
-/** 도감 보상 id 이거나 특별 칭호 id (칭호·받은 목록을 검사할 때) */
+/** 도감 보상 id 이거나 특별·주민 칭호 id (칭호·받은 목록을 검사할 때) */
 export function isCollectionRewardId(v: unknown): v is CollectionRewardId {
-  return typeof v === 'string' && (COLLECTION_REWARD_IDS.includes(v) || SPECIAL_TITLE_IDS.includes(v));
+  return typeof v === 'string' && (COLLECTION_REWARD_IDS.includes(v) || SPECIAL_TITLE_IDS.includes(v) || FRIEND_TITLE_IDS.includes(v));
 }
 
 /** 도감으로 받는 보상만 (특별 칭호는 undefined) */
@@ -84,9 +87,9 @@ export function isCollectableRewardId(v: unknown): boolean {
   return typeof v === 'string' && COLLECTION_REWARD_IDS.includes(v);
 }
 
-/** 칭호 이름·이모지 (도감 보상과 특별 칭호 모두) */
+/** 칭호 이름·이모지 (도감 보상·특별 칭호·주민 칭호 모두) */
 export function getTitleDef(id: string): { id: string; title: string; emoji: string } | undefined {
-  return getCollectionReward(id) ?? SPECIAL_TITLES.find((t) => t.id === id);
+  return getCollectionReward(id) ?? SPECIAL_TITLES.find((t) => t.id === id) ?? FRIEND_TITLES.find((t) => t.id === id);
 }
 
 export function getCollectionReward(id: string): CollectionRewardDef | undefined {

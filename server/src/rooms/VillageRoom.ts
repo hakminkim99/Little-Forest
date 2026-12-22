@@ -28,6 +28,7 @@ import {
   EMOTE_INFO,
   EMOTES,
   EVENT,
+  FRIEND_TEXT,
   GREET_COOLDOWN_MS,
   GREET_RANGE,
   MAX_MESSAGES_PER_SECOND,
@@ -113,6 +114,7 @@ import {
   type PlayerProgress,
   type RejectedEvent,
   type SaveStatusEvent,
+  type VillagerGiftResultEvent,
   type SocialEvent,
   type QuestResultEvent,
   type DailyResultEvent,
@@ -174,6 +176,8 @@ import { QuestSystem } from './systems/questSystem';
 import { DailyQuestSystem } from './systems/dailyQuestSystem';
 import { PetSystem } from './systems/petSystem';
 import { PetCareSystem } from './systems/petCareSystem';
+import { FriendshipSystem } from './systems/friendshipSystem';
+import type { FriendshipRepo } from '../db/friendshipRepo';
 import { PetTreasureSystem } from './systems/petTreasureSystem';
 import { HomeFarmSystem } from './systems/homeFarmSystem';
 import { HouseSystem } from './systems/houseSystem';
@@ -232,6 +236,8 @@ const QuestNpcSchema = z.object({ villagerId: z.string().min(1).max(40) });
 // 업데이트 6-1A: 반려동물 (종류가 맞는지는 시스템·DB 가 다시 확인)
 const PetBuySchema = z.object({ requestId: z.string().uuid(), kind: z.string().min(1).max(20) });
 const SetActivePetSchema = z.object({ kind: z.string().min(1).max(20).nullable() });
+// 업데이트 26-B: 주민 선물 — 이 세 가지만 읽는다 (점수·좋아함은 DB 가 정한다)
+const VillagerGiftSchema = z.object({ requestId: z.string().uuid(), villagerId: z.enum(VILLAGER_IDS), itemId: z.string().min(1).max(40) });
 // 업데이트 19-A: 반려동물 돌봄 (간식 표·이름 규칙은 시스템이 다시 검사한다 — 여기서는 터무니없는 값만 거른다)
 const PetFeedSchema = z.object({ requestId: z.string().uuid(), itemId: z.string().min(1).max(40) });
 const PetPlaySchema = z.object({ requestId: z.string().uuid() });
@@ -429,6 +435,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   static visitGameRepo: VisitGameRepo | null = null;
   /** 업데이트 22-A: 옷·모자 (없으면 사거나 입을 수 없다 — 옷 없이 보인다) */
   static outfitRepo: OutfitRepo | null = null;
+  /** 업데이트 26-B: 주민 친밀도 (없으면 하트·선물 없이 예전처럼) */
+  static friendshipRepo: FriendshipRepo | null = null;
   /** 업데이트 21-B: 이벤트를 판정하는 서버 시계 (테스트에서 바꿈) */
   static eventClock: () => number = () => Date.now();
   /** 숨바꼭질 단계 시간 (테스트에서 짧게 바꿀 수 있음. 비우면 기본값) */
@@ -508,6 +516,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
   private quests: QuestSystem | null = null;
   /** 업데이트 8-2: 오늘의 부탁 (dailyQuestRepo 가 없으면 null) */
   private daily: DailyQuestSystem | null = null;
+  /** 업데이트 26-B: 주민 친밀도 (friendshipRepo 가 없으면 null) */
+  private friendship: FriendshipSystem | null = null;
   private events: EventSystem | null = null;
   private visitGames: VisitGameSystem | null = null;
   private pets: PetSystem | null = null;
@@ -600,6 +610,15 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       const player = villagerSpace(villagerId) ? this.activePlayer(client) : this.villagePlayer(client, 'talk');
       if (player && isSeated(player)) return this.reject(client, { action: 'talk', reason: '앉거나 누운 채로는 할 수 없어요. 먼저 일어나 주세요.' });
       if (player) void this.activities.talk(client, player, villagerId, hour).catch((e) => console.error('[talk]', e));
+    }),
+    // ── 업데이트 26-B: 주민에게 선물 (공간·거리는 FriendshipSystem 이 확인) ──
+    [MESSAGE.VILLAGER_GIFT]: validate(VillagerGiftSchema, (client: Client, msg) => {
+      const player = this.activePlayer(client);
+      if (!player) return;
+      if (!this.friendship) {
+        return client.send(EVENT.VILLAGER_GIFT_RESULT, { ok: false, requestId: msg.requestId, villagerId: msg.villagerId, message: FRIEND_TEXT.unavailable } satisfies VillagerGiftResultEvent);
+      }
+      void this.friendship.gift(client, player, msg).catch((e) => console.error('[villagerGift]', e));
     }),
     [MESSAGE.SHOP_OPEN]: validate(EmptySchema, (client: Client) => {
       const player = this.activePlayer(client);
@@ -1120,7 +1139,22 @@ export class VillageRoom extends Room<{ state: VillageState }> {
       onEventActivity: (userId, activity) => this.events?.addPoints(userId, activity),
       eventLine: () => this.events?.current()?.event.villagerLine ?? null,
       onBugsChanged: () => this.refreshViews(),
+      friendTalk: (userId, villagerId) => this.friendship?.talk(userId, villagerId) ?? Promise.resolve(null),
     });
+    if (VillageRoom.friendshipRepo) {
+      this.friendship = new FriendshipSystem({
+        villageId: this.villageId,
+        repo: VillageRoom.friendshipRepo,
+        now: () => Date.now(),
+        villagerPosition: (id) => this.villagers.position(id),
+        villagerReact: (id, player, love) => this.villagers.talk(id, player, Date.now(), love ? 'happy' : 'wave'),
+        sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
+        titleGranted: (userId) => {
+          if (this.collection) void this.collection.sendState(userId);
+        },
+      });
+    }
     if (VillageRoom.eventRepo) {
       this.events = new EventSystem({
         villageId: this.villageId,
@@ -1153,6 +1187,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         repo: VillageRoom.questRepo,
         villagerPosition: (id) => this.villagers.position(id),
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
+        onClaimed: (userId, villagerId, questId) => void this.friendship?.questDone(userId, villagerId, { questId }),
       });
     }
     if (VillageRoom.dailyQuestRepo) {
@@ -1164,6 +1199,7 @@ export class VillageRoom extends Room<{ state: VillageState }> {
         sendProgress: (userId, progress) => this.sendProgress(userId, progress),
         sendToUser: (userId, type, payload) => this.sendToUser(userId, type, payload),
         userIds: () => [...this.state.players.values()].filter((p) => p.connected).map((p) => p.userId),
+        onClaimed: (userId, villagerId, day) => void this.friendship?.questDone(userId, villagerId, { day }),
       });
       // 한국 시간 자정이 지나면 접속자 모두에게 새 게시판
       this.clock.setInterval(() => this.daily?.tick(), 60_000);
@@ -1491,6 +1527,8 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     if (this.quests) void this.quests.sendState(client, userId);
     // 업데이트 8-2: 오늘의 부탁 게시판과 내 진행 (나에게만)
     if (this.daily) void this.daily.sendState(userId);
+    // 업데이트 26-B: 주민들과의 친밀도 (나에게만)
+    if (this.friendship) void this.friendship.sendState(userId);
     // 업데이트 21-B: 지금 열린 마을 이벤트와 내 진행 (나에게만)
     if (this.events) void this.events.sendState(userId).catch((e) => console.error('[event]', e));
     // 업데이트 6-1A: 내 반려동물 (나에게만)
@@ -1629,7 +1667,10 @@ export class VillageRoom extends Room<{ state: VillageState }> {
     this.furniture.release(sessionId, player);
     this.state.players.delete(sessionId);
     // 이 사람의 마지막 창이 닫혔으면 이벤트 점수를 저장해 둔다 (다른 창이 남아 있으면 그대로)
-    if (![...this.state.players.values()].some((p) => p.userId === player.userId)) this.events?.release(player.userId);
+    if (![...this.state.players.values()].some((p) => p.userId === player.userId)) {
+      this.events?.release(player.userId);
+      this.friendship?.release(player.userId);
+    }
     if (isHideSeekSpace(player.space)) this.hide.onLeave(sessionId);
     this.movement.remove(sessionId);
     this.emoteTimers.get(sessionId)?.clear();

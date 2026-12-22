@@ -4,9 +4,9 @@ import { oreCraftCards, ownedToolLines } from './oreCraftModel';
 const bag = (items: Record<string, number>) => (id: string) => items[id] ?? 0;
 
 describe('대장간 도구 탭 (업데이트 25-B)', () => {
-  it('도구 2개 + 장식물 2개 카드, 재료 가진 수와 모자람', () => {
+  it('도구 3개 + 장식물 2개 카드, 재료 가진 수와 모자람', () => {
     const cards = oreCraftCards({ weapon: 0, armor: 0 }, bag({ iron_ore: 6, copper_ore: 6, silver_coin: 19 }));
-    expect(cards.map((c) => c.def.id)).toEqual(['iron_pickaxe', 'sturdy_rod', 'copper_lantern', 'iron_weathervane']);
+    expect(cards.map((c) => c.def.id)).toEqual(['iron_pickaxe', 'sturdy_rod', 'copper_watering_can', 'copper_lantern', 'iron_weathervane']);
     const rod = cards[1];
     expect(rod.costs.map((c) => [c.emoji, c.have, c.quantity, c.enough])).toEqual([
       ['⚙️', 6, 6, true],
@@ -14,7 +14,7 @@ describe('대장간 도구 탭 (업데이트 25-B)', () => {
       ['🪙', 19, 20, false],
     ]);
     expect(rod.canMake).toBe(false);
-    expect(cards[2].canMake).toBe(true); // 구리 등불: 구리 4 · 🪙 3
+    expect(cards[3].canMake).toBe(true); // 구리 등불: 구리 4 · 🪙 3
   });
 
   it('가진 도구는 "가지고 있어요"(만들 수 없음), 장식물은 몇 개든 또 만들 수 있다', () => {

@@ -32,6 +32,7 @@ import { handleQuestJournalKey } from '../quest/questJournal';
 import { handleMinimapKey } from './minimap/minimapKeys';
 import { usePhotoStore } from '../photo/photoStore';
 import { useFriendsStore } from '../friends/friendsStore';
+import { useFriendshipStore, villagerGiftOpen } from '../friendship/friendshipStore';
 import { closeBoard, closeGiftPanel } from '../friends/friendsActions';
 import { PhotoMode } from '../ui/PhotoMode';
 
@@ -137,6 +138,11 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
           }
           return;
         }
+        // 업데이트 26-B: 주민 선물 고르기 창이 열려 있으면 Esc 로 닫기만
+        if (villagerGiftOpen()) {
+          if (code === 'Escape') useFriendshipStore.getState().closeGift();
+          return;
+        }
         // Stage 5-4 퀘스트 창: E·Enter 로 첫 버튼(수락·보상·닫기), Esc 로 닫기
         if (useQuestStore.getState().panel) {
           if (code === 'Escape') closeQuestPanel();
@@ -222,6 +228,7 @@ export function GameScreen({ userId, appearance, village, onEditCharacter, onLog
       ui.setInteractTarget(null);
       ui.setAdminOpen(false);
       ui.setSeedPickerPlot(null);
+      useFriendshipStore.getState().closeGift();
       ui.setBagOpen(false);
       ui.closeQuestJournal();
       ui.setMinimapOpen(false);

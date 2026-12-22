@@ -29,6 +29,8 @@ export interface QuestHost {
   repo: QuestRepo;
   villagerPosition: (id: string) => { x: number; z: number } | null;
   sendProgress: (userId: string, progress: PlayerProgress) => void;
+  /** 업데이트 26-B: 보상까지 받은 뒤 — 부탁한 주민과의 친밀도 */
+  onClaimed?: (userId: string, villagerId: string, questId: string) => void;
 }
 
 const ERRORS: Record<string, string> = {
@@ -124,6 +126,7 @@ export class QuestSystem {
           reward: r.reward,
           message: `🎉 「${q?.title ?? r.questId}」 완료! 도토리 ${r.reward}개를 받았어요.`,
         } satisfies QuestResultEvent);
+        this.host.onClaimed?.(userId, villagerId, r.questId);
       }
     } catch (e) {
       console.error(`[village ${this.host.villageId}] 퀘스트 저장 실패:`, e);

@@ -37,6 +37,8 @@ export interface DailyQuestHost {
   sendToUser: (userId: string, type: string, payload: unknown) => void;
   /** 지금 접속해 있는 사용자 id (날짜가 바뀌면 다시 보낸다) */
   userIds: () => Iterable<string>;
+  /** 업데이트 26-B: 보상까지 받은 뒤 — 부탁한 주민과의 친밀도 */
+  onClaimed?: (userId: string, villagerId: string, day: string) => void;
 }
 
 const ERRORS: Record<string, string> = {
@@ -169,6 +171,7 @@ export class DailyQuestSystem {
           reward: r.reward,
           message: `🎉 「${t?.title ?? r.templateId}」 완료! 도토리 ${r.reward.currency}개${coins}를 받았어요.`,
         } satisfies DailyResultEvent);
+        this.host.onClaimed?.(userId, villagerId, day);
       }
     } catch (e) {
       console.error(`[village ${this.host.villageId}] 오늘의 부탁 저장 실패:`, e);

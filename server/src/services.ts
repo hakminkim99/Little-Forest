@@ -22,6 +22,7 @@ import { visitGameRepo, type VisitGameRepo } from './db/visitGameRepo';
 import { eventRepo, type EventRepo } from './db/eventRepo';
 import { outfitRepo, type OutfitRepo } from './db/outfitRepo';
 import { friendsRepo, type FriendsRepo } from './db/friendsRepo';
+import { friendshipRepo, type FriendshipRepo } from './db/friendshipRepo';
 import { questRepo, type QuestRepo } from './db/questRepo';
 import { dailyQuestRepo, type DailyQuestRepo } from './db/dailyQuestRepo';
 import { wishRepo, type WishRepo } from './db/wishRepo';
@@ -69,6 +70,8 @@ export interface Services {
   events: EventRepo;
   /** 업데이트 22-A: 옷·모자 */
   outfits: OutfitRepo;
+  /** 업데이트 26-B: 주민 친밀도 */
+  friendship: FriendshipRepo;
   verifyAccess: AccessVerifier;
   /** 로컬 개발 모드일 때만 */
   localAuth?: LocalAuth;
@@ -91,5 +94,5 @@ export async function createServices(env: ServerEnv): Promise<Services> {
 
 export function withDb(verifyToken: TokenVerifier, db: Db, mode: Services['mode'], localAuth?: LocalAuth): Services {
   const repo = villageRepo(db);
-  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), homeFarm: homeFarmRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), friends: friendsRepo(db), hideSeek: hideSeekRepo(db), visitGames: visitGameRepo(db), events: eventRepo(db), outfits: outfitRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
+  return { verifyToken, repo, players: playerRepo(db), activities: activityRepo(db), homes: homeRepo(db), homeFarm: homeFarmRepo(db), shops: shopRepo(db), wishes: wishRepo(db), quests: questRepo(db), dailyQuests: dailyQuestRepo(db), pets: petRepo(db), monsters: monsterRepo(db), smiths: smithRepo(db), consumables: consumableRepo(db), cooking: cookingRepo(db), collection: collectionRepo(db), friends: friendsRepo(db), hideSeek: hideSeekRepo(db), visitGames: visitGameRepo(db), events: eventRepo(db), outfits: outfitRepo(db), friendship: friendshipRepo(db), verifyAccess: createAccessVerifier({ verifyToken, repo }), localAuth, mode };
 }

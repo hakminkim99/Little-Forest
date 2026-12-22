@@ -106,6 +106,18 @@ export function activityRepo(db: Db) {
         p_help_cap: GARDEN_HELP_DAILY_MAX,
         p_reward_cap: GARDEN_HELP_REWARD_DAILY_MAX,
       }),
+    // 업데이트 26-A: 구리 물뿌리개 — 고른 칸 + 옆 칸을 한 트랜잭션으로. 도구가 있는지·옆 칸이 아직 목마른지는 DB 가 다시 본다 (아니면 neighbor = null)
+    gardenWaterPair: (userId: string, villageId: string, plotId: string, neighborId: string, growMs: number) =>
+      db.rpc<Result<{ plot: GardenPlot; neighbor: GardenPlot | null; rewarded: number; progress: PlayerProgress }>>('lf_garden_water_pair', {
+        p_user: userId,
+        p_village: villageId,
+        p_plot: plotId,
+        p_neighbor: neighborId,
+        p_grow_ms: Math.round(growMs),
+        p_reward: GARDEN_HELP_REWARD,
+        p_help_cap: GARDEN_HELP_DAILY_MAX,
+        p_reward_cap: GARDEN_HELP_REWARD_DAILY_MAX,
+      }),
     gardenHarvest: (userId: string, villageId: string, plotId: string, reward: Reward, growMs: number) =>
       db.rpc<Result<{ newEntries: string[]; progress: PlayerProgress; helperNames?: string[] }>>('lf_garden_harvest', {
         p_user: userId,

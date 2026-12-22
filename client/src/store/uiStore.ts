@@ -1,3 +1,4 @@
+import type { HudPopupId } from '../ui/hudPopup';
 import { create } from 'zustand';
 import type { JournalTab } from '../quest/questJournal';
 
@@ -64,6 +65,10 @@ interface UiState {
   adminOpen: boolean;
   setAdminOpen: (open: boolean) => void;
 
+  /** 업데이트 26-0: 휴대폰 간단 화면에서 지금 열린 작은 창 (한 번에 하나, ui/hudPopup.ts) */
+  hudPopup: HudPopupId | null;
+  setHudPopup: (id: HudPopupId | null) => void;
+
   interactTarget: InteractTarget | null;
   setInteractTarget: (target: InteractTarget | null) => void;
 
@@ -113,6 +118,9 @@ export const useUiStore = create<UiState>()((set) => ({
 
   adminOpen: false,
   setAdminOpen: (adminOpen) => set({ adminOpen }),
+
+  hudPopup: null,
+  setHudPopup: (hudPopup) => set((s) => (s.hudPopup === hudPopup ? s : { hudPopup })),
 
   interactTarget: null,
   setInteractTarget: (target) =>

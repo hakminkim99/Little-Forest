@@ -19,6 +19,8 @@ import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
 import { useUiStore } from '../store/uiStore';
 import { openShop } from '../shop/shopActions';
+import { useCompactHud } from './compactHud';
+import { compactQuestLine } from './compactModel';
 
 /**
  * Stage 5-4 퀘스트 화면.
@@ -152,6 +154,24 @@ function ChainQuestPanel() {
  * 옆의 ▴/▾ 버튼으로 접고 펼친다 (업데이트 6-2).
  */
 export function QuestTracker() {
+  return useCompactHud() ? <CompactQuestTracker /> : <QuestTrackerCard />;
+}
+
+/** 업데이트 26-0: 휴대폰 — 부탁 안내는 한 줄만 (오늘의 부탁도 이 자리를 같이 쓴다). 누르면 퀘스트 일지 */
+function CompactQuestTracker() {
+  const state = useQuestStore((s) => s.state);
+  const daily = useQuestStore((s) => s.daily);
+  const openJournal = useUiStore((s) => s.openQuestJournal);
+  const line = compactQuestLine(state, daily);
+  if (!line) return null;
+  return (
+    <button type="button" className={`hud-card quest-line${line.ready ? ' ready' : ''}`} aria-live="polite" aria-label={`${line.text}. 눌러서 퀘스트 창 열기`} onClick={() => openJournal(line.tab)}>
+      <span>{line.text}</span>
+    </button>
+  );
+}
+
+function QuestTrackerCard() {
   const state = useQuestStore((s) => s.state);
   const openJournal = useUiStore((s) => s.openQuestJournal);
   const [folded, setFolded] = useState(false);
@@ -299,7 +319,9 @@ export function DailyTracker() {
   const openJournal = useUiStore((s) => s.openQuestJournal);
   const now = useMinuteClock();
   const text = dailyTrackerText(daily);
-  if (!daily || !text) return null;
+  // 업데이트 26-0: 휴대폰에서는 QuestTracker 의 한 줄에 함께 보인다
+  const compact = useCompactHud();
+  if (compact || !daily || !text) return null;
   return (
     <button type="button" className="hud-card quest-tracker quest-hint daily-tracker" aria-label={`${text}. 눌러서 오늘의 부탁 보기`} onClick={() => openJournal('daily')}>
       {text}

@@ -4,6 +4,8 @@ import { useEventStore, serverNow } from '../game/event/eventStore';
 import { eventView, type StageView } from '../game/event/eventModel';
 import { useNetworkStore } from '../net/networkStore';
 import { getVillageConnection } from '../net/villageConnection';
+import { useCompactHud } from './compactHud';
+import { EVENT_BANNER_OPEN_MS } from './compactModel';
 
 /**
  * 업데이트 21-B: 마을 이벤트 화면.
@@ -30,9 +32,36 @@ function useEventView() {
 
 export function VillageEventBanner() {
   const view = useEventView();
+  // 업데이트 26-0: 휴대폰에서는 처음 4초만 펼치고 그 뒤에는 아이콘 하나로
+  const compact = useCompactHud();
+  const eventId = view?.event.id ?? null;
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    setFolded(false);
+    if (!eventId) return;
+    const id = setTimeout(() => setFolded(true), EVENT_BANNER_OPEN_MS);
+    return () => clearTimeout(id);
+  }, [eventId]);
   const inHide = useNetworkStore((s) => isHideSeekSpace(s.selfSpace));
   if (!view || inHide) return null;
   const open = () => useEventStore.getState().setPanelOpen(true);
+  if (compact && folded) {
+    return (
+      <button
+        type="button"
+        className="hud-card event-chip"
+        onClick={open}
+        aria-label={`${view.event.name} 자세히 보기${view.claimableStage ? ' — 받을 선물이 있어요' : ''}`}
+      >
+        <span aria-hidden>{view.event.emoji}</span>
+        {view.claimableStage && (
+          <span className="quest-button-dot" aria-hidden>
+            ●
+          </span>
+        )}
+      </button>
+    );
+  }
   return (
     <button type="button" className={`hud-card event-banner${view.claimableStage ? ' ready' : ''}`} onClick={open} aria-label={`${view.event.name} 자세히 보기`}>
       <span className="event-banner-emoji" aria-hidden>

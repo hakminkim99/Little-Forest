@@ -1,3 +1,4 @@
+import { useHudPopup } from '../ui/hudPopup';
 import { useEffect, useState, type ReactNode } from 'react';
 import { VISIT_GAME_LABELS, VISIT_GAME_REWARD, homeSpaceId, type VisitGameKind } from '@little-forest/shared';
 import { useGuestHomeStore } from '../net/guestHomeStore';
@@ -31,7 +32,7 @@ export function VisitGameButton() {
   const ownVisitors = useHomeStore((s) => s.visitors.length);
   const guestSpace = useGuestHomeStore((s) => s.space);
   const playing = useVisitGameStore((s) => s.view !== null);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useHudPopup('visit');
   const show = canOfferVisitGame({ connected, selfSpace, ownHomeSpace: homeId ? homeSpaceId(homeId) : null, ownVisitors, guestSpace });
   useEffect(() => {
     if (!show || playing) setMenu(false);
@@ -42,8 +43,8 @@ export function VisitGameButton() {
     getVillageConnection()?.visitGameInvite(kind);
   };
   return (
-    <div className="visit-game-launch">
-      <button type="button" className="hud-card guest-button" aria-expanded={menu} aria-label="같이 놀기" onClick={() => setMenu((m) => !m)}>
+    <div className="visit-game-launch" data-hud-popup="visit">
+      <button type="button" className="hud-card guest-button" aria-expanded={menu} aria-label="같이 놀기" onClick={() => setMenu(!menu)}>
         <span aria-hidden>🎲</span> 같이 놀기
       </button>
       {menu && (

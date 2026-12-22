@@ -18,6 +18,7 @@ import type { CollectibleId, Reward } from './items';
 import type { PlayerProgress } from './progress';
 import type { Season, Weather } from './gameTime';
 import { MORE_GREETS, SEASON_GREETS, WEATHER_GREETS, type TimeOfDay } from './villagerTalk';
+import { FRIEND_TALK } from './villagerFriendTalk';
 import { SHOP_KEEPER_LOCAL, SHOP_KEEPER_WANDER, SHOP_SPACE, shopWorld } from '../world/shopInterior';
 
 export const VILLAGER_IDS = ['momo', 'gomdol', 'yeoul', 'naru', 'bori', 'pogeun', 'hodu', 'coco', 'lulu', 'mango', 'ttukttak', 'duri'] as const;
@@ -625,6 +626,10 @@ export interface DialogueContext {
   random?: () => number;
   /** 업데이트 21-B: 마을 이벤트가 열려 있을 때 인사 뒤에 한 줄 끼워 넣는 말 (없으면 기존 대사 그대로) */
   eventLine?: string | null;
+  /** 업데이트 26-B: 나와의 친밀도 ♥1~5 (없으면 1 — 예전 대사 그대로) */
+  friendLevel?: number;
+  /** 업데이트 26-B: 이번 대화에서 새로 받은 단계 보상 (♥2 새 인사·♥4 속 이야기를 바로 들려주고, ♥3·♥5 는 선물을 건네는 말을 한다) */
+  newFriendLevels?: readonly number[];
 }
 
 /** 업데이트 11: 이번 대화에서 첫 마디로 고를 수 있는 인사 목록 ("또 왔네"가 아닐 때) */
@@ -642,6 +647,7 @@ export function greetingPool(id: VillagerId, hour: number, season?: Season, weat
  *
  * 업데이트 11: 첫 마디(인사·"또 왔네")는 목록에서 랜덤으로 고르되, 지난번 첫 마디(lastGreeting)는 뺀다.
  * 비·눈이 오면 날씨 인사, 맑으면 시간대 인사와 계절 인사가 섞여서 나온다.
+ * 업데이트 26-B: ♥2 부터 친한 인사가, ♥4 부터 속 이야기가 섞인다 (♥1 이면 예전과 똑같다).
  */
 export function pickDialogue(id: VillagerId, ctx: DialogueContext): string[] {
   const s = SCRIPTS[id];
@@ -658,15 +664,21 @@ export function pickDialogue(id: VillagerId, ctx: DialogueContext): string[] {
 
   if (ctx.visits <= 0) return s.firstMeet.map(fill);
 
-  const context = contextLine(id, have, ctx.gotRefill);
+  const friend = FRIEND_TALK[id];
+  const level = ctx.friendLevel ?? 1;
+  const unlocked = ctx.newFriendLevels ?? [];
+  const present = unlocked.includes(3) || unlocked.includes(5) ? [friend.present] : [];
+  const story = unlocked.includes(4) ? friend.story : null;
+  const context = story ?? contextLine(id, have, ctx.gotRefill);
   if (ctx.sinceLastTalkMs !== null && ctx.sinceLastTalkMs < TALK_AGAIN_WITHIN_MS) {
     const tail = context ?? [at(s.topics, ctx.visits)[0]];
-    return [pickFresh(s.again), ...tail].map(fill);
+    return [pickFresh(unlocked.includes(2) ? friend.greets : s.again), ...tail, ...present].map(fill);
   }
-  const greet = pickFresh(greetingPool(id, ctx.hour, ctx.season, ctx.weather));
-  const body = context ?? at(s.topics, ctx.visits - 1);
+  const pool = greetingPool(id, ctx.hour, ctx.season, ctx.weather);
+  const greet = pickFresh(unlocked.includes(2) ? friend.greets : level >= 2 ? [...pool, ...friend.greets] : pool);
+  const body = context ?? at(level >= 4 ? [...s.topics, friend.story] : s.topics, ctx.visits - 1);
   // 첫 마디(지난번과 다르게 고르는 기준)는 그대로 두고, 이벤트 한 줄은 그 바로 뒤에 끼워 넣는다
-  return [greet, ...(ctx.eventLine ? [ctx.eventLine] : []), ...body, at(s.farewell, ctx.visits)].map(fill);
+  return [greet, ...(ctx.eventLine ? [ctx.eventLine] : []), ...body, ...present, at(s.farewell, ctx.visits)].map(fill);
 }
 
 /** 주민의 이야깃거리 개수 (테스트·문서용) */

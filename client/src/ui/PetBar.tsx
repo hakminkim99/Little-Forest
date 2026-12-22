@@ -7,10 +7,15 @@ import { usePetStore } from '../pets/petStore';
 import { useProgressStore } from '../progress/progressStore';
 import { useQuestStore } from '../quest/questStore';
 import { useUiStore } from '../store/uiStore';
+import { strokeMyPet } from '../game/interaction/interactables';
+import { useCompactHud } from './compactHud';
+import { petFoldDelay } from './compactModel';
+import { useHudPopup } from './hudPopup';
 
 /**
  * 업데이트 19-A: 🐾 반려동물 막대 — 데리고 다니는 반려동물이 있을 때만, 화면 왼쪽 아래 내 캐릭터 카드 옆.
  * 이름·♥ 단계, 🍎 간식 주기, ✏️ 이름 짓기. 새 키 없이 버튼으로만 (휴대폰도 같다).
+ * 업데이트 26-0: 휴대폰에서는 동그란 단추 하나 — 누르면 펼쳐지고(🤚 쓰다듬기 포함), 5초 동안 안 쓰면 접힌다.
  * 좋아함·친밀도·하루 한도·차감은 모두 서버·DB 가 정한다 — 여기서는 보여 주고 "줄래요" 만 보낸다.
  */
 export function PetBar() {
@@ -25,9 +30,24 @@ export function PetBar() {
   const inHide = useNetworkStore((s) => isHideSeekSpace(s.selfSpace));
   const [mode, setMode] = useState<'none' | 'treat' | 'name'>('none');
   const [draft, setDraft] = useState('');
+  const compact = useCompactHud();
+  const [open, setOpen] = useHudPopup('pet');
+  /** 휴대폰: 단추를 쓸 때마다 늘려 접히는 시간을 다시 잰다 */
+  const [used, setUsed] = useState(0);
 
   // 반려동물이 바뀌거나 창이 열리면 작은 창은 닫는다
   useEffect(() => setMode('none'), [active, hidden, talking]);
+
+  // 휴대폰: 접히면 간식·이름 창도 닫고, 안 쓰면 저절로 접는다
+  useEffect(() => {
+    if (compact && !open) setMode('none');
+  }, [compact, open]);
+  useEffect(() => {
+    const delay = compact ? petFoldDelay(open, mode !== 'none') : null;
+    if (delay === null) return;
+    const id = setTimeout(() => setOpen(false), delay);
+    return () => clearTimeout(id);
+  }, [compact, open, mode, used]);
 
   // 업데이트 20-C: 숨바꼭질 숲에서는 반려동물이 따라다니지 않는다
   if (inHide || !active || !pet || status !== 'connected' || hidden || talking) return null;
@@ -35,8 +55,8 @@ export function PetBar() {
   const options = treatOptions(pet, inventory ?? []);
   const defName = PETS[active].name;
 
-  return (
-    <div className="hud-card pet-bar" role="group" aria-label={`${view.name} 돌보기`}>
+  const bar = (
+    <div className="hud-card pet-bar" role="group" aria-label={`${view.name} 돌보기`} onClick={() => setUsed((n) => n + 1)}>
       <span className="pet-bar-emoji" aria-hidden>
         {view.emoji}
       </span>
@@ -46,6 +66,11 @@ export function PetBar() {
           {view.hearts}
         </span>
       </div>
+      {compact && (
+        <button type="button" className="pet-bar-button" aria-label="쓰다듬기" onClick={() => strokeMyPet()}>
+          🤚
+        </button>
+      )}
       <button
         type="button"
         className="pet-bar-button"
@@ -142,6 +167,15 @@ export function PetBar() {
           </div>
         </form>
       )}
+    </div>
+  );
+  if (!compact) return bar;
+  return (
+    <div className="pet-compact" data-hud-popup="pet">
+      {open && bar}
+      <button type="button" className="hud-card pet-toggle" aria-expanded={open} aria-label={`${view.name} 돌보기 ${open ? '접기' : '펼치기'}`} onClick={() => setOpen(!open)}>
+        {view.emoji}
+      </button>
     </div>
   );
 }
