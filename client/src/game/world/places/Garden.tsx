@@ -20,6 +20,8 @@ import { useActivityStore } from '../../../activity/activityStore';
 import { useUiStore } from '../../../store/uiStore';
 import { NameTag } from '../../avatar/NameTag';
 import { plotNameTag } from '../../interaction/gardenSeeds';
+import { gardenFocusNeighbor, useSelfTools } from '../../homeFarm/wateringCanModel';
+import { NeighborFrame, WaterSplash } from './WateringMarks';
 /** 길이 len 울타리의 기둥 x 위치들 (약 0.6 간격, 양 끝 포함) */
 function fencePosts(len: number): number[] {
   const gaps = Math.max(1, Math.round(len / 0.6));
@@ -53,6 +55,9 @@ export function Garden() {
   // 새 칸 상태가 오면 바로 지금 시각으로
   useEffect(() => setNow(Date.now()), [plots]);
   const byId = new Map(plots.map((p) => [p.plotId, p]));
+  // 업데이트 26-A: 구리 물뿌리개가 있으면 지금 물을 줄 때 같이 줄 옆 칸
+  const targetId = useUiStore((s) => s.interactTarget?.id);
+  const neighbor = gardenFocusNeighbor(targetId, useSelfTools(), plots, now - offset);
 
   return (
     <>
@@ -75,6 +80,8 @@ export function Garden() {
                   <LowPolyMaterial color={plot && plot.waterCount > 0 ? '#7a5238' : '#9a6b4b'} roughness={1} />
                 </mesh>
                 {plot?.plantedBy && stage && <PlotPlant plot={plot} stage={stage} seed={n} />}
+                <WaterSplash count={plot ? plot.waterCount : null} />
+                {neighbor === plotId && <NeighborFrame width={0.96} depth={0.92} y={0.07} />}
                 {plot?.plantedBy && stage && focused === plotId && (
                   <NameTag name={plotNameTag(plot.flowerId, plot.plantedByName, plot.waterCount, stage === 'bloom')} height={1.25} />
                 )}

@@ -45,11 +45,12 @@ export type FenceResult = { ok: true; fence: string } | HomeFarmFail;
 export type HelpSetResult = { ok: true; help: boolean } | HomeFarmFail;
 export type ItemResult = { ok: true; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type ExpandResult = { ok: true; plotCount: number; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
-export type HelpWaterResult = { ok: true; plot: HomePlot; rewarded: number; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
+export type HelpWaterResult = { ok: true; plot: HomePlot; rewarded: number; progress: PlayerProgress; duplicate?: boolean; neighbor?: HomePlot } | HomeFarmFail;
 export type BuildBalconyResult = { ok: true; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type PlantResult = { ok: true; plot: HomePlot; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 export type FertilizeResult = { ok: true; plot: HomePlot; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
-export type WaterResult = { ok: true; plot: HomePlot; duplicate?: boolean } | HomeFarmFail;
+/** neighbor: 업데이트 26-A 구리 물뿌리개로 같이 물을 준 옆 칸 */
+export type WaterResult = { ok: true; plot: HomePlot; duplicate?: boolean; neighbor?: HomePlot } | HomeFarmFail;
 export type HarvestResult = { ok: true; reward: Reward; newEntries: string[]; progress: PlayerProgress; duplicate?: boolean } | HomeFarmFail;
 
 type Raw<T> = ({ ok: true } & T) | { ok: false; code?: string };
@@ -96,6 +97,16 @@ export function homeFarmRepo(db: Db) {
       return r.ok ? { ok: true, plot: toHomePlot(r.plot, now), ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
     },
 
+    /** 업데이트 26-A: 구리 물뿌리개 — 고른 칸 + 옆 칸 (도구·옆 칸 상태는 DB 가 다시 확인, 안 되면 고른 칸만) */
+    async waterPair(userId: string, requestId: string, plotId: string, neighborId: string, growMs: number, now: number): Promise<WaterResult> {
+      const r = await db.rpc<Raw<{ plot: RawPlot; neighbor: RawPlot | null; duplicate?: boolean }>>('lf_home_plot_water_pair', {
+        p_user: userId, p_request: requestId, p_plot: plotId, p_neighbor: neighborId, p_grow_ms: growMs,
+      });
+      return r.ok
+        ? { ok: true, plot: toHomePlot(r.plot, now), ...(r.neighbor ? { neighbor: toHomePlot(r.neighbor, now) } : {}), ...(r.duplicate ? { duplicate: true } : {}) }
+        : fail(r);
+    },
+
     /** 비료 주기 (업데이트 20-B): 가방의 비료 1개를 쓰고 남은 성장 시간을 절반으로. growMs 는 서버 상수 HOME_GROW_MS */
     async fertilize(userId: string, requestId: string, plotId: string, growMs: number, now: number): Promise<FertilizeResult> {
       const r = await db.rpc<Raw<{ plot: RawPlot; progress: PlayerProgress; duplicate?: boolean }>>('lf_home_plot_fertilize', {
@@ -138,6 +149,16 @@ export function homeFarmRepo(db: Db) {
         p_helper: helperId, p_owner: ownerId, p_request: requestId, p_plot: plotId, p_grow_ms: growMs, p_reward: reward, p_help_cap: helpCap, p_reward_cap: rewardCap,
       });
       return r.ok ? { ok: true, plot: toHomePlot(r.plot, now), rewarded: r.rewarded ?? 0, progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) } : fail(r);
+    },
+
+    /** 업데이트 26-A: 손님이 구리 물뿌리개로 두 칸. 보상·횟수는 한 번만 */
+    async helpWaterPair(helperId: string, ownerId: string, requestId: string, plotId: string, neighborId: string, growMs: number, reward: number, helpCap: number, rewardCap: number, now: number): Promise<HelpWaterResult> {
+      const r = await db.rpc<Raw<{ plot: RawPlot; neighbor: RawPlot | null; rewarded: number; progress: PlayerProgress; duplicate?: boolean }>>('lf_home_plot_water_help_pair', {
+        p_helper: helperId, p_owner: ownerId, p_request: requestId, p_plot: plotId, p_neighbor: neighborId, p_grow_ms: growMs, p_reward: reward, p_help_cap: helpCap, p_reward_cap: rewardCap,
+      });
+      return r.ok
+        ? { ok: true, plot: toHomePlot(r.plot, now), ...(r.neighbor ? { neighbor: toHomePlot(r.neighbor, now) } : {}), rewarded: r.rewarded ?? 0, progress: r.progress, ...(r.duplicate ? { duplicate: true } : {}) }
+        : fail(r);
     },
 
     /** 거두기: 다 자랐는지는 DB 시각으로 확인한다. 보상은 게임 서버가 뽑아 넘긴다 */

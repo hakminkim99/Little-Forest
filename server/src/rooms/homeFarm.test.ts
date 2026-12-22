@@ -48,6 +48,7 @@ import {
   HOME_ORIGIN,
   HOME_PLOTS,
   homePlotPoint,
+  toolsToMask,
 } from '@little-forest/shared';
 import { createGameServer } from '../app';
 import { createTokenVerifier } from '../auth/tokenVerifier';
@@ -683,5 +684,55 @@ describe('친구 대신 물 주기', () => {
     villager.room.send(MESSAGE.HOME_PLOT_HELP_WATER, { requestId: rid(), plotId: 'hp-0' });
     await until(() => villager.results2.length > n);
     expect(villager.results2.at(-1)!.ok).toBe(false);
+  });
+});
+
+describe('업데이트 26-A: 구리 물뿌리개', () => {
+  // 도구는 들어올 때 DB 에서 읽는다 (만들기는 smithy.test.ts) → 여기서는 DB 와 방 상태를 같이 준다
+  async function giveCan(j: Joined) {
+    await pg.query(`insert into public.player_tools (user_id, tool_id) values ($1, 'copper_watering_can')`, [j.member.userId]);
+    serverPlayer(j).tools = toolsToMask(['copper_watering_can']);
+  }
+  const countOf = (j: Joined, plotId: string) => j.farms.at(-1)?.plots.find((p) => p.plotId === plotId)?.waterCount;
+
+  it('주인: 있으면 앞뒤 칸에도, 없으면 고른 칸만', async () => {
+    const { j } = await farmer('물통주인');
+    for (const [i, id] of (['hp-0', 'hp-1', 'hp-3'] as const).entries()) {
+      atPlot(j, [0, 1, 3][i]);
+      expect((await plant(j, id)).ok).toBe(true);
+    }
+    atPlot(j, 1);
+    const one = await water(j, 'hp-1');
+    expect(one.ok).toBe(true);
+    expect(one.message).not.toContain('🪣');
+    await until(() => countOf(j, 'hp-1') === 1);
+    expect([countOf(j, 'hp-0'), countOf(j, 'hp-3')]).toEqual([0, 0]);
+    await giveCan(j);
+    atPlot(j, 0);
+    const two = await water(j, 'hp-0');
+    expect(two.ok).toBe(true);
+    expect(two.message).toContain('🪣 옆 칸에도 물을 줬어요!');
+    await until(() => countOf(j, 'hp-0') === 1 && countOf(j, 'hp-3') === 1);
+  });
+
+  it('손님: 두 칸에 물을 주고 도토리는 한 번만 받는다', async () => {
+    const { j: owner } = await farmer('물통집');
+    for (const i of [0, 3]) {
+      atPlot(owner, i);
+      expect((await plant(owner, `hp-${i}`)).ok).toBe(true);
+    }
+    atDoor(owner);
+    expect((await setHelp(owner, true)).ok).toBe(true);
+    const guest = await join(await newMember('물통손님'));
+    await setAcorns(guest.member.userId, 10);
+    await visit(owner, guest);
+    await until(() => guest.farms.length > 0 && guest.farms.at(-1)!.plots.length === 2);
+    await giveCan(guest);
+    atPlot(guest, 0);
+    const r = await helpWater(guest, 'hp-0');
+    expect(r.ok).toBe(true);
+    expect(r.message).toContain('🪣 옆 칸에도 물을 줬어요!');
+    expect(await acornsOf(guest.member.userId)).toBe(12);
+    await until(() => countOf(owner, 'hp-0') === 1 && countOf(owner, 'hp-3') === 1);
   });
 });

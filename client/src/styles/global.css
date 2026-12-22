@@ -6030,6 +6030,10 @@ div.quest-tracker {
   max-height: min(56vh, 520px);
   overflow-y: auto;
 }
+/* 업데이트 26-A: 만든 뒤 안내가 두 줄이어도 창 아래로 넘치지 않게 (목록이 대신 줄어든다) */
+.smithy-panel .shop-notice {
+  flex: none;
+}
 .smithy-tools-title {
   margin: 4px 0 6px;
   font-size: 0.86rem;

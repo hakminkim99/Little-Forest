@@ -27,7 +27,10 @@ import {
   getCollectible,
   getHomePlot,
   harvestReward,
+  hasTool,
   homePlotPoint,
+  homeWaterNeighbor,
+  WATERING_CAN_NOTE,
   isGardenSeed,
   isInSeason,
   gameTimeAt,
@@ -298,6 +301,12 @@ export class HomeFarmSystem {
     }
   }
 
+  /** 업데이트 26-A: 구리 물뿌리개가 있으면 같이 물을 줄 옆 칸 (서버가 고른다, 없으면 null) */
+  private waterNeighbor(player: PlayerState, farm: Farm, plotId: string): string | null {
+    if (!hasTool(player.tools, 'copper_watering_can')) return null;
+    return homeWaterNeighbor(plotId, farm.plots.values(), farm.plotCount, this.host.now());
+  }
+
   async water(client: Client, player: PlayerState, msg: { requestId: string; plotId: string }): Promise<void> {
     const g = this.plotGuard(client, player, msg.plotId);
     if (!g) return;
@@ -306,14 +315,20 @@ export class HomeFarmSystem {
     try {
       player.rotY = Math.atan2(g.x - player.x, g.z - player.z);
       this.host.setAction(client.sessionId, player, 'water', 1600);
-      const r = await this.host.repo.water(player.userId, msg.requestId, msg.plotId, HOME_GROW_MS, this.host.now());
+      const neighborId = this.waterNeighbor(player, g.farm, msg.plotId);
+      const r = neighborId
+        ? await this.host.repo.waterPair(player.userId, msg.requestId, msg.plotId, neighborId, HOME_GROW_MS, this.host.now())
+        : await this.host.repo.water(player.userId, msg.requestId, msg.plotId, HOME_GROW_MS, this.host.now());
       if (!r.ok) return this.fail(client, r.code);
       const farm = this.farms.get(player.userId);
       if (farm) {
         farm.plots.set(r.plot.plotId, r.plot);
+        // 같은 요청이 다시 온 것이면 옆 칸은 그대로 둔다 (예전 결과로 되돌리지 않게)
+        if (r.neighbor && !r.duplicate) farm.plots.set(r.neighbor.plotId, r.neighbor);
         this.broadcast(farm);
       }
-      this.ok(client, r.plot.waterCount >= 2 ? '물을 줬어요! 시간이 지나면 다 자라요. 🌼' : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱');
+      const watered = r.plot.waterCount >= 2 ? '물을 줬어요! 시간이 지나면 다 자라요. 🌼' : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱';
+      this.ok(client, r.neighbor ? `${watered} ${WATERING_CAN_NOTE}` : watered);
     } catch (e) {
       console.error('[homeFarm] 물 주기 실패:', e);
       this.no(client, '밭을 저장하지 못했어요. 잠시 후 다시 해 주세요.');
@@ -480,17 +495,24 @@ export class HomeFarmSystem {
     try {
       player.rotY = Math.atan2(at.x - player.x, at.z - player.z);
       this.host.setAction(client.sessionId, player, 'water', 1600);
-      const r = await this.host.repo.helpWater(
-        player.userId, ownerId, msg.requestId, msg.plotId, HOME_GROW_MS, HOME_HELP_REWARD, HOME_HELP_DAILY_MAX, HOME_HELP_REWARD_DAILY_MAX, this.host.now(),
-      );
+      const neighborId = this.waterNeighbor(player, farm, msg.plotId);
+      const r = neighborId
+        ? await this.host.repo.helpWaterPair(
+            player.userId, ownerId, msg.requestId, msg.plotId, neighborId, HOME_GROW_MS, HOME_HELP_REWARD, HOME_HELP_DAILY_MAX, HOME_HELP_REWARD_DAILY_MAX, this.host.now(),
+          )
+        : await this.host.repo.helpWater(
+            player.userId, ownerId, msg.requestId, msg.plotId, HOME_GROW_MS, HOME_HELP_REWARD, HOME_HELP_DAILY_MAX, HOME_HELP_REWARD_DAILY_MAX, this.host.now(),
+          );
       if (!r.ok) return this.fail(client, r.code);
       this.host.sendProgress(player.userId, r.progress);
       const live = this.farms.get(ownerId);
       if (live) {
         live.plots.set(r.plot.plotId, r.plot);
+        if (r.neighbor && !r.duplicate) live.plots.set(r.neighbor.plotId, r.neighbor);
         this.broadcast(live);
       }
-      this.ok(client, r.rewarded > 0 ? `친구 밭에 물을 줬어요! 🤝 고마워서 🌰 ${r.rewarded}개를 받았어요.` : '친구 밭에 물을 줬어요! 🤝 (오늘 받을 수 있는 도토리는 다 받았어요)');
+      const helped = r.rewarded > 0 ? `친구 밭에 물을 줬어요! 🤝 고마워서 🌰 ${r.rewarded}개를 받았어요.` : '친구 밭에 물을 줬어요! 🤝 (오늘 받을 수 있는 도토리는 다 받았어요)';
+      this.ok(client, r.neighbor ? `${helped} ${WATERING_CAN_NOTE}` : helped);
     } catch (e) {
       console.error('[homeFarm] 친구 물 주기 실패:', e);
       this.no(client, '저장하지 못했어요. 잠시 후 다시 해 주세요.');

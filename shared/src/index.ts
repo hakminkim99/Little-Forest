@@ -49,6 +49,7 @@ export * from './data/combat';
 export * from './data/equipment';
 export * from './data/enhance';
 export * from './data/oreCrafts';
+export * from './data/wateringCan';
 export * from './data/consumables';
 export * from './data/dailyQuests';
 export * from './data/events';

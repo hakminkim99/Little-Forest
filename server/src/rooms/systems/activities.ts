@@ -49,6 +49,9 @@ import {
   isGardenSeed,
   isInSeason,
   gardenPlotGrowMs,
+  gardenWaterNeighbor,
+  hasTool,
+  WATERING_CAN_NOTE,
   cropSeason,
   SEASON_INFO,
   CROP_LOOK_WORDS,
@@ -793,16 +796,23 @@ export class Activities {
         if (!current) return this.gardenFail(client, 'empty');
         if (!plotNeedsWater(plotStage(current, this.host.now(), gardenPlotGrowMs(current, timing.gardenGrowMs)))) return this.gardenFail(client, 'not_thirsty');
         this.setAction(client.sessionId, player, 'water', 1600);
-        const r = await repo.gardenWater(player.userId, villageId, plotId, timing.gardenGrowMs);
+        // 업데이트 26-A: 구리 물뿌리개가 있으면 옆 칸 하나에도 같이 (옆 칸은 서버가 고르고, DB 가 한 번 더 확인한다)
+        const neighborId = hasTool(player.tools, 'copper_watering_can')
+          ? gardenWaterNeighbor(plotId, this.host.state.garden.values(), this.host.now(), timing.gardenGrowMs)
+          : null;
+        const r = neighborId
+          ? await repo.gardenWaterPair(player.userId, villageId, plotId, neighborId, timing.gardenGrowMs)
+          : { neighbor: null, ...(await repo.gardenWater(player.userId, villageId, plotId, timing.gardenGrowMs)) };
         if (!r.ok) return this.gardenFail(client, r.code);
         this.putPlot(r.plot);
+        if (r.neighbor) this.putPlot(r.neighbor);
         // 업데이트 22-B: 남의 칸에 물을 주면 받은 도토리 (DB 가 한도 안에서 정한다)
         const rewarded = Number(r.rewarded) || 0;
         if (rewarded > 0 && r.progress) this.host.sendProgress(player.userId, r.progress);
         const grown = r.plot.waterCount >= 2;
         const words = CROP_LOOK_WORDS[GARDEN_CROPS[seedForCrop(r.plot.flowerId)].look];
         const thanks = rewarded > 0 ? ` 함께 가꿔 줘서 고마워요! 🌰 ${rewarded}` : '';
-        this.gardenOk(client, `${grown ? words.grownWater : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱'}${thanks}`);
+        this.gardenOk(client, `${grown ? words.grownWater : '물을 줬어요! 새싹이 쑥쑥 자라고 있어요. 🌱'}${r.neighbor ? ` ${WATERING_CAN_NOTE}` : ''}${thanks}`);
       } else {
         if (!current) return this.gardenFail(client, 'empty');
         const cropSeed = seedForCrop(current.flowerId);

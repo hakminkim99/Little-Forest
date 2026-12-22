@@ -51,7 +51,7 @@ import { openLocalDatabase } from '../db/pgliteDb';
 import { createLocalAuth, type LocalAuth } from '../dev/localAuth';
 import { withDb } from '../services';
 import { VillageRoom } from './VillageRoom';
-import { VillagerState } from './schema/VillageState';
+import { GardenPlotState, VillagerState } from './schema/VillageState';
 import { DEFAULT_TIMING } from './systems/activities';
 import { VillagerSystem } from './systems/villagerSystem';
 
@@ -1452,6 +1452,51 @@ describe('보안 (RLS)', () => {
 describe('구리·철 도구 효과 (업데이트 25-B, 서버가 가진 도구로 정한다)', () => {
   const giveTool = (userId: string, tool: string) => pg.query('insert into public.player_tools (user_id, tool_id) values ($1, $2)', [userId, tool]);
   const pondSpot = () => standableNear(POND.x, POND.z, (FISHING.minDistance + FISHING.maxDistance) / 2, FISHING.maxDistance);
+
+  it('업데이트 26-A 구리 물뿌리개: 마을 텃밭에서 옆 칸에도 물이 가고 보상은 한 번. 없는 사람은 한 칸만', async () => {
+    const canM = await newMember('두칸물주기');
+    await giveTool(canM.userId, 'copper_watering_can');
+    const plainM = await newMember('한칸물주기');
+    const farmerM = await newMember('밭주인');
+    await pg.exec('delete from public.garden_plots');
+    for (const plot of ['plot-0', 'plot-1', 'plot-2']) {
+      await pg.query(`insert into public.garden_plots (village_id, plot_id, planted_by, flower_id) values ($1, $2, $3, 'sunflower')`, [villageId, plot, farmerM.userId]);
+    }
+    const p = await join(plainM.token);
+    const c = await join(canM.token);
+    // 방 상태의 밭은 방이 열릴 때 읽으므로 테스트에서는 직접 맞춘다
+    const state = serverRoom(c).state;
+    state.garden.clear();
+    for (const plotId of ['plot-0', 'plot-1', 'plot-2']) {
+      state.garden.set(plotId, new GardenPlotState({ plotId, plantedBy: farmerM.userId, plantedByName: '밭주인', flowerId: 'sunflower', waterCount: 0, wateredAt: 0, plantedAt: 0, inSeason: false }));
+    }
+    const water = async (j: Joined, plotId: string) => {
+      const def = GARDEN_PLOTS.find((g) => g.id === plotId)!;
+      const near = standableNear(def.x, def.z, 1.2, GARDEN_REACH - 0.1);
+      await teleport(j, near.x, near.z);
+      const n = j.results.length + j.rejected.length;
+      j.room.send(MESSAGE.GARDEN, { plotId, action: 'water' });
+      await until(() => j.results.length + j.rejected.length > n);
+      return j.results.at(-1)!;
+    };
+    const counts = () => ['plot-0', 'plot-1', 'plot-2'].map((id) => state.garden.get(id)!.waterCount);
+    const one = await water(p, 'plot-2');
+    expect(one.ok).toBe(true);
+    expect(one.message).not.toContain('🪣');
+    expect(counts()).toEqual([0, 0, 1]);
+    const acornsOf = async () => (await pg.query<{ c: number }>('select currency as c from public.player_progress where user_id = $1', [canM.userId])).rows[0].c;
+    const before = await acornsOf();
+    const two = await water(c, 'plot-0');
+    expect(two.ok).toBe(true);
+    expect(two.message).toContain('🪣 옆 칸에도 물을 줬어요!');
+    expect(two.message).toContain(`🌰 ${GARDEN_HELP_REWARD}`);
+    expect(counts()).toEqual([1, 1, 1]);
+    // 다른 사람 화면에도 두 칸 모두 보인다
+    await until(() => p.room.state.garden.get('plot-1')?.waterCount === 1);
+    expect((await acornsOf()) - before).toBe(GARDEN_HELP_REWARD);
+    await leaveAll(p, c);
+    await pg.exec('delete from public.garden_plots');
+  });
 
   it('튼튼한 낚싯대: 입질 창이 +0.3초. 없는 사람이 놓칠 만큼 늦게 당겨도 낚인다', async () => {
     const rodM = await newMember('낚싯대');

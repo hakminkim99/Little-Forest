@@ -16,6 +16,9 @@ import { palette } from '../../theme/palette';
 import { LowPolyMaterial } from '../../theme/materials';
 import { PlotPlant } from '../places/Garden';
 import { useHomeFarmStore } from '../../homeFarm/homeFarmStore';
+import { homeFocusNeighbor, useSelfTools } from '../../homeFarm/wateringCanModel';
+import { NeighborFrame, WaterSplash } from '../places/WateringMarks';
+import { useUiStore } from '../../../store/uiStore';
 
 /**
  * 업데이트 20-A: 집 발코니 (개인 집 뒤 벽 바깥) 와 유리문.
@@ -164,6 +167,9 @@ function HomePlots({ interiorId }: { interiorId: string }) {
   }, [growing]);
   useEffect(() => setNow(Date.now()), [plots]);
   const byId = new Map(plots.map((p) => [p.plotId, p]));
+  // 업데이트 26-A: 구리 물뿌리개가 있으면 지금 물을 줄 때 같이 줄 옆 칸 (주인·대신 물 주는 손님)
+  const targetId = useUiStore((s) => s.interactTarget?.id);
+  const neighbor = homeFocusNeighbor(targetId, useSelfTools(), plots, open.length, now - offset);
   return (
     <>
       {open.map((def) => {
@@ -189,6 +195,10 @@ function HomePlots({ interiorId }: { interiorId: string }) {
                 <PlotPlant plot={view} stage={homePlotStage(p!, now - offset)} seed={i} />
               </group>
             )}
+            <group position-y={0.14}>
+              <WaterSplash count={p ? p.waterCount : null} />
+            </group>
+            {neighbor === def.id && <NeighborFrame width={1.3} depth={0.95} y={0.15} />}
           </group>
         );
       })}
