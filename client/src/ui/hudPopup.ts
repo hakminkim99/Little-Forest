@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useActivityStore } from '../activity/activityStore';
 import { useQuestStore } from '../quest/questStore';
+import { useFriendshipStore } from '../friendship/friendshipStore';
 import { useUiStore } from '../store/uiStore';
 import { useCompactHud } from './compactHud';
 
@@ -42,7 +43,8 @@ function useBigWindowOpen(): boolean {
   );
   const talking = useActivityStore((s) => s.dialogue !== null);
   const quest = useQuestStore((s) => s.panel !== null);
-  return ui || talking || quest;
+  const villagerGift = useFriendshipStore((s) => s.giftFor !== null);
+  return ui || talking || quest || villagerGift;
 }
 
 /** 바깥을 누르거나 큰 창이 열리면 작은 창을 닫는다 (Hud 에서 한 번만 쓴다) */

@@ -76,6 +76,9 @@ import {
   type GatherStateEvent,
   type VillagerAction,
   type VillagerTalkEvent,
+  type FriendshipStateEvent,
+  type VillagerGiftMessage,
+  type VillagerGiftResultEvent,
   type InputMessage,
   type JoinOptions,
   type PlayerDataEvent,
@@ -148,6 +151,8 @@ import { receiveDuri, receiveHidePose, useHideSeekStore } from '../hideseek/hide
 import { useProgressStore, type PlacedDecoration } from '../progress/progressStore';
 import { usePetStore } from '../pets/petStore';
 import { usePetTreasureStore } from '../pets/petTreasureStore';
+import { useFriendshipStore } from '../friendship/friendshipStore';
+import { receiveFriendship, receiveVillagerGift } from '../friendship/friendshipActions';
 import { usePetReactionStore } from '../pets/petReactionStore';
 import { receivePetCareResult } from '../pets/petCareResult';
 import { useSocialStore } from '../social/socialStore';
@@ -512,6 +517,11 @@ export class VillageConnection {
     return this.sendIfConnected(MESSAGE.PET_FEED, msg);
   }
 
+  /** 업데이트 26-B: 가까이 있는 주민에게 선물 1개 (점수·좋아함·하루 한도는 서버가 정한다) */
+  villagerGift(msg: VillagerGiftMessage): boolean {
+    return this.sendIfConnected(MESSAGE.VILLAGER_GIFT, msg);
+  }
+
   /** 업데이트 19-A: 반려동물 이름 짓기 ('' = 지우기). 글자 규칙은 서버가 다시 검사한다 */
   petRename(msg: PetRenameMessage): boolean {
     return this.sendIfConnected(MESSAGE.PET_RENAME, msg);
@@ -872,6 +882,7 @@ export class VillageConnection {
     useUiStore.getState().setCookOpen(false);
     usePetStore.getState().reset();
     usePetReactionStore.getState().reset();
+    useFriendshipStore.getState().reset();
     usePetTreasureStore.getState().reset();
     useQuestStore.getState().reset();
     useHomeStore.getState().reset();
@@ -1035,6 +1046,9 @@ export class VillageConnection {
     room.onMessage(EVENT.VILLAGER_TALK, (event: VillagerTalkEvent) => {
       if (isVillagerId(event.villagerId)) useActivityStore.getState().receiveTalk(event);
     });
+    // 업데이트 26-B: 주민 친밀도
+    room.onMessage(EVENT.FRIENDSHIP_STATE, (event: FriendshipStateEvent) => receiveFriendship(event));
+    room.onMessage(EVENT.VILLAGER_GIFT_RESULT, (event: VillagerGiftResultEvent) => receiveVillagerGift(event));
     room.onMessage(EVENT.FISH_BITE, (event: FishBiteEvent) => {
       useActivityStore.getState().setFishing('bite', event.windowMs);
     });

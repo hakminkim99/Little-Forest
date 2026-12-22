@@ -1,9 +1,12 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { CURRENCY, SHOP_KEEPER_ID, SMITH_ID, getVillager, questInteraction, withJosa } from '@little-forest/shared';
+import { CURRENCY, SHOP_KEEPER_ID, SMITH_ID, friendHearts, friendLevel, getVillager, questInteraction, withJosa } from '@little-forest/shared';
 import { useActivityStore } from '../activity/activityStore';
 import { useNetworkStore } from '../net/networkStore';
 import { interactWithCurrentTarget } from '../game/interaction/interactables';
 import { confirmDialogue, dialoguePlace, runDialogueEnd } from '../shop/shopActions';
+import { useFriendshipStore } from '../friendship/friendshipStore';
+import { findFriend, friendToday, openVillagerGift } from '../friendship/friendshipActions';
+import { canOfferGift } from '../friendship/friendshipModel';
 import { dialogueEndChoice, type DialogueEndAction } from '../activity/dialogueEnd';
 import { useQuestStore } from '../quest/questStore';
 import { useProgressStore } from '../progress/progressStore';
@@ -29,6 +32,8 @@ function DialogueBox() {
   const questState = useQuestStore((s) => s.state);
   const daily = useQuestStore((s) => s.daily);
   const inventory = useProgressStore((s) => s.progress?.inventory);
+  const friendsLoaded = useFriendshipStore((s) => s.loaded);
+  const friends = useFriendshipStore((s) => s.friends);
   // 글자가 한 글자씩 나타나는 효과
   const line = dialogue ? dialogue.lines[dialogue.index] : '';
   const [shown, setShown] = useState(0);
@@ -63,6 +68,9 @@ function DialogueBox() {
     if (action === 'hideRules') return '📖 규칙 듣기';
     return '고마워!';
   };
+  // 업데이트 26-B: 이름 옆 하트와 "🎁 선물하기" (E 키가 하는 일은 그대로)
+  const friend = findFriend(friendsLoaded, friends, dialogue.villagerId);
+  const canGift = last && done && canOfferGift(friend, inventory, friendToday());
   const lastLabel = end ? label(end.primary) : '고마워!';
   const onClick = () => {
     if (!done) setShown(line.length); // 먼저 누르면 문장을 한 번에 보여 주기
@@ -77,6 +85,12 @@ function DialogueBox() {
         <div className="dialogue-body">
           <div className="dialogue-name">
             {def?.name ?? '주민'}
+            {friend && (
+              <span className="dialogue-hearts" aria-label={`친밀도 ${friendLevel(friend.points)}단계`}>
+                {friendHearts(friendLevel(friend.points))}
+                {!!dialogue.gained && <small> +{dialogue.gained}</small>}
+              </span>
+            )}
             {dialogue.visits > 1 && <span className="dialogue-visits">💛 {dialogue.visits}번째 만남</span>}
           </div>
           <p className="dialogue-text" aria-live="polite">
@@ -89,6 +103,11 @@ function DialogueBox() {
             <button type="button" className="small-button" onClick={close} onMouseDown={noFocus}>
               그만 이야기하기 <kbd>Esc</kbd>
             </button>
+            {canGift && (
+              <button type="button" className="small-button" onMouseDown={noFocus} onClick={() => openVillagerGift(dialogue.villagerId)}>
+                🎁 선물하기
+              </button>
+            )}
             {end?.secondary && done && (
               <button type="button" className="small-button daily-button" onMouseDown={noFocus} onClick={() => runDialogueEnd(end.secondary!)}>
                 {label(end.secondary)}

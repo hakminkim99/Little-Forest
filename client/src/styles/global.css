@@ -6071,3 +6071,76 @@ div.quest-tracker {
   list-style: none;
   font-size: 0.85rem;
 }
+
+/* ───────── 업데이트 26-B: 주민 친밀도 ───────── */
+/* 이름 · 하트 · 만난 횟수: 좁으면 글자를 꺾지 않고 줄을 바꾼다 */
+.dialogue-name {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  white-space: nowrap;
+}
+.dialogue-hearts {
+  color: #ff6f8e;
+  font-size: 0.85rem;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.dialogue-hearts small {
+  letter-spacing: 0;
+}
+.villager-gift {
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, 82vh);
+}
+.villager-gift > * {
+  flex: none;
+}
+.villager-gift > .villager-gift-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.seed-picker-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.collection-views {
+  display: flex;
+  gap: 8px;
+}
+.collection-views button {
+  flex: 1;
+  min-height: 40px;
+}
+.collection-views button[aria-pressed='true'] {
+  background: var(--mint);
+  color: #fff;
+}
+.villager-favorites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 3px;
+  font-size: 0.78rem;
+  color: #7a6a62;
+}
+.villager-favorite {
+  white-space: nowrap;
+}
+.villager-favorite.unknown {
+  font-weight: 800;
+  color: #b09a86;
+}
+.gift-loved {
+  color: #ff6f8e;
+}
+.villager-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.82rem;
+}

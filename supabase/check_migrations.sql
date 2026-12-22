@@ -120,6 +120,10 @@ from (values
     (41, '20270117000000_watering_can.sql', '함수 lf_garden_water_pair · lf_home_plot_water_pair · lf_home_plot_water_help_pair (구리 물뿌리개)',
      exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_garden_water_pair')
      and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_water_pair')
-     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_water_help_pair'))
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_home_plot_water_help_pair')),
+    (42, '20270118000000_villager_friendship_points.sql', '표 villager_favorites · villager_friend_events · villager_friend_rewards, 함수 lf_villager_friend_gift 등 (주민 친밀도)',
+     to_regclass('public.villager_friend_events') is not null
+     and to_regclass('public.villager_friend_rewards') is not null
+     and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'lf_villager_friend_claim'))
 ) as t(n, migration, what, ok)
 order by t.n;

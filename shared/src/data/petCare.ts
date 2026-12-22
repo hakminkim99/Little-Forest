@@ -10,6 +10,7 @@
  */
 import { validateName } from '../avatar/avatar';
 import { withJosa } from '../text';
+import { heartsOf, levelOf, progressOf, type AffinityProgress } from './affinity';
 import { CURRENCY, getCollectible, type CollectibleId } from './items';
 import { PET_REACTIONS, PETS, type PetKind, type PetReaction } from './pets';
 
@@ -54,34 +55,18 @@ export const AFFINITY_LEVELS = [0, 20, 60, 150, 300] as const;
 export const AFFINITY_MAX = 100000;
 export const MAX_AFFINITY_LEVEL = AFFINITY_LEVELS.length;
 
+// 계산은 주민 친밀도와 같이 쓴다 (업데이트 26-B: affinity.ts)
 export function affinityLevel(points: number): number {
-  let level = 1;
-  for (let i = 0; i < AFFINITY_LEVELS.length; i++) if (points >= AFFINITY_LEVELS[i]) level = i + 1;
-  return level;
-}
-
-export interface AffinityProgress {
-  level: number;
-  /** 이 단계에서 쌓은 점수 */
-  current: number;
-  /** 다음 단계까지 필요한 점수 (마지막 단계면 null) */
-  needed: number | null;
-  /** 0~1 (마지막 단계는 1) */
-  ratio: number;
+  return levelOf(AFFINITY_LEVELS, points);
 }
 
 export function affinityProgress(points: number): AffinityProgress {
-  const level = affinityLevel(points);
-  const from = AFFINITY_LEVELS[level - 1];
-  const to = level < MAX_AFFINITY_LEVEL ? AFFINITY_LEVELS[level] : null;
-  if (to === null) return { level, current: points - from, needed: null, ratio: 1 };
-  return { level, current: points - from, needed: to - from, ratio: Math.min(1, (points - from) / (to - from)) };
+  return progressOf(AFFINITY_LEVELS, points);
 }
 
 /** "♥♥♡♡♡" */
 export function heartsText(level: number): string {
-  const n = Math.min(MAX_AFFINITY_LEVEL, Math.max(1, level));
-  return '♥'.repeat(n) + '♡'.repeat(MAX_AFFINITY_LEVEL - n);
+  return heartsOf(level, MAX_AFFINITY_LEVEL);
 }
 
 /** 내 반려동물 쓰다듬기: 1번에 오르는 점수와 하루 한도 (오른 점수 기준) */

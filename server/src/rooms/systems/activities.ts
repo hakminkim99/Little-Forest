@@ -87,6 +87,7 @@ import {
   MINE2_SPACE,
 } from '@little-forest/shared';
 import type { ActivityRepo, GatherResolveResult, GatherResult } from '../../db/activityRepo';
+import type { FriendTalkOutcome } from './friendshipSystem';
 import type { WishRepo } from '../../db/wishRepo';
 import { GardenPlotState, type PlayerState, type VillageState } from '../schema/VillageState';
 import { GatherSystem } from './gatherSystem';
@@ -172,6 +173,8 @@ export interface ActivityHost {
   eventLine?(): string | null;
   /** 업데이트 22-C: 곤충이 생기거나 사라졌을 때 (마을 공간 사람의 view 를 다시 맞춘다) */
   onBugsChanged?(): void;
+  /** 업데이트 26-B: 대화가 저장된 뒤 친밀도 점수·단계 보상 (못 하면 null — 대화는 예전처럼) */
+  friendTalk?(userId: string, villagerId: VillagerId): Promise<FriendTalkOutcome | null>;
 }
 
 interface FishingSession {
@@ -358,6 +361,7 @@ export class Activities {
       const nowMs = Date.parse(r.now);
       const clockMs = Number.isFinite(nowMs) ? nowMs : Date.now();
       const greetKey = `${player.userId}:${villagerId}`;
+      const friend = (await this.host.friendTalk?.(player.userId, villagerId)) ?? null;
       const lines = pickDialogue(villagerId, {
         visits: r.visitsBefore,
         sinceLastTalkMs: since,
@@ -370,10 +374,20 @@ export class Activities {
         lastGreeting: this.lastGreeting.get(greetKey) ?? null,
         random: () => this.host.random(),
         eventLine: this.host.eventLine?.() ?? null,
+        friendLevel: friend?.level,
+        newFriendLevels: friend?.unlocked.map((u) => u.level),
       });
       if (r.visitsBefore > 0 && lines[0]) this.lastGreeting.set(greetKey, lines[0]);
-      client.send(EVENT.VILLAGER_TALK, { villagerId, lines, gift: r.gift ?? undefined, visits: r.visitsBefore + 1 } satisfies VillagerTalkEvent);
-      if (r.gift) this.host.sendProgress(player.userId, r.progress);
+      client.send(EVENT.VILLAGER_TALK, {
+        villagerId,
+        lines,
+        gift: r.gift ?? undefined,
+        visits: r.visitsBefore + 1,
+        ...(friend && (friend.gained > 0 || friend.unlocked.length > 0) ? { friend: { gained: friend.gained, unlocked: friend.unlocked } } : {}),
+      } satisfies VillagerTalkEvent);
+      // 단계 보상까지 받았으면 그 뒤의 값이 최신이다 (첫 선물도 들어 있다)
+      const progress = friend?.progress ?? (r.gift ? r.progress : null);
+      if (progress) this.host.sendProgress(player.userId, progress);
     } finally {
       this.end(client.sessionId);
     }

@@ -12,6 +12,7 @@ import type { Reward } from '../data/items';
 import type { OreCraftId } from '../data/oreCrafts';
 import type { PlayerProgress, VillageSettings } from '../data/progress';
 import type { VillagerId } from '../data/villagers';
+import type { VillagerFriend } from '../data/villagerFriendship';
 import type { HomeEditCode, HomeFurniture, HomeStorageItem } from '../world/homeFurniture';
 import type { ShopTradeType } from '../data/shop';
 import type { MyPets, PetKind, PetReaction } from '../data/pets';
@@ -164,6 +165,49 @@ export interface VillagerTalkEvent {
   gift?: Reward;
   /** 이번이 몇 번째 만남인지 (1 = 처음) */
   visits: number;
+  /** 업데이트 26-B: 이번 대화로 친밀도가 바뀐 것 (없으면 바뀐 것이 없거나 저장하지 못함) */
+  friend?: {
+    /** 오늘 첫 이야기로 오른 점수 (0 = 이미 받음) */
+    gained: number;
+    /** 이번에 받은 단계 보상 (밀린 것이 있으면 여러 개) */
+    unlocked: FriendUnlock[];
+  };
+}
+
+/** 업데이트 26-B: 새로 받은 단계 보상 하나 */
+export interface FriendUnlock {
+  level: number;
+  reward?: Reward;
+  /** ♥5 칭호 id */
+  titleId?: string;
+}
+
+/** 업데이트 26-B: C→S `villagerGift` — 가까이 있는 주민에게 가방 속 물건 1개 선물 (점수·좋아함은 서버가 정한다) */
+export interface VillagerGiftMessage {
+  /** 같은 요청을 두 번 보내도 물건이 한 번만 줄게 하는 요청 id (UUID) */
+  requestId: string;
+  villagerId: VillagerId;
+  itemId: string;
+}
+
+/** 업데이트 26-B: S→C `villagerGiftResult` — 선물 결과 (보낸 사람에게만). 바뀐 가방은 PLAYER_DATA, 친밀도는 FRIENDSHIP_STATE */
+export interface VillagerGiftResultEvent {
+  ok: boolean;
+  requestId: string;
+  villagerId: VillagerId;
+  /** 실패 이유 또는 짧은 안내 */
+  message: string;
+  /** 주민의 한마디 (성공) */
+  line?: string;
+  gained?: number;
+  love?: boolean;
+}
+
+/** 업데이트 26-B: S→C `friendshipState` — 이 마을 주민들과 나 사이 (나에게만). 입장·점수가 바뀔 때 */
+export interface FriendshipStateEvent {
+  villagers: VillagerFriend[];
+  /** 부탁을 끝내서 점수가 올랐으면 (알림용) */
+  gained?: { villagerId: VillagerId; points: number };
 }
 
 /** C→S `gather` — 꽃·열매 채집 */
@@ -390,6 +434,8 @@ export const MESSAGE = {
    * 결과는 보낸 사람에게만 PET_CARE_RESULT, 바뀐 가방은 PLAYER_DATA, 친밀도는 MY_PETS, 반응은 같은 공간에 PET_REACTION.
    */
   PET_FEED: 'petFeed',
+  /** 업데이트 26-B: 주민에게 선물 (VillagerGiftMessage). 같은 공간·가까이에서만, 주민마다 하루 1번 */
+  VILLAGER_GIFT: 'villagerGift',
   /** 업데이트 19-A: 내 반려동물 이름 짓기 (PetRenameMessage, 빈 이름 = 지우기). 서버가 캐릭터 이름과 같은 규칙으로 다시 검사 */
   PET_RENAME: 'petRename',
   /**
@@ -869,6 +915,9 @@ export const EVENT = {
   SAVE_STATUS: 'saveStatus',
   /** 주민 대사 (VillagerTalkEvent) */
   VILLAGER_TALK: 'villagerTalk',
+  /** 업데이트 26-B: 주민 친밀도 (FriendshipStateEvent) · 선물 결과 (VillagerGiftResultEvent) — 나에게만 */
+  FRIENDSHIP_STATE: 'friendshipState',
+  VILLAGER_GIFT_RESULT: 'villagerGiftResult',
   /** 입질 (FishBiteEvent) */
   FISH_BITE: 'fishBite',
   /** 낚시·채집·텃밭 결과 (ActivityResultEvent) */

@@ -22,6 +22,7 @@ import { closeKitchen } from '../cooking/cookingActions';
 import { ForestClock } from './ForestClock';
 import { NowAppearing } from './NowAppearing';
 import { SeedPicker } from './SeedPicker';
+import { VillagerGiftPicker } from './VillagerGiftPicker';
 import { closeSmithy } from '../smith/smithActions';
 import { QuestPanel, QuestTracker, DailyTracker } from './QuestUi';
 import { QuestJournal } from './QuestJournal';
@@ -244,6 +245,8 @@ export function Hud({ appearance, village, onEditCharacter, onLogout, onExit }: 
       {cookOpen && <CookingPanel onClose={closeKitchen} />}
       {/* 업데이트 8-4: 텃밭 씨앗 고르기 */}
       <SeedPicker />
+      {/* 업데이트 26-B: 주민에게 줄 선물 고르기 */}
+      <VillagerGiftPicker />
       {/* 업데이트 21-A: 발코니 꾸미기 (집 주인이 뒤 난간 앞에서 E) */}
       <BalconyDecoPanel />
       {questJournalOpen && <QuestJournal onClose={closeQuestJournal} />}

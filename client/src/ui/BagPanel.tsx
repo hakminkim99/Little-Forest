@@ -28,6 +28,7 @@ import { useNetworkStore } from '../net/networkStore';
 import { NO_COLLECTION, NO_DECORATIONS, NO_INVENTORY, useProgressStore } from '../progress/progressStore';
 import { useSocialStore } from '../social/socialStore';
 import { HomeFurnitureTab, useInOwnHome } from './HomeEditUi';
+import { VillagerFriendsList } from './VillagerFriendsList';
 import { splitBagSections } from './bagSections';
 import { collectionCell } from '../collection/catchHints';
 import { useGear } from '../game/combat/combatStore';
@@ -212,7 +213,25 @@ function BagGrid({ items }: { items: readonly { itemId: string; quantity: number
   );
 }
 
+/** 업데이트 26-B: 도감 탭 = 모을거리 / 주민 */
 function CollectionTab() {
+  const [view, setView] = useState<'items' | 'villagers'>('items');
+  return (
+    <>
+      <div className="collection-views" role="group" aria-label="도감 종류">
+        <button type="button" className="small-button" aria-pressed={view === 'items'} onClick={() => setView('items')}>
+          📖 모을거리
+        </button>
+        <button type="button" className="small-button" aria-pressed={view === 'villagers'} onClick={() => setView('villagers')}>
+          💗 주민
+        </button>
+      </div>
+      {view === 'items' ? <CollectionItems /> : <VillagerFriendsList />}
+    </>
+  );
+}
+
+function CollectionItems() {
   const collection = useProgressStore((s) => s.progress?.collection ?? NO_COLLECTION);
   const found = new Map(collection.map((c) => [c.itemId, c.firstCollectedAt]));
   return (
